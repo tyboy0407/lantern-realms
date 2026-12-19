@@ -115,6 +115,7 @@ class BattleScene {
     this.popups.forEach(p => p.t++); this.popups = this.popups.filter(p => p.t < 60);
     this.bubbles.forEach(p => p.t++); this.bubbles = this.bubbles.filter(p => p.t < 100);
     if (this.banner && ++this.banner.t > this.banner.life) this.banner = null;
+    if (this.cutin && ++this.cutin.t > 52) this.cutin = null;
     if (this.co.done) { const r = this.result, info = { killed: this.killed, ids: this.enemies.filter(e => !e.alive).map(e => e.id) }; Scenes.pop(); if (this.o.onEnd) this.o.onEnd(r, info); }
   }
 
@@ -203,7 +204,24 @@ class BattleScene {
     const sid = pick(cands), tg = en.slice().sort((x, y) => x.hp - y.hp)[0];
     return { kind: 'skill', sid, target: tg };
   }
-  doOS(b) { b.os = 0; b.osActive = true; b.hp = b.mhp; SE.os(); this.pop(b, '燃魂！', COL.os, true); b.flash = 14; }
+  doOS(b) { b.os = 0; b.osActive = true; b.hp = b.mhp; SE.os(); this.pop(b, '燃魂！', COL.os, true); b.flash = 14; if (!Game.fast && Art.hasBust(b.a.id)) this.cutin = { key: b.a.id, t: 0 }; }
+  // 燃魂特寫：斜切的光帶裡滑入立繪（只有有立繪的角色才會出現）
+  drawCutin(ctx) {
+    const c = this.cutin; if (!c) return;
+    const D = 52, t = c.t, a = t < 5 ? t / 5 : t > D - 8 ? (D - t) / 8 : 1;
+    ctx.save(); ctx.globalAlpha = Math.max(0, a);
+    ctx.beginPath(); ctx.moveTo(0, 168); ctx.lineTo(W, 104); ctx.lineTo(W, 262); ctx.lineTo(0, 326); ctx.closePath();
+    const g = ctx.createLinearGradient(0, 0, W, 0); g.addColorStop(0, 'rgba(28,34,66,0.96)'); g.addColorStop(0.55, 'rgba(63,74,140,0.96)'); g.addColorStop(1, 'rgba(240,160,80,0.96)'); ctx.fillStyle = g; ctx.fill();
+    ctx.save(); ctx.clip();
+    for (let i = 0; i < 9; i++) { const lx = ((i * 97 - t * 26) % 900 + 900) % 900 - 130, ly = 120 + i * 21; ctx.fillStyle = `rgba(255,243,196,${0.08 + (i % 3) * 0.05})`; ctx.fillRect(lx, ly - lx * 0.1, 150, 3); }
+    const slide = Math.pow(1 - Math.min(1, t / 9), 2) * 170 - t * 0.5;
+    Art.bust(ctx, c.key, 'battle', 452 + slide, 690, 640);
+    ctx.restore();
+    ctx.strokeStyle = '#fff3c4'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(0, 168); ctx.lineTo(W, 104); ctx.moveTo(0, 326); ctx.lineTo(W, 262); ctx.stroke();
+    text(ctx, '燃魂！', 150 - Math.max(0, 9 - t) * 8, 236, { size: 46, bold: true, align: 'center', color: '#fff3c4', outline: COL.ink, ow: 7 });
+    text(ctx, ACTORS[c.key].name, 150, 274, { size: 15, bold: true, align: 'center', color: COL.gold, outline: COL.ink, ow: 4 });
+    ctx.restore();
+  }
   *pick(n, start, set, extra) {
     let idx = clamp(start || 0, 0, Math.max(0, n - 1));
     for (;;) {
@@ -464,7 +482,8 @@ class BattleScene {
     if (u.list) { const n = Math.min(8, u.list.items.length), h = n * 24 + 52; panel(ctx, 150, 56, 330, h); text(ctx, u.list.title, 168, 74, { size: 12, color: COL.gold, bold: true }); drawList(ctx, 176, 90, 290, u.list.items, u.list.idx, { max: 8 }); }
     if (u.target) { const n = u.target.list.length; panel(ctx, 14, 94, 176, n * 24 + 38); text(ctx, '目標選擇', 30, 110, { size: 12, color: COL.gold, bold: true }); drawList(ctx, 36, 122, 144, u.target.list.map(t => ({ label: t.name, right: t.side === 'p' ? `${t.hp}/${t.mhp}` : null })), u.target.idx, { size: 14 }); }
     // 狀態面板
-    this.party.forEach((b, i) => drawStatusPanel(ctx, 12 + i * 208, 376, b.a, { active: u.actor === b, osActive: b.osActive, states: b.states }));
+    this.party.forEach((b, i) => drawStatusPanel(ctx, 12 + i * 208, 376, b.a, { active: u.actor === b, osActive: b.osActive, states: b.states, exp: u.result && this.result === 'win' && b.alive ? 'happy' : b.shake > 0 ? 'hurt' : null }));
+    this.drawCutin(ctx);
     for (const q of this.bubbles) { const x = 12 + q.i * 208 + 100, y = 366 - q.n * 22 - Math.min(q.t, 10); const a = q.t > 80 ? 1 - (q.t - 80) / 20 : 1; ctx.globalAlpha = a; ctx.font = 'bold 13px ' + FONT; const w = ctx.measureText(q.s).width + 22; rr(ctx, x - w / 2, y - 11, w, 22, 11); ctx.fillStyle = COL.cream; ctx.fill(); ctx.strokeStyle = COL.coral; ctx.lineWidth = 1.5; ctx.stroke(); text(ctx, q.s, x, y, { size: 13, bold: true, align: 'center', color: '#b0473a' }); ctx.globalAlpha = 1; }
     if (u.result) { const r = u.result, lines = Object.keys(r.drops).map(k => `${MATS[k]} × ${r.drops[k]}`); if (r.recipe) lines.push(`配方：${(WEAPONS[r.recipe] || ARMORS[r.recipe] || ITEMS[r.recipe]).name}`); if (r.tactic) lines.push(`戰術：${TACTICS[r.tactic].name}`); const h = 86 + Math.max(1, lines.length) * 22; panel(ctx, 190, 110, 260, h); drawDust(ctx, 222, 138, 9); text(ctx, '獲得星屑', 240, 138, { size: 15 }); text(ctx, String(r.gold), 430, 138, { size: 17, bold: true, align: 'right', color: '#9fe8ff' }); text(ctx, '戰利品', 210, 166, { size: 12, color: COL.gold, bold: true }); (lines.length ? lines : ['（沒有掉落）']).forEach((l, k) => text(ctx, l, 222, 190 + k * 22, { size: 14, color: lines.length ? COL.cream : COL.dim })); }
   }
@@ -475,7 +494,7 @@ class BattleScene {
 function drawStatusPanel(ctx, x, y, a, o) {
   o = o || {};
   panel(ctx, x, y, 200, 98, { stroke: o.active ? '#fff3c4' : COL.gold, fill: o.active ? COL.navy2 : COL.navy });
-  drawBust(ctx, x + 44, y + 46, 34, ACTORS[a.id].look, { dead: a.hp <= 0, ring: o.osActive ? COL.os : COL.gold });
+  drawBust(ctx, x + 44, y + 46, 34, ACTORS[a.id].look, { dead: a.hp <= 0, ring: o.osActive ? COL.os : COL.gold, exp: o.exp || (a.hp < a.mhp * 0.3 ? 'hurt' : o.osActive ? 'battle' : 'normal') });
   text(ctx, a.name, x + 88, y + 18, { size: 14, bold: true });
   text(ctx, '生命', x + 88, y + 38, { size: 10, color: COL.hp }); text(ctx, String(a.hp), x + 188, y + 37, { size: 15, bold: true, align: 'right' }); gauge(ctx, x + 88, y + 45, 100, 4, a.hp / a.mhp, COL.hp);
   text(ctx, '精神', x + 88, y + 58, { size: 10, color: COL.sp }); text(ctx, String(a.sp), x + 188, y + 57, { size: 15, bold: true, align: 'right' }); gauge(ctx, x + 88, y + 65, 100, 4, a.sp / a.msp, COL.sp);

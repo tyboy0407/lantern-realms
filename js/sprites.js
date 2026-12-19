@@ -1,0 +1,55 @@
+'use strict';
+// ═════════════════════════ 圖片素材（立繪、Q 版動作圖） ═════════════════════════
+// 素材由 tools/build_art.py 從「美術圖/」產生，清單在 assets/manifest.js。
+// 圖還沒載好、或某個角色還沒有圖時，這裡的函式回傳 false，呼叫端就退回原本的程式繪製。
+const SPRITE_H = 64;          // 站姿在畫面上的高度（邏輯像素）
+const Art = {
+  img: {},
+  init() {
+    if (typeof ART_MANIFEST === 'undefined') return;
+    for (const key in ART_MANIFEST) {
+      const m = ART_MANIFEST[key];
+      if (m.bust) for (const e in m.bust.files) this.load(m.bust.files[e]);
+      if (m.sheet) this.load(m.sheet.file);
+      if (ACTORS[key]) ACTORS[key].look.art = key;
+    }
+  },
+  load(src) { const im = new Image(); im.src = src; this.img[src] = im; },
+  get(src) { const im = this.img[src]; return im && im.complete && im.naturalWidth ? im : null; },
+  man(key, part) { return typeof ART_MANIFEST !== 'undefined' && ART_MANIFEST[key] && ART_MANIFEST[key][part] || null; },
+  bustImg(key, exp) { const m = this.man(key, 'bust'); return m ? (this.get(m.files[exp || 'normal']) || this.get(m.files.normal)) : null; },
+  hasBust(key) { return !!this.bustImg(key); },
+
+  // Q 版動作圖。原點在腳底，預設面向右。o 與 drawChibi 相同：{ pose, frame, dir, scale, flash, alpha }
+  sprite(ctx, key, x, y, o) {
+    const m = this.man(key, 'sheet'), im = m && this.get(m.file); if (!im) return false;
+    const pose = o.pose || 'stand', f = o.frame || 0; let name = pose, sy = 1;
+    if (pose === 'walk') name = ['walk1', 'stand', 'walk2', 'stand'][Math.floor(f / 5) % 4];
+    else if (pose === 'stand') sy = 1 + Math.sin(f * 0.07) * 0.012;                  // 待機時輕微呼吸
+    const fr = m.frames[name] || m.frames.stand, k = SPRITE_H / m.standH * (o.scale || 1);
+    ctx.save(); ctx.translate(x, y); ctx.scale((o.dir || 1) * k, k * sy);
+    if (o.alpha != null) ctx.globalAlpha = o.alpha;
+    if (o.flash) ctx.filter = 'brightness(2.2)';
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(im, fr.x, fr.y, fr.w, fr.h, -fr.ax, -fr.ay, fr.w, fr.h);
+    ctx.restore(); return true;
+  },
+  // 半身立繪：cx 是水平中心、bottom 是圖的下緣、h 是顯示高度。o: { flip, alpha }
+  bust(ctx, key, exp, cx, bottom, h, o) {
+    const m = this.man(key, 'bust'), im = this.bustImg(key, exp); if (!im) return false;
+    o = o || {}; const w = h * m.w / m.h;
+    ctx.save(); ctx.translate(cx, bottom); if (o.flip) ctx.scale(-1, 1);
+    if (o.alpha != null) ctx.globalAlpha *= o.alpha;
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(im, -w / 2, -h, w, h);
+    ctx.restore(); return true;
+  },
+  // 圓形頭像：只畫臉的範圍（裁切由呼叫端的 clip 負責）
+  face(ctx, key, exp, cx, cy, r) {
+    const m = this.man(key, 'bust'), im = this.bustImg(key, exp); if (!im) return false;
+    const f = m.face, sr = f.r * m.w, sx = f.cx * m.w - sr, sy = f.cy * m.w - sr;
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(im, sx, sy, sr * 2, sr * 2, cx - r, cy - r, r * 2, r * 2);
+    return true;
+  }
+};

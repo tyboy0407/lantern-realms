@@ -154,16 +154,20 @@ const Scenes = {
 class MessageScene {
   constructor(pages, onDone, o) { this.pages = [].concat(pages); this.i = 0; this.onDone = onDone; this.overlay = true; this.t = 0; this.o = o || {}; }
   update() {
-    this.t++;
+    this.t++; this.ft = (this.ft || 0) + 1;
     if (this.t > 8 && (Input.press('ok') || Input.press('cancel') || (Game.fast && this.t > 2))) {
-      SE.cursor(); this.i++; this.t = 0;
+      const pf = this.pages[this.i] && this.pages[this.i].face; SE.cursor(); this.i++; this.t = 0;
+      const nf = this.pages[this.i] && this.pages[this.i].face; if (nf !== pf) this.ft = 0;
       if (this.i >= this.pages.length) { Scenes.pop(); if (this.onDone) this.onDone(); }
     }
   }
   draw(ctx) {
-    const p = this.pages[Math.min(this.i, this.pages.length - 1)], lines = String(p).split('\n');
+    const pg = this.pages[Math.min(this.i, this.pages.length - 1)], obj = pg && typeof pg === 'object', lines = String(obj ? pg.text : pg).split('\n');
     const h = 34 + lines.length * 24, y = this.o.top ? 60 : H - h - 118;
+    let named = false;
+    if (obj && pg.face) { const e = Math.min(1, (this.ft || 0) / 9), k = 1 - (1 - e) * (1 - e); named = Art.bust(ctx, pg.face, pg.exp, 146 - (1 - k) * 26, y + h - 4, 336, { alpha: k }); }
     panel(ctx, 60, y, 520, h);
+    if (named) { const nm = ACTORS[pg.face].name; panel(ctx, 250, y - 15, 30 + nm.length * 16, 26, { r: 13, fill: COL.navy2 }); text(ctx, nm, 265, y - 2, { size: 14, bold: true, color: '#fff3c4' }); }
     lines.forEach((l, k) => text(ctx, l, 84, y + 28 + k * 24, { size: 16 }));
     if (Math.floor(Game.frame / 20) % 2) text(ctx, '▼', 560, y + h - 14, { size: 11, color: COL.gold, align: 'center' });
   }

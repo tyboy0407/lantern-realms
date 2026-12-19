@@ -7,6 +7,7 @@ function shadow(ctx, x, y, w, a) { ell(ctx, x, y, w, w * 0.28, `rgba(20,16,40,${
 // ───────── Q 版角色（原點在腳底中央，預設面向右） ─────────
 function drawChibi(ctx, x, y, L, o) {
   o = o || {};
+  if (L.art && Art.sprite(ctx, L.art, x, y, o)) return;
   const s = o.scale || 1, dir = o.dir || 1, pose = o.pose || 'stand', f = o.frame || 0;
   ctx.save(); ctx.translate(x, y); ctx.scale(dir * s, s);
   if (o.alpha != null) ctx.globalAlpha = o.alpha;
@@ -58,6 +59,7 @@ function drawBust(ctx, cx, cy, r, L, o) {
   ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7); ctx.clip();
   const g = ctx.createLinearGradient(0, cy - r, 0, cy + r); g.addColorStop(0, '#39427a'); g.addColorStop(1, '#6a5a9a'); ctx.fillStyle = g; ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
   if (o.dead) ctx.filter = 'grayscale(1) brightness(0.6)';
+  if (L.art && Art.face(ctx, L.art, o.exp, cx, cy, r)) { ctx.restore(); ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7); ctx.lineWidth = 2.5; ctx.strokeStyle = o.ring || COL.gold; ctx.stroke(); return; }
   const k = r / 34; ctx.translate(cx, cy + 6 * k); ctx.scale(k, k);
   if (L.style === 'long') { ctx.fillStyle = L.hair2; rr(ctx, -27, -22, 54, 70, 20); ctx.fill(); }
   if (L.style === 'tail') { ctx.fillStyle = L.hair2; ctx.beginPath(); ctx.ellipse(25, 6, 8, 22, -0.3, 0, 7); ctx.fill(); }

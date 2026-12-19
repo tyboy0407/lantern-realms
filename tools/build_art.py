@@ -1,0 +1,162 @@
+# -*- coding: utf-8 -*-
+"""把「美術圖/」裡的原圖處理成遊戲用素材，輸出到 assets/ 並產生 assets/manifest.js。
+
+用法：python tools/build_art.py
+需要：Pillow、numpy、scipy
+
+每個角色做兩件事：
+  1. 立繪與表情差分：統一畫布大小、去掉 AI 畫上去的假透明格子、縮小存成 WebP。
+  2. Q 版動作表：依透明度找出每個姿勢、裁切、算腳底錨點，排成一張圖集。
+"""
+import json, os, sys
+import numpy as np
+from PIL import Image
+from scipy import ndimage as ndi
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SRC = os.path.join(ROOT, '美術圖')
+OUT = os.path.join(ROOT, 'assets')
+
+BUST_H = 1152          # 立繪輸出高度（寬 768）
+SPRITE_SCALE = 0.4     # 動作表縮放（原圖一個姿勢約 450px 高）
+POSES8 = ['stand', 'walk1', 'walk2', 'jump', 'crouch', 'attack', 'kick', 'down']
+
+CHARS = {
+    'noa': {
+        'dir': '諾雅',
+        'bust': {'normal': '金髮冒險者與赤色飄帶.png', 'happy': '金髮少女的歡樂冒險笑容.png',
+                 'battle': '金髮藍眸冒險者的戰吼.png', 'hurt': '金髮少女忍痛持劍造型.png'},
+        # 圓形頭像取景：圓心與半徑，單位是「立繪寬度」的比例
+        'face': {'cx': 0.45, 'cy': 0.362, 'r': 0.255},
+        'sheet': {'file': '八姿態Q版劍士精靈圖組.png', 'cols': 4, 'rows': 2, 'poses': POSES8},
+    },
+}
+
+
+def load_rgba(path):
+    return Image.open(path).convert('RGBA') if Image.open(path).mode == 'RGBA' else Image.open(path).convert('RGB')
+
+
+def fit_canvas(im, size):
+    """尺寸差一兩個像素的圖補到同樣大小（靠上對齊）。"""
+    if im.size == size: return im
+    if abs(im.size[0] - size[0]) > 8 or abs(im.size[1] - size[1]) > 8: im = im.resize(size, Image.LANCZOS); return im
+    canvas = Image.new(im.mode, size, (0, 0, 0, 0) if im.mode == 'RGBA' else (255, 255, 255))
+    canvas.paste(im, (0, 0)); return canvas
+
+
+def clean_alpha(a):
+    """GPT 輸出的透明圖 alpha 最大只有 254，拉滿並清掉接近 0 的雜點。"""
+    a = a.astype(np.float32) * (255.0 / max(1, a.max()))
+    a[a < 10] = 0
+    return np.clip(a, 0, 255).astype(np.uint8)
+
+
+def remove_fake_checker(rgb, ref_alpha):
+    """表情差分的背景是畫上去的灰白格子。用同姿勢、有真透明度的主立繪當參考來去背：
+    - 「像格子」= 幾乎沒有彩度而且偏亮
+    - 從參考圖完全透明的邊界開始往內淹，只能走像格子的像素，而且不能深入參考圖的實心區
+      （白襯衫、白裙擺顏色跟格子一樣，靠這條保護）
+    - 頭髮縫隙那種被包住的格子：只要落在參考圖輪廓外就一併清掉
+    """
+    px = rgb.astype(np.int16)
+    sat = px.max(axis=2) - px.min(axis=2)
+    val = px.max(axis=2)
+    cand = (sat <= 20) & (val >= 135)
+    solid = ref_alpha > 200
+    deep = ndi.binary_erosion(solid, iterations=14)            # 參考圖的實心深處：絕對保留
+    allowed = cand & ~deep
+    seeds = np.zeros_like(allowed)
+    seeds[0, :] = seeds[-1, :] = seeds[:, 0] = seeds[:, -1] = True
+    seeds &= allowed & (ref_alpha < 16)
+    lab, _ = ndi.label(allowed)
+    ids = np.unique(lab[seeds]); ids = ids[ids > 0]
+    bg = np.isin(lab, ids)
+    # 被髮絲包住、淹不到的格子：整塊有一半以上落在參考圖的透明區，就當成背景
+    n = lab.max()
+    if n:
+        idx = np.arange(1, n + 1)
+        tot = ndi.sum(allowed, lab, idx); clear = ndi.sum(allowed & (ref_alpha < 40), lab, idx)
+        pocket = np.zeros(n + 1, bool); pocket[1:] = clear > tot * 0.5
+        bg |= pocket[lab]
+    # 參考輪廓以外的地方從嚴：只留明顯有顏色或夠深的像素，再把細碎的殘渣（被格子咬成點狀的髮絲）磨掉
+    outside = ~ndi.binary_dilation(solid, iterations=3)
+    bg |= outside & ~((sat > 70) | (val < 100))
+    fg = ~bg
+    fg = (fg & ~outside) | ndi.binary_opening(fg & outside, iterations=2)
+    lab2, n2 = ndi.label(fg)
+    if n2 > 1:
+        sizes = ndi.sum(fg, lab2, range(1, n2 + 1))
+        keep = np.zeros(n2 + 1, bool); keep[1:] = sizes >= sizes.max() * 0.002
+        fg = keep[lab2]
+    fg = ndi.binary_erosion(fg, iterations=2)                  # 吃掉一圈格子色的毛邊
+    alpha = ndi.gaussian_filter(fg.astype(np.float32), 0.8)
+    return np.clip(alpha * 255, 0, 255).astype(np.uint8)
+
+
+def build_busts(key, cfg, man):
+    d = os.path.join(SRC, cfg['dir']); out = os.path.join(OUT, key); os.makedirs(out, exist_ok=True)
+    ref = Image.open(os.path.join(d, cfg['bust']['normal']))
+    if ref.mode != 'RGBA': sys.exit(f'{key}: 主立繪必須是透明背景')
+    size = ref.size; ref_alpha = clean_alpha(np.array(ref.getchannel('A')))
+    w = round(BUST_H * size[0] / size[1]); files = {}
+    for exp, fn in cfg['bust'].items():
+        im = Image.open(os.path.join(d, fn)); real = im.mode == 'RGBA'
+        im = fit_canvas(im.convert('RGBA') if real else im.convert('RGB'), size)
+        rgb = np.array(im.convert('RGB'))
+        alpha = clean_alpha(np.array(im.getchannel('A'))) if real else remove_fake_checker(rgb, ref_alpha)
+        res = Image.fromarray(np.dstack([rgb, alpha]), 'RGBA').resize((w, BUST_H), Image.LANCZOS)
+        name = 'bust.webp' if exp == 'normal' else f'bust_{exp}.webp'
+        res.save(os.path.join(out, name), 'WEBP', quality=90, method=6, exact=False)
+        files[exp] = f'assets/{key}/{name}'
+        print(f'  bust {exp:7s} {"alpha" if real else "去背 "} -> {name} ({os.path.getsize(os.path.join(out, name)) // 1024} KB)')
+    man['bust'] = {'w': w, 'h': BUST_H, 'files': files, 'face': cfg['face']}
+
+
+def build_sheet(key, cfg, man):
+    sc = cfg['sheet']; d = os.path.join(SRC, cfg['dir']); out = os.path.join(OUT, key)
+    im = Image.open(os.path.join(d, sc['file'])).convert('RGBA'); W, H = im.size
+    arr = np.array(im); arr[..., 3] = clean_alpha(arr[..., 3]); a = arr[..., 3]
+    lab, n = ndi.label(a > 40)
+    cw, ch = W / sc['cols'], H / sc['rows']
+    boxes = {}
+    objs = ndi.find_objects(lab); coms = ndi.center_of_mass(a > 40, lab, range(1, n + 1))
+    for i, (sl, com) in enumerate(zip(objs, coms)):
+        if (lab[sl] == i + 1).sum() < 30: continue                    # 雜點
+        cell = (min(sc['rows'] - 1, int(com[0] // ch)), min(sc['cols'] - 1, int(com[1] // cw)))
+        y0, y1, x0, x1 = sl[0].start, sl[0].stop, sl[1].start, sl[1].stop
+        b = boxes.get(cell); boxes[cell] = (x0, y0, x1, y1) if b is None else (min(b[0], x0), min(b[1], y0), max(b[2], x1), max(b[3], y1))
+    frames = {}; tiles = []
+    for idx, pose in enumerate(sc['poses']):
+        cell = (idx // sc['cols'], idx % sc['cols'])
+        if cell not in boxes: sys.exit(f'{key}: 動作表第 {idx + 1} 格是空的')
+        x0, y0, x1, y1 = boxes[cell]; sub = arr[y0:y1, x0:x1]; sa = sub[..., 3] > 40
+        h = y1 - y0
+        # 錨點：腳底。站/走/蹲/攻擊取最下面一段的重心當腳的位置；跳、踢、倒地用整體重心
+        if pose in ('jump', 'kick', 'down'): ax = ndi.center_of_mass(sa)[1]
+        else:
+            band = sa[int(h * 0.88):]; ax = ndi.center_of_mass(band)[1] if band.any() else sa.shape[1] / 2
+        t = Image.fromarray(sub, 'RGBA'); tw, th = max(1, round(t.size[0] * SPRITE_SCALE)), max(1, round(t.size[1] * SPRITE_SCALE))
+        tiles.append((pose, t.resize((tw, th), Image.LANCZOS), round(ax * SPRITE_SCALE, 1)))
+    pad = 2; aw = sum(t.size[0] + pad for _, t, _ in tiles) + pad; ah = max(t.size[1] for _, t, _ in tiles) + pad * 2
+    atlas = Image.new('RGBA', (aw, ah), (0, 0, 0, 0)); x = pad
+    for pose, t, ax in tiles:
+        atlas.paste(t, (x, pad)); frames[pose] = {'x': x, 'y': pad, 'w': t.size[0], 'h': t.size[1], 'ax': ax, 'ay': t.size[1]}; x += t.size[0] + pad
+    atlas.save(os.path.join(out, 'sheet.webp'), 'WEBP', quality=92, method=6)
+    print(f'  sheet {len(tiles)} 個姿勢 -> sheet.webp {aw}x{ah} ({os.path.getsize(os.path.join(out, "sheet.webp")) // 1024} KB)')
+    man['sheet'] = {'file': f'assets/{key}/sheet.webp', 'standH': frames['stand']['h'], 'frames': frames}
+
+
+def main():
+    manifest = {}
+    for key, cfg in CHARS.items():
+        print(key); man = manifest[key] = {}
+        build_busts(key, cfg, man)
+        if 'sheet' in cfg: build_sheet(key, cfg, man)
+    with open(os.path.join(OUT, 'manifest.js'), 'w', encoding='utf-8', newline='\n') as f:
+        f.write("'use strict';\n// 由 tools/build_art.py 產生，請不要手改\nconst ART_MANIFEST = " + json.dumps(manifest, ensure_ascii=False, indent=1) + ';\n')
+    print('manifest.js 已更新')
+
+
+if __name__ == '__main__':
+    main()
