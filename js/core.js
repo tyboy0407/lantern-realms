@@ -41,7 +41,7 @@ const Input = {
 // ───────────────────────── 音效（WebAudio 簡易合成） ─────────────────────────
 const SE = {
   ctx: null, mute: false,
-  unlock() { if (!this.ctx) { try { this.ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { this.ctx = null; } } },
+  unlock() { if (!this.ctx) { try { this.ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { this.ctx = null; } } else if (this.ctx.state === 'suspended') this.ctx.resume(); },   // 手機瀏覽器要在手勢中 resume 才有聲音
   tone(f, d, type, vol, slide, delay) {
     if (!this.ctx || this.mute || Game.fast) return;
     try {

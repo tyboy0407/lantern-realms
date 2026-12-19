@@ -2,7 +2,10 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#12101e">
 <title>燈境物語 Lantern Realms — 玩法雛型</title>
 <style>
   html, body { margin: 0; height: 100%; background: #12101e; overflow: hidden; }
@@ -10,11 +13,59 @@
   canvas { width: min(100vw, calc((100vh - 34px) * 4 / 3)); height: auto; aspect-ratio: 4 / 3; background: #1c2242; box-shadow: 0 0 40px rgba(0, 0, 0, .6); border-radius: 6px; }
   #keys { color: #9aa0c0; font-size: 12px; height: 26px; line-height: 26px; letter-spacing: .5px; white-space: nowrap; }
   #keys b { color: #e6b450; font-weight: 600; }
+
+  /* ───── 手機觸控按鍵（只有觸控裝置才會加上 body.touch） ───── */
+  #touch[hidden] { display: none; }
+  body.touch { position: fixed; inset: 0; touch-action: none; overscroll-behavior: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+  body.touch #keys { display: none; }
+  body.touch canvas { width: min(100vw, calc(100vh * 4 / 3)); width: min(100vw, calc(100dvh * 4 / 3)); border-radius: 0; touch-action: none; }
+  #touch { --u: clamp(46px, 15vmin, 66px); position: fixed; inset: 0; pointer-events: none; z-index: 5;
+    --sl: max(10px, env(safe-area-inset-left)); --sr: max(10px, env(safe-area-inset-right)); --sb: max(12px, env(safe-area-inset-bottom)); }
+  #touch > * { pointer-events: auto; touch-action: none; position: absolute; }
+  #pad { left: var(--sl); bottom: var(--sb); width: calc(var(--u) * 2.9); height: calc(var(--u) * 2.9); border-radius: 50%;
+    background: radial-gradient(circle, rgba(46, 54, 100, .55) 0 34%, rgba(28, 34, 66, .5) 35% 100%); border: 2px solid rgba(230, 180, 80, .55); box-sizing: border-box; }
+  #pad i { position: absolute; width: 34%; height: 34%; display: flex; align-items: center; justify-content: center; color: rgba(251, 243, 220, .8); font-style: normal; font-size: calc(var(--u) * .42); border-radius: 50%; pointer-events: none; transition: background .05s; }
+  #pad .u { left: 33%; top: 2%; } #pad .d { left: 33%; bottom: 2%; } #pad .l { left: 2%; top: 33%; } #pad .r { right: 2%; top: 33%; }
+  #pad i.on { background: rgba(230, 180, 80, .8); color: #1c2242; }
+  #btns { right: var(--sr); bottom: var(--sb); width: calc(var(--u) * 3.1); height: calc(var(--u) * 2.9); pointer-events: none !important; }
+  .tb { position: absolute; display: flex; flex-direction: column; align-items: center; justify-content: center; box-sizing: border-box; border-radius: 50%; border: 2px solid rgba(230, 180, 80, .6); pointer-events: auto; touch-action: none;
+    background: rgba(28, 34, 66, .55); color: #fbf3dc; font-weight: 700; font-size: calc(var(--u) * .4); line-height: 1; transition: background .05s, transform .05s; }
+  .tb small { font-size: calc(var(--u) * .2); font-weight: 500; margin-top: 3px; color: rgba(251, 243, 220, .75); pointer-events: none; }
+  .tb.on { background: rgba(230, 180, 80, .85); color: #1c2242; transform: scale(.94); } .tb.on small { color: #1c2242; }
+  #bz { right: 0; bottom: 0; width: calc(var(--u) * 1.5); height: calc(var(--u) * 1.5); border-color: rgba(240, 128, 111, .8); }
+  #bx { right: calc(var(--u) * .1); bottom: calc(var(--u) * 1.6); width: calc(var(--u) * 1.2); height: calc(var(--u) * 1.2); }
+  #ba { right: calc(var(--u) * 1.6); bottom: calc(var(--u) * .5); width: calc(var(--u) * 1.4); height: calc(var(--u) * 1.4); border-color: rgba(111, 201, 190, .8); }
+  .tp { border-radius: calc(var(--u) * .3); height: calc(var(--u) * .62); padding: 0 calc(var(--u) * .24); flex-direction: row; font-size: calc(var(--u) * .24); font-weight: 600; white-space: nowrap; }
+  #bs { left: var(--sl); bottom: calc(var(--sb) + var(--u) * 3.05); }
+  #bc { right: var(--sr); bottom: calc(var(--sb) + var(--u) * 3.05); }
+  #hint { display: none; left: 0; right: 0; top: calc(75vw + env(safe-area-inset-top) + 14px); text-align: center; color: #6f759a; font-size: 12px; letter-spacing: 1px; pointer-events: none !important; }
+  /* 直向：畫面靠上，按鍵放在下方空白處 */
+  @media (orientation: portrait) {
+    body.touch { justify-content: flex-start; padding-top: env(safe-area-inset-top); }
+    #hint { display: block; }
+    #touch { --u: clamp(44px, 15.5vw, 72px); --sb: max(28px, calc(env(safe-area-inset-bottom) + 18px)); }
+  }
+  /* 橫向：兩側通常有黑邊，按鍵半透明地靠在最兩邊 */
+  @media (orientation: landscape) {
+    #touch { --u: clamp(40px, 14.5vh, 60px); }
+    #pad, .tb { opacity: .82; }
+  }
 </style>
 </head>
 <body>
 <canvas id="game" tabindex="0"></canvas>
 <div id="keys"><b>←→</b> 移動　<b>↑ / A</b> 跳躍　<b>↓</b> 蹲下・下樓　<b>Z / Space / Enter</b> 確定・調查・上樓　<b>X / Esc</b> 選單・取消　<b>Shift</b> 跑走切換（戰鬥：重複指令）　<b>Ctrl</b> 全回復（戰鬥：燃魂）</div>
+<div id="touch" hidden>
+  <div id="hint">把手機橫放，畫面會更大</div>
+  <div id="pad"><i class="u">▲</i><i class="l">◀</i><i class="r">▶</i><i class="d">▼</i></div>
+  <div class="tb tp" id="bs" data-k="shift">Shift　跑走・重複</div>
+  <div class="tb tp" id="bc" data-k="ctrl">Ctrl　回復・燃魂</div>
+  <div id="btns">
+    <div class="tb" id="bx" data-k="cancel">X<small>選單</small></div>
+    <div class="tb" id="ba" data-k="a">A<small>跳</small></div>
+    <div class="tb" id="bz" data-k="ok">Z<small>確定</small></div>
+  </div>
+</div>
 <script src="js/core.js"></script>
 <script src="js/data.js"></script>
 <script src="js/game.js"></script>
@@ -22,6 +73,7 @@
 <script src="js/battle.js"></script>
 <script src="js/field.js"></script>
 <script src="js/menu.js"></script>
-<script>window.addEventListener('load', () => Game.init());</script>
+<script src="js/touch.js"></script>
+<script>window.addEventListener('load', () => { Game.init(); Touch.init(); });</script>
 </body>
 </html>
