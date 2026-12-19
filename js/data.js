@@ -1,0 +1,245 @@
+'use strict';
+// ═════════════════════════ 資料表（全部為原創設定） ═════════════════════════
+const STAT_KEYS = ['str', 'dex', 'agi', 'vit', 'mag', 'luk'];
+const STAT_NAMES = { str: '腕力', dex: '靈巧', agi: '敏捷', vit: '體力', mag: '魔力', luk: '運氣' };
+const EL_NAMES = { fire: '火', water: '水', wind: '風', earth: '土', phys: '物理' };
+
+// 武器系統：stat = 物理傷害參照的能力；grow = 成長適性（腕/巧/敏/體/魔/運）
+const WTYPES = {
+  sword: { name: '劍', stat: 'str', grow: [3, 3, 3, 3, 3, 3] },
+  bow: { name: '弓', stat: 'dex', grow: [1, 5, 4, 2, 3, 3] },
+  staff: { name: '杖', stat: 'str', grow: [1, 3, 3, 2, 5, 4] }
+};
+
+// ───────── 技能 ─────────
+// type: normal 普攻 / arts 武技(耗精神) / magic 魔法(耗隊伍共用魔力) / enemy 敵專用
+// combo: 0 不可連擊 1 前後皆可 2 只能起手 3 只能收尾；fl = 靈光難度（0 = 初始就會）
+const SKILLS = {
+  attack: { name: '攻擊', type: 'normal', pow: 100, scope: 'one', cost: 0, combo: 0, os: 25, desc: '以手上的武器攻擊敵方 1 體' },
+  // 劍
+  sw1: { name: '回身斬', type: 'arts', w: 'sword', pow: 110, scope: 'one', cost: 1, fl: 0, combo: 1, cn: ['回身', '斬'], desc: '劍的基本技，攻擊敵方 1 體' },
+  sw2: { name: '雙月', type: 'arts', w: 'sword', pow: 130, scope: 'one', cost: 3, fl: 1, combo: 1, cn: ['雙月', '月影'], desc: '連續兩道弧形斬擊' },
+  sw3: { name: '疾風突', type: 'arts', w: 'sword', pow: 120, scope: 'one', cost: 3, fl: 2, combo: 2, speed: 400, cn: ['疾風', '突'], desc: '搶先出手的突刺（只能作為連擊起手）' },
+  sw4: { name: '旋輪斬', type: 'arts', w: 'sword', pow: 90, scope: 'all', cost: 5, fl: 3, combo: 1, cn: ['旋輪', '輪舞'], desc: '迴旋橫掃敵方全體' },
+  sw5: { name: '碎星', type: 'arts', w: 'sword', pow: 185, scope: 'one', cost: 6, fl: 4, combo: 3, cn: ['碎', '碎星'], desc: '由上而下的重斬（只能作為連擊收尾）' },
+  sw6: { name: '流光連舞', type: 'arts', w: 'sword', pow: 235, scope: 'one', cost: 9, fl: 6, combo: 1, cn: ['流光', '連舞'], desc: '化為光跡的五連斬' },
+  // 弓
+  bw1: { name: '速射', type: 'arts', w: 'bow', pow: 110, scope: 'one', cost: 1, fl: 0, combo: 1, cn: ['速', '射'], desc: '弓的基本技，攻擊敵方 1 體' },
+  bw2: { name: '影縫', type: 'arts', w: 'bow', pow: 115, scope: 'one', cost: 3, fl: 1, combo: 1, state: { id: 'stun', bonus: 0 }, cn: ['影縫', '縫影'], desc: '射穿影子，使目標本回合無法行動' },
+  bw3: { name: '散雨', type: 'arts', w: 'bow', pow: 85, scope: 'all', cost: 4, fl: 2, combo: 1, cn: ['散雨', '雨'], desc: '箭雨攻擊敵方全體' },
+  bw4: { name: '穿心箭', type: 'arts', w: 'bow', pow: 160, scope: 'one', cost: 5, fl: 3, combo: 1, cn: ['穿心', '貫'], desc: '貫穿要害的一箭' },
+  bw5: { name: '鷹眼狙擊', type: 'arts', w: 'bow', pow: 200, scope: 'one', cost: 7, fl: 5, combo: 2, speed: -1000, cn: ['鷹眼', '狙擊'], desc: '蓄力後的精準射擊（只能作為連擊起手）' },
+  bw6: { name: '流星群', type: 'arts', w: 'bow', pow: 140, scope: 'all', cost: 10, fl: 6, combo: 3, cn: ['流星', '流星群'], desc: '射向夜空後墜落的箭群（只能收尾）' },
+  // 杖
+  st1: { name: '敲擊', type: 'arts', w: 'staff', pow: 110, scope: 'one', cost: 1, fl: 0, combo: 1, cn: ['敲', '擊'], desc: '杖的基本技，攻擊敵方 1 體' },
+  st2: { name: '震地', type: 'arts', w: 'staff', pow: 120, scope: 'one', cost: 3, fl: 1, combo: 1, state: { id: 'stun', bonus: -10 }, cn: ['震地', '地鳴'], desc: '重擊地面，有機率使目標暈眩' },
+  st3: { name: '迴旋杖', type: 'arts', w: 'staff', pow: 90, scope: 'all', cost: 4, fl: 2, combo: 1, cn: ['迴旋', '旋杖'], desc: '旋轉長杖掃向敵方全體' },
+  st4: { name: '封甲擊', type: 'arts', w: 'staff', pow: 145, scope: 'one', cost: 5, fl: 3, combo: 1, state: { id: 'defDown', bonus: 20 }, cn: ['封甲', '破甲'], desc: '打擊護甲接縫，降低目標防禦' },
+  st5: { name: '聖槌', type: 'arts', w: 'staff', pow: 190, scope: 'one', cost: 7, fl: 5, combo: 3, cn: ['聖', '聖槌'], desc: '灌注光芒的重擊（只能收尾）' },
+  st6: { name: '星墜', type: 'arts', w: 'staff', pow: 240, scope: 'one', cost: 10, fl: 6, combo: 1, cn: ['星', '墜'], desc: '彷彿流星落下的全力一擊' },
+  // 魔法（lv = 需要的晶石等級）
+  fi1: { name: '火種', type: 'magic', el: 'fire', lv: 1, pow: 120, scope: 'one', cost: 3, combo: 1, cn: ['火種', '焰'], desc: '火屬性・攻擊敵方 1 體' },
+  fi2: { name: '炎幕', type: 'magic', el: 'fire', lv: 2, pow: 90, scope: 'all', cost: 6, combo: 1, cn: ['炎幕', '幕'], desc: '火屬性・攻擊敵方全體' },
+  fi3: { name: '烈焰柱', type: 'magic', el: 'fire', lv: 3, pow: 200, scope: 'one', cost: 9, combo: 3, cn: ['烈焰', '焰柱'], desc: '火屬性・強力單體攻擊（只能收尾）' },
+  wa1: { name: '癒水', type: 'magic', el: 'water', lv: 1, pow: 60, heal: true, scope: 'ally', cost: 4, combo: 0, desc: '水屬性・回復我方 1 人的生命' },
+  wa2: { name: '冰針', type: 'magic', el: 'water', lv: 2, pow: 125, scope: 'one', cost: 3, combo: 1, cn: ['冰針', '凍'], desc: '水屬性・攻擊敵方 1 體' },
+  wa3: { name: '潤澤', type: 'magic', el: 'water', lv: 3, pow: 45, heal: true, scope: 'allies', cost: 9, combo: 0, desc: '水屬性・回復我方全體的生命' },
+  wi1: { name: '風刃', type: 'magic', el: 'wind', lv: 1, pow: 105, scope: 'one', cost: 2, speed: 400, combo: 2, cn: ['風刃', '刃'], desc: '風屬性・搶先攻擊敵方 1 體（只能起手）' },
+  wi2: { name: '順風', type: 'magic', el: 'wind', lv: 2, pow: 0, buff: 'agiUp', scope: 'allies', cost: 4, combo: 0, desc: '風屬性・提升我方全體的敏捷' },
+  wi3: { name: '旋嵐', type: 'magic', el: 'wind', lv: 3, pow: 110, scope: 'all', cost: 7, combo: 1, cn: ['旋嵐', '嵐'], desc: '風屬性・攻擊敵方全體' },
+  ea1: { name: '石彈', type: 'magic', el: 'earth', lv: 1, pow: 125, scope: 'one', cost: 3, combo: 1, cn: ['石彈', '礫'], desc: '土屬性・攻擊敵方 1 體' },
+  ea2: { name: '岩鎧', type: 'magic', el: 'earth', lv: 2, pow: 0, buff: 'defUp', scope: 'allies', cost: 4, combo: 0, desc: '土屬性・提升我方全體的防禦' },
+  ea3: { name: '地裂', type: 'magic', el: 'earth', lv: 3, pow: 100, scope: 'all', cost: 8, combo: 1, state: { id: 'stun', bonus: -30 }, cn: ['地裂', '裂'], desc: '土屬性・攻擊全體並有機率暈眩' },
+  // 敵專用（ap = 行動點消耗）
+  e_peck: { name: '啄擊', type: 'enemy', pow: 130, scope: 'one', combo: 1, ap: 100, speed: 300, cn: ['啄', '啄擊'] },
+  e_dust: { name: '鱗粉', type: 'enemy', magic: true, pow: 70, scope: 'one', combo: 0, ap: 100, state: { id: 'poison', bonus: 0 } },
+  e_ember: { name: '火花', type: 'enemy', magic: true, el: 'fire', pow: 115, scope: 'one', combo: 1, ap: 100, cn: ['火花', '花火'] },
+  e_sink: { name: '沉錨', type: 'enemy', pow: 150, scope: 'one', combo: 3, ap: 100, speed: -1000, cn: ['沉', '沉錨'] },
+  e_lull: { name: '催眠霧', type: 'enemy', magic: true, pow: 0, scope: 'one', combo: 0, ap: 100, state: { id: 'sleep', bonus: 20 } },
+  e_chill: { name: '冷霧', type: 'enemy', magic: true, el: 'water', pow: 80, scope: 'all', combo: 1, ap: 150, cn: ['冷霧', '霧'] },
+  e_pinch: { name: '夾擊', type: 'enemy', pow: 140, scope: 'one', combo: 1, ap: 100, state: { id: 'defDown', bonus: 0 }, cn: ['夾', '夾擊'] },
+  e_toll: { name: '鐘鳴', type: 'enemy', pow: 85, scope: 'all', combo: 0, ap: 150, state: { id: 'stun', bonus: -35 } },
+  e_drop: { name: '重錨落', type: 'enemy', pow: 160, scope: 'one', combo: 0, ap: 150 },
+  e_tide: { name: '潮湧', type: 'enemy', magic: true, el: 'water', pow: 95, scope: 'all', combo: 1, ap: 150, cn: ['潮湧', '潮'] },
+  e_horn: { name: '霧笛', type: 'enemy', magic: true, pow: 0, scope: 'all', combo: 0, ap: 150, state: { id: 'sleep', bonus: -10 } },
+  e_chain: { name: '錨鏈斬', type: 'enemy', pow: 175, scope: 'one', combo: 3, ap: 150, cn: ['錨鏈', '鏈斬'] }
+};
+const ARTS_BY_W = { sword: ['sw1', 'sw2', 'sw3', 'sw4', 'sw5', 'sw6'], bow: ['bw1', 'bw2', 'bw3', 'bw4', 'bw5', 'bw6'], staff: ['st1', 'st2', 'st3', 'st4', 'st5', 'st6'] };
+const MAGIC_BY_EL = { fire: ['fi1', 'fi2', 'fi3'], water: ['wa1', 'wa2', 'wa3'], wind: ['wi1', 'wi2', 'wi3'], earth: ['ea1', 'ea2', 'ea3'] };
+// 靈光機率表（萬分比）：難度 → 基礎值
+const FLASH_TABLE = [3000, 3000, 2300, 1600, 1000, 850, 700, 550, 400, 300, 200, 100, 80, 40, 20, 10, 5];
+
+// ───────── 狀態 ─────────
+const STATES = {
+  poison: { name: '中毒', diff: 70, turns: 3, bad: true, icon: '毒', color: '#b06ad8' },
+  stun: { name: '暈眩', diff: 60, turns: 1, bad: true, icon: '暈', color: '#f4c542' },
+  sleep: { name: '睡眠', diff: 40, turns: 2, bad: true, icon: '眠', color: '#8aa0ff' },
+  defDown: { name: '防禦↓', diff: 60, turns: 3, bad: true, icon: '破', color: '#f0806f' },
+  defUp: { name: '防禦↑', turns: 3, icon: '盾', color: '#56bdb5' },
+  agiUp: { name: '敏捷↑', turns: 3, icon: '迅', color: '#7fe08a' }
+};
+
+// ───────── 晶石（對應寶石系統）：全隊共用庫存，每顆同時只能一人裝備，每人 4 格 ─────────
+const GEMS = {
+  g_sword: { name: '劍技', cat: 'arts', w: 'sword', max: 5, cost: [50, 500, 1500, 5000], desc: '裝備劍時可使用劍技並觸發靈光。武技威力+10%/Lv' },
+  g_bow: { name: '弓技', cat: 'arts', w: 'bow', max: 5, cost: [50, 500, 1500, 5000], desc: '裝備弓時可使用弓技並觸發靈光。武技威力+10%/Lv' },
+  g_staff: { name: '杖技', cat: 'arts', w: 'staff', max: 5, cost: [50, 500, 1500, 5000], desc: '裝備杖時可使用杖技並觸發靈光。武技威力+10%/Lv' },
+  g_fire: { name: '火魔法', cat: 'magic', el: 'fire', max: 5, cost: [50, 250, 500, 2500], desc: '可使用火魔法。Lv 越高解鎖越多、威力+10%/Lv' },
+  g_water: { name: '水魔法', cat: 'magic', el: 'water', max: 5, cost: [50, 250, 500, 2500], desc: '可使用水魔法。Lv 越高解鎖越多、威力+10%/Lv' },
+  g_wind: { name: '風魔法', cat: 'magic', el: 'wind', max: 5, cost: [50, 250, 500, 2500], desc: '可使用風魔法。Lv 越高解鎖越多、威力+10%/Lv' },
+  g_earth: { name: '土魔法', cat: 'magic', el: 'earth', max: 5, cost: [50, 250, 500, 2500], desc: '可使用土魔法。Lv 越高解鎖越多、威力+10%/Lv' },
+  g_counter: { name: '反擊', cat: 'trigger', max: 5, cost: [100, 400, 1200, 3000], val: [20, 40, 60, 80, 100], desc: '受到單體物理攻擊後，有機率以普攻反擊' },
+  g_block: { name: '格擋', cat: 'trigger', max: 3, cost: [150, 600], val: [10, 20, 30], desc: '有機率使物理攻擊完全無效' },
+  g_decoy: { name: '誘餌', cat: 'trigger', max: 3, cost: [80, 300], val: [100, 200, 300], desc: '更容易被敵人當成目標' },
+  g_dust: { name: '星屑採集', cat: 'support', max: 3, cost: [120, 500], val: [30, 60, 100], desc: '戰鬥獲得的星屑增加' },
+  g_power: { name: '攻勢', cat: 'support', max: 3, cost: [200, 800], val: [5, 10, 15], req: 'arts3', desc: '造成的傷害增加（任一武技晶石 Lv3 解鎖）' },
+  g_ward: { name: '守勢', cat: 'support', max: 3, cost: [200, 800], val: [5, 10, 15], req: { g_block: 3 }, desc: '受到的傷害減少（格擋 Lv3 解鎖）' },
+  g_burn: { name: '燃魂上升', cat: 'support', max: 3, cost: [200, 800], val: [20, 40, 60], req: { g_counter: 3 }, desc: '燃魂量表累積加快（反擊 Lv3 解鎖）' }
+};
+const GEM_CAT = { arts: { name: '武技', color: '#f0806f' }, magic: { name: '魔法', color: '#6aa8ff' }, trigger: { name: '觸發', color: '#f4c542' }, support: { name: '支援', color: '#7fe08a' } };
+const GEM_INIT = ['g_sword', 'g_bow', 'g_staff', 'g_fire', 'g_water', 'g_wind', 'g_earth', 'g_counter', 'g_block', 'g_decoy', 'g_dust'];
+
+// ───────── 裝備 ─────────
+// 武器：atk 攻擊力、rank 階級、rate 鍛鍊度上升率；弓有固定爆擊率/爆擊威力
+const WEAPONS = {
+  w_sw1: { name: '鐵刃', type: 'sword', atk: 7, rank: 1, rate: 3 },
+  w_sw2: { name: '潮紋刀', type: 'sword', atk: 11, rank: 2, rate: 3 },
+  w_sw3: { name: '銀月刃', type: 'sword', atk: 15, rank: 3, rate: 3 },
+  w_bw1: { name: '短弓', type: 'bow', atk: 6, rank: 1, rate: 3, crit: [50, 30] },
+  w_bw2: { name: '獵潮弓', type: 'bow', atk: 10, rank: 2, rate: 3, crit: [40, 40] },
+  w_bw3: { name: '星弦長弓', type: 'bow', atk: 13, rank: 3, rate: 3, crit: [20, 90] },
+  w_st1: { name: '橡木杖', type: 'staff', atk: 6, rank: 1, rate: 3 },
+  w_st2: { name: '符文杖', type: 'staff', atk: 10, rank: 2, rate: 3 },
+  w_st3: { name: '星紋杖', type: 'staff', atk: 14, rank: 3, rate: 3 }
+};
+// 防具：def [物防, 魔防]；slot body 身體 / acc 飾品
+const ARMORS = {
+  a_b1: { name: '棉衫', slot: 'body', def: [8, 8], rank: 1 },
+  a_b2: { name: '帆布背心', slot: 'body', def: [14, 10], rank: 2 },
+  a_b3: { name: '鍊甲外衣', slot: 'body', def: [22, 12], rank: 3 },
+  a_a1: { name: '貝殼護符', slot: 'acc', def: [1, 6], rank: 1 },
+  a_a2: { name: '銅鈴', slot: 'acc', def: [2, 4], rank: 2, resist: { stun: 60, sleep: 60 }, note: '暈眩/睡眠耐性+60' },
+  a_a3: { name: '海藍墜', slot: 'acc', def: [3, 10], rank: 3, el: { water: 80 }, note: '水屬性傷害−20%' }
+};
+// 消耗品（戰鬥道具欄最多 8 格）
+const ITEMS = {
+  i_hp: { name: '生命露', hp: 100, rank: 1, desc: '回復 1 人生命 100' },
+  i_sp: { name: '靜心茶', sp: 20, rank: 1, desc: '回復 1 人精神 20' },
+  i_cure: { name: '中和劑', cure: true, rank: 1, desc: '解除 1 人的異常狀態' },
+  i_hp2: { name: '大生命露', hp: 200, rank: 2, desc: '回復 1 人生命 200' }
+};
+// 素材六系（以 Lv1 單位計數，每 4 個可視為高一階）
+const MATS = { ore: '原石', branch: '枝條', thread: '絲線', powder: '粉末', hide: '皮革', oil: '油脂' };
+const MAT_KEYS = Object.keys(MATS);
+// 配方：兩種素材 + 星屑。數量依原作規則：base(rank) / 第二素材再 ÷4；防具 ×2/3；飾品 ×1/4
+const RECIPE_BASE = [0, 10, 30, 60];
+const RECIPES = {
+  w_sw1: { kind: 'weapon', mats: ['ore', 'powder'] }, w_sw2: { kind: 'weapon', mats: ['ore', 'oil'] }, w_sw3: { kind: 'weapon', mats: ['ore', 'thread'] },
+  w_bw1: { kind: 'weapon', mats: ['branch', 'thread'] }, w_bw2: { kind: 'weapon', mats: ['branch', 'hide'] }, w_bw3: { kind: 'weapon', mats: ['branch', 'powder'] },
+  w_st1: { kind: 'weapon', mats: ['branch', 'powder'] }, w_st2: { kind: 'weapon', mats: ['branch', 'ore'] }, w_st3: { kind: 'weapon', mats: ['powder', 'ore'] },
+  a_b1: { kind: 'armor', mats: ['thread', 'hide'] }, a_b2: { kind: 'armor', mats: ['thread', 'oil'] }, a_b3: { kind: 'armor', mats: ['ore', 'hide'] },
+  a_a1: { kind: 'armor', mats: ['powder', 'thread'] }, a_a2: { kind: 'armor', mats: ['ore', 'oil'] }, a_a3: { kind: 'armor', mats: ['powder', 'oil'] },
+  i_hp: { kind: 'item', mats: ['branch', 'oil'] }, i_sp: { kind: 'item', mats: ['powder', 'branch'] }, i_cure: { kind: 'item', mats: ['oil', 'powder'] }, i_hp2: { kind: 'item', mats: ['branch', 'oil'] }
+};
+const RECIPE_INIT = ['w_sw1', 'w_bw1', 'w_st1', 'a_b1', 'a_a1', 'i_hp', 'i_sp', 'i_cure'];
+const CRAFT_EXP_NEED = [0, 100, 300, 800, 2000, 7000];       // 製作 Lv1→6
+const CRAFT_EXP_RANK = [0, 5, 10, 20];
+
+// ───────── 戰術（隊伍被動；最多裝備 3 個，戰鬥中隊長輸入時可用左右切換） ─────────
+const TACTICS = {
+  free: { name: '自由戰鬥', desc: '沒有特殊效果，依敏捷決定行動順序。' },
+  combo: { name: '連擊重視', late: true, osRate: 50, desc: '我方全員後手行動，方便串連連擊。燃魂累積−50%。' },
+  guard: { name: '防禦重視', def: 15, atk: -20, noCombo: true, desc: '受到傷害−15%，造成傷害−20%。無法連擊。' },
+  first: { name: '先手必勝', speed: 3500, def: -20, noCombo: true, desc: '我方必定先攻，但受到傷害+20%。無法連擊。' },
+  train: { name: '訓練行動', grow: 2, stat: -40, desc: '成長機率加倍，全能力−40%。' }
+};
+
+// ───────── 角色 ─────────
+// base: [生命, 精神, 腕, 巧, 敏, 體, 魔, 運]；grow = 個人成長適性（會與武器適性相加）
+const ACTORS = {
+  noa: { name: '諾雅', title: '見習點燈人', base: [120, 40, 8, 6, 7, 7, 6, 6], grow: [2, 0, 0, 1, 0, 0], weapon: 'w_sw1', gems: ['g_sword', 'g_counter'], skills: ['sw1'],
+    look: { hair: '#f2c66b', hair2: '#d9a441', style: 'short', cloth: '#3f5fa8', cloth2: '#f0806f', boots: '#5a4636', skin: '#ffe2c8', acc: 'scarf', eye: '#3a6fb0' } },
+  ali: { name: '阿栗', title: '碼頭的獵手', base: [110, 45, 6, 8, 8, 6, 6, 7], grow: [0, 1, 1, 0, 0, 1], weapon: 'w_bw1', gems: ['g_bow', 'g_wind'], skills: ['bw1'],
+    look: { hair: '#8a5a3c', hair2: '#6d4329', style: 'tail', cloth: '#4f8f5d', cloth2: '#e6d7a8', boots: '#4a3a2c', skin: '#f6d2b0', acc: 'hood', eye: '#3f7a4a' } },
+  tico: { name: '緹可', title: '燈油店的學徒', base: [105, 45, 5, 6, 7, 6, 9, 7], grow: [0, 0, 1, 0, 2, 0], weapon: 'w_st1', gems: ['g_staff', 'g_fire', 'g_water'], skills: ['st1'],
+    look: { hair: '#c58fd6', hair2: '#a06dbb', style: 'long', cloth: '#f4f0e6', cloth2: '#7c5aa6', boots: '#6a4a6a', skin: '#ffe6d6', acc: 'ribbon', eye: '#8a4fb0' } }
+};
+const PARTY_INIT = ['noa', 'ali', 'tico'];
+
+// ───────── 敵人 ─────────
+// 數值為「基礎值 v」，實際值隨 rank 成長（與原作公式相同）：
+//   六能力 = round(v/3 + v/30*rank)、武器 = v/5 + v/25*rank、防具 = v/10 + v/22*rank
+//   最大生命 = hp * (rank-1) * 3/4
+// map: 地圖符號行為 {spd 速度(px/幀), hit [橫,縱] 接觸判定, route 路徑, fly 飛行}
+const E_STATS = (o) => Object.assign({ str: 15, dex: 15, agi: 15, vit: 15, mag: 15, luk: 15 }, o);
+const ENEMIES = {
+  blob: { name: '墨滴', hp: 120, weapon: 25, armor: [20, 20], stats: E_STATS({}), el: { fire: 130 }, skills: [], rates: { attack: 100 }, ap: 100, coef: 10, power: 95,
+    drops: [{ mat: 'oil', rate: 700 }, { mat: 'powder', rate: 250 }], map: { spd: 0.8, hit: [32, 32], route: 'approach' }, draw: 'blob' },
+  crane: { name: '紙鶴', hp: 85, weapon: 22, armor: [14, 22], stats: E_STATS({ agi: 26, dex: 20 }), el: { fire: 200, wind: 50 }, skills: [['e_peck', 50]], rates: { attack: 50 }, ap: 100, coef: 10, power: 92,
+    drops: [{ mat: 'thread', rate: 700 }, { mat: 'branch', rate: 300 }], map: { spd: 1.6, hit: [32, 48], route: 'approach', fly: true }, draw: 'crane' },
+  moth: { name: '燈蛾', hp: 95, weapon: 18, armor: [14, 26], stats: E_STATS({ mag: 23, vit: 12 }), el: { water: 150, fire: 50 }, skills: [['e_dust', 35], ['e_ember', 45]], rates: { attack: 20 }, ap: 100, coef: 12, power: 98,
+    drops: [{ mat: 'powder', rate: 700 }, { mat: 'thread', rate: 300 }], map: { spd: 1.0, hit: [32, 48], route: 'wait', fly: true }, draw: 'moth' },
+  anchor: { name: '錨仔', hp: 175, weapon: 30, armor: [34, 14], stats: E_STATS({ agi: 9, vit: 22, str: 19 }), el: { earth: 130, water: 70 }, skills: [['e_sink', 40]], rates: { attack: 60 }, ap: 100, coef: 14, power: 108,
+    drops: [{ mat: 'ore', rate: 800 }, { mat: 'hide', rate: 250 }], map: { spd: 0, hit: [32, 32], route: 'hop' }, draw: 'anchor' },
+  mist: { name: '霧影', hp: 110, weapon: 18, armor: [20, 28], stats: E_STATS({ mag: 24, agi: 18 }), el: { wind: 180, phys: 70 }, skills: [['e_lull', 30], ['e_chill', 40]], rates: { attack: 30 }, ap: 100, coef: 14, power: 104,
+    drops: [{ mat: 'thread', rate: 600 }, { mat: 'oil', rate: 400 }], map: { spd: 1.1, hit: [48, 64], route: 'approach', fly: true }, draw: 'mist' },
+  crab: { name: '鐵殼蟹', hp: 150, weapon: 30, armor: [48, 10], stats: E_STATS({ vit: 24, agi: 11, str: 20 }), el: { fire: 120, water: 50 }, skills: [['e_pinch', 45]], rates: { attack: 55 }, ap: 100, coef: 16, power: 110,
+    drops: [{ mat: 'hide', rate: 700 }, { mat: 'ore', rate: 500 }], map: { spd: 1.2, hit: [32, 32], route: 'flee' }, draw: 'crab' },
+  lucky: { name: '流金魚', hp: 60, weapon: 10, armor: [30, 30], stats: E_STATS({ agi: 40, luk: 30 }), el: {}, skills: [], rates: { attack: 60, flee: 40 }, ap: 100, coef: 150, power: 60,
+    drops: [{ mat: 'ore', rate: 1000 }, { mat: 'thread', rate: 1000 }, { mat: 'powder', rate: 1000 }], map: { spd: 2.2, hit: [32, 32], route: 'flee', fly: true }, draw: 'lucky', rare: true },
+  // 中頭目（boss:1）與掌燈人（boss:3）
+  bell: { name: '潮鐘守衛', hp: 440, weapon: 28, armor: [30, 24], stats: E_STATS({ str: 21, vit: 21, agi: 14, mag: 18, luk: 20 }), el: { wind: 130 }, resist: { stun: 80, sleep: 80, poison: 70 },
+    skills: [['e_toll', 35], ['e_drop', 40]], rates: { attack: 25 }, ap: 150, coef: 300, power: 999, boss: 1, tactic: 'first',
+    drops: [{ mat: 'ore', rate: 1000 }, { mat: 'oil', rate: 1000 }], map: { spd: 0, hit: [96, 200], route: 'wait' }, draw: 'bell' },
+  vela: { name: '掌燈人 薇菈', hp: 680, weapon: 38, armor: [34, 34], stats: E_STATS({ str: 24, dex: 24, agi: 21, vit: 22, mag: 24, luk: 24 }), el: { earth: 125, water: 50 }, resist: { stun: 85, sleep: 90, poison: 70 },
+    skills: [['e_tide', 30], ['e_horn', 12], ['e_chain', 35]], rates: { attack: 23 }, ap: 250, coef: 800, power: 999, boss: 3, tactic: 'train',
+    drops: [{ mat: 'thread', rate: 1000 }, { mat: 'powder', rate: 1000 }, { mat: 'hide', rate: 1000 }], map: { spd: 0, hit: [96, 200], route: 'wait' }, draw: 'vela' }
+};
+
+// ───────── 世界與地圖 ─────────
+const WORLDS = { harbor: { name: '紙月港', keeper: '薇菈', lantern: '潮汐之燈', maps: ['pier', 'tower'], color: '#f0806f' } };
+// 地面輪廓：[[起始格, 結束格, 高度px], …]，其餘為 0。高低差 <25px 可直接走過，否則要用跳的
+function groundOf(def) { const g = new Array(ROOM_TILES).fill(0); (def || []).forEach(([a, b, h]) => { for (let i = a; i <= b; i++) g[i] = h; }); return g; }
+const MAPS = {
+  hub: { name: '點燈人小屋', world: 'harbor', hub: true, cols: 1, rows: 1, bg: 'hub', entrance: '0,0', rooms: { '0,0': { type: 'hub' } } },
+  pier: {
+    name: '紙月棧橋', world: 'harbor', baseRank: 1, manaBase: 30, manaPlus: 2, cols: 4, rows: 2, bg: 'pier', entrance: '3,0',
+    enemies: [['blob', 40], ['crane', 25], ['moth', 20], ['anchor', 15]], matBias: ['oil', 'thread', 'powder', 'ore', 'branch'],
+    rooms: {
+      '3,0': { type: 'entrance', g: [[6, 8, 16]] },
+      '2,0': { g: [[9, 11, 48], [17, 18, 16], [19, 21, 32]] },
+      '1,0': { stairs: { down: 'L' }, g: [[12, 14, 48], [15, 16, 96]] },
+      '0,0': { type: 'treasure', chest: 'pier_a', g: [[18, 20, 16], [8, 9, 32]] },
+      '0,1': { g: [[5, 7, 64], [8, 10, 16], [20, 22, 48]], rich: true },
+      '1,1': { stairs: { up: 'L' }, g: [[13, 15, 48]] },
+      '2,1': { g: [[7, 8, 16], [9, 10, 32], [11, 12, 48], [20, 23, 64]] },
+      '3,1': { type: 'boss', boss: 'bell', bossX: 21, g: [] }
+    }
+  },
+  tower: {
+    name: '霧笛燈塔', world: 'harbor', baseRank: 2, manaBase: 34, manaPlus: 3, cols: 3, rows: 3, bg: 'tower', entrance: '2,2', needFlag: 'boss_bell',
+    enemies: [['mist', 30], ['crab', 30], ['moth', 15], ['anchor', 15], ['crane', 10]], matBias: ['ore', 'hide', 'thread', 'powder', 'branch', 'oil'],
+    rooms: {
+      '2,2': { type: 'entrance', g: [[10, 12, 16]] },
+      '1,2': { g: [[8, 10, 48], [11, 13, 96], [14, 16, 48]] },
+      '0,2': { stairs: { up: 'L' }, g: [[16, 19, 64]] },
+      '0,1': { stairs: { down: 'L' }, g: [[10, 11, 16], [12, 13, 32], [14, 17, 48]] },
+      '1,1': { g: [[6, 8, 64], [14, 16, 112], [22, 24, 48]], rich: true },
+      '2,1': { stairs: { up: 'R' }, g: [[8, 11, 48]] },
+      '2,0': { stairs: { down: 'R' }, g: [[12, 14, 64], [15, 17, 16]] },
+      '1,0': { type: 'treasure', chest: 'tower_a', g: [[12, 17, 16]] },
+      '0,0': { type: 'boss', boss: 'vela', bossX: 8, g: [] }
+    }
+  }
+};
+const CHESTS = {
+  pier_a: { gold: 120, recipes: ['w_sw2', 'w_bw2', 'w_st2', 'a_b2'], text: '找到了一卷防潮的配方紙！' },
+  tower_a: { gold: 300, recipes: ['w_sw3', 'w_bw3', 'w_st3', 'a_b3', 'a_a2', 'a_a3', 'i_hp2'], text: '找到了燈塔守的工藝筆記！' }
+};
+// 星燈特權（對應帽子特權）
+const PRIVS = {
+  forge: { name: '鍛火之燈', owner: '諾雅', desc: '可在工作台依鍛鍊度強化裝備（+N）。' },
+  leap: { name: '躍動的祝福', owner: '潮鐘守衛', desc: '解鎖二段跳與俯衝踢。踢中較弱的敵人可直接擊退，否則取得先制。' },
+  tide: { name: '潮汐之燈', owner: '薇菈', desc: '戰鬥結束後自動回復全員生命，並可預見行動順序。' }
+};
+const COMBO_WORDS = ['月光下', '乘著海風', '燈火搖曳', '潮聲之中', '星屑飛散', '紙鳶般', '默契十足', '一氣呵成', '目不暇給', '漂亮'];

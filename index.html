@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>燈境物語 Lantern Realms — 玩法雛型</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #12101e; overflow: hidden; }
+  body { display: flex; flex-direction: column; align-items: center; justify-content: center; font-family: "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", sans-serif; }
+  canvas { width: min(100vw, calc((100vh - 34px) * 4 / 3)); height: auto; aspect-ratio: 4 / 3; background: #1c2242; box-shadow: 0 0 40px rgba(0, 0, 0, .6); border-radius: 6px; }
+  #keys { color: #9aa0c0; font-size: 12px; height: 26px; line-height: 26px; letter-spacing: .5px; white-space: nowrap; }
+  #keys b { color: #e6b450; font-weight: 600; }
+</style>
+</head>
+<body>
+<canvas id="game" tabindex="0"></canvas>
+<div id="keys"><b>←→</b> 移動　<b>↑ / A</b> 跳躍　<b>↓</b> 蹲下・下樓　<b>Z / Space / Enter</b> 確定・調查・上樓　<b>X / Esc</b> 選單・取消　<b>Shift</b> 跑走切換（戰鬥：重複指令）　<b>Ctrl</b> 全回復（戰鬥：燃魂）</div>
+<script src="js/core.js"></script>
+<script src="js/data.js"></script>
+<script src="js/game.js"></script>
+<script src="js/art.js"></script>
+<script src="js/battle.js"></script>
+<script src="js/field.js"></script>
+<script src="js/menu.js"></script>
+<script>window.addEventListener('load', () => Game.init());</script>
+</body>
+</html>

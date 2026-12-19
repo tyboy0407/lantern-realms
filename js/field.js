@@ -1,0 +1,306 @@
+'use strict';
+// ═════════════════════════ 橫向探索 ═════════════════════════
+// 地圖是「一維格子」：角色只在 x 軸一格一格移動，高度由跳躍弧線 + 每格地面高度表現。
+const JUMP = (() => { const d = [], c = [0]; for (let i = 0; i < 11; i++) d.push(10); d.push(5, 4, 3, 2, 1, 0, 0, -1, -2, -3, -4, -5); for (let i = 0; i < 11; i++) d.push(-10); d.forEach(v => c.push(c[c.length - 1] + v)); return c; })();   // 固定弧線：最高 125px
+const WALK_SPD = 23 / 256 * TILE, RUN_SPD = 46 / 256 * TILE;
+const STAIR_TILE = { L: 3, R: 26 };
+
+class FieldScene {
+  constructor() {
+    this.p = { tile: 0, px: 0, alt: 0, dir: -1, jt: -1, jbase: 0, fall: 0, dbl: false, kick: false, kicked: false, stun: 0, crouch: false, frame: 0, moving: false, inv: 0, bounce: 0 };
+    this.hist = []; this.symbols = []; this.pops = []; this.fade = 0; this.placeT = 0; this.manaT = 0; this.t = 0; this.busy = 0;
+    this.loadRoom(G.loc.map, G.loc.room, G.loc.x, -1, true);
+  }
+  get map() { return MAPS[this.mapId]; }
+  loadRoom(mapId, key, tile, dir, silent) {
+    const newMap = this.mapId !== mapId;
+    this.mapId = mapId; this.key = key; this.room = MAPS[mapId].rooms[key]; this.g = groundOf(this.room.g);
+    const p = this.p; p.tile = tile; p.px = tile * TILE + 16; p.alt = this.g[tile]; p.dir = dir; p.jt = -1; p.fall = 0; p.kick = false; p.kicked = false; p.dbl = false; p.stun = 0; p.moving = false; p.target = tile;
+    G.loc = { map: mapId, room: key, x: tile };
+    this.hist = []; this.pops = []; this.troop = null; this.symbols = []; this.chestSym = null;
+    this.seed = (key.charCodeAt(0) * 31 + key.charCodeAt(2) * 17 + mapId.length * 101) | 0;
+    if (!this.map.hub) {
+      G.sys.explored[mapId + ':' + key] = true;
+      this.genSymbols(); this.genPickups();
+      if (this.room.boss && !G.sys.flags['boss_' + this.room.boss]) this.symbols.push({ kind: 'boss', id: this.room.boss, px: this.room.bossX * TILE + 16, alt: 0, dir: 1, t: 0 });
+    }
+    if (newMap) { this.placeT = 150; if (this.map.hub) recoverAll(); }
+    if (!silent) { this.fade = 12; Save.auto(); }
+    this.camX = this.camTarget();
+  }
+  camTarget() { return clamp(this.p.px - 320, 0, ROOM_TILES * TILE - W); }
+  neighbor(dx, dy) { const [x, y] = this.key.split(',').map(Number), k = (x + dx) + ',' + (y + dy); return this.map.rooms[k] ? k : null; }
+
+  // ───────── 敵人符號的生成（每次進房間重新生成，離開再進來就會重生） ─────────
+  genSymbols() {
+    const r = this.room, m = this.map;
+    if (r.type === 'entrance' || r.type === 'treasure' || r.type === 'boss') return;
+    if (!chance(99)) return;
+    let n = 1; if (chance(50)) { n++; if (chance(20)) n++; } n = Math.min(n, G.party.length, 3);
+    if (rnd(100) === 0) { this.chestSym = { px: (12 + rnd(6)) * TILE + 16 }; return; }                 // 隨機寶箱
+    if (rnd(8) === 0 && !Game.noEmpty) return;                                                        // 空房
+    let troop = [];
+    if (rnd(Math.max(120 - G.sys.kills, 5)) === 0) troop = ['lucky'];                                 // 稀有敵
+    else { const tot = m.enemies.reduce((s, e) => s + e[1], 0); for (let i = 0; i < n; i++) { let x = rnd(tot); for (const [id, w] of m.enemies) { if (x < w) { troop.push(id); break; } x -= w; } } }
+    this.troop = troop;
+    let lo = 8, hi = 21; const st = r.stairs || {}; const L = st.up === 'L' || st.down === 'L', R = st.up === 'R' || st.down === 'R';
+    if (L && R) { lo = 13; hi = 16; } else if (L) lo = 14; else if (R) hi = 15;
+    const xs = shuffle(Array.from({ length: hi - lo + 1 }, (_, i) => lo + i));
+    troop.forEach((id, i) => { const d = ENEMIES[id], tx = xs[i % xs.length]; this.symbols.push({ kind: 'enemy', id, px: tx * TILE + 16, alt: d.map.fly ? 40 + rnd(30) : this.g[tx], dir: 1, t: rnd(100), fast: chance(5), wait: 30 + rnd(40), hop: -1, hx: 0 }); });
+  }
+  // 採集點：每房最多 5 個，浮在空中要用跳的；採過後依累計戰鬥數再生
+  genPickups() {
+    const id = this.mapId + ':' + this.key; let st = G.sys.rooms[id];
+    if (!st) {
+      st = G.sys.rooms[id] = { picks: [] }; const n = this.room.type === 'boss' ? 0 : this.room.rich ? 5 : 2 + rnd(3), bias = this.map.matBias;
+      for (let i = 0; i < n; i++) { const kind = chance(35) ? 'dust' : bias[Math.min(bias.length - 1, Math.floor(Math.pow(Math.random(), 1.6) * bias.length))]; st.picks.push({ tx: 2 + rnd(26), h: rnd(6), kind, taken: null }); }
+    } else for (const pk of st.picks) { if (pk.taken != null) { const since = G.sys.battles - pk.taken; if (since > 0 && chance(50) && chance(Math.min(100, since * 20))) pk.taken = null; } }
+    this.picks = st.picks;
+  }
+  pickAlt(pk) { return this.g[pk.tx] + 22 + pk.h * 26; }
+
+  // ───────── 更新 ─────────
+  update() {
+    this.t++; G.sys.frames++;
+    if (this.fade > 0) this.fade--;
+    if (this.placeT > 0) this.placeT--;
+    this.pops.forEach(q => q.t++); this.pops = this.pops.filter(q => q.t < 60);
+    if (this.busy > 0) { this.busy--; return; }
+    const p = this.p, hub = !!this.map.hub, ground = p.jt < 0 && p.fall === 0 && !p.kick;
+    if (p.inv > 0) p.inv--;
+    // 選單 / 模式切換 / 全回復
+    if (Input.press('cancel') && ground && !p.moving && !p.crouch) { SE.ok(); Scenes.push(new MainMenu()); return; }
+    if (Input.press('shift')) { G.sys.dash = !G.sys.dash; SE.cursor(); this.popAt(p.px, p.alt + 70, G.sys.dash ? '奔跑模式' : '步行模式', COL.gold); }
+    if (Input.press('ctrl')) this.fullHeal();
+    this.updatePlayer();
+    if (hub) { this.updateHub(); }
+    else {
+      this.updateSymbols(); this.checkPickups(); this.checkStairs(); this.checkChest();
+      // 魔力自然回復：步行比奔跑快
+      const mp = this.map.manaPlus || 1; if (++this.manaT >= (G.sys.dash ? 420 : 180) / mp) { this.manaT = 0; if (G.sys.mana < MAX_MANA) G.sys.mana++; }
+    }
+    G.loc.x = this.curTile();
+    this.hist.push({ px: p.px, alt: p.alt, dir: p.dir, pose: this.pose() }); if (this.hist.length > 70) this.hist.shift();
+    this.camX += (this.camTarget() - this.camX) * 0.25;
+  }
+  fullHeal() {
+    if (this.map.hub) return;
+    const hurt = partyActors().some(a => a.hp < a.mhp);
+    if (G.sys.mana < 10 || !hurt) { SE.buzz(); this.popAt(this.p.px, this.p.alt + 70, G.sys.mana < 10 ? '魔力不足' : '生命已滿', '#c8c8e8'); return; }
+    G.sys.mana -= 10; partyActors().forEach(a => a.hp = a.mhp); SE.heal(); this.popAt(this.p.px, this.p.alt + 70, '全員回復！（魔力 −10）', '#8ff0a0');
+  }
+  popAt(px, alt, s, color) { this.pops.push({ px, alt, s, color: color || '#fff', t: 0 }); }
+  pose() { const p = this.p; return p.kick ? 'kick' : (p.jt >= 0 || p.fall) ? 'jump' : p.crouch ? 'crouch' : p.moving ? 'walk' : 'stand'; }
+  curTile() { return clamp(Math.round((this.p.px - 16) / TILE), 0, ROOM_TILES - 1); }
+
+  updatePlayer() {
+    const p = this.p, g = this.g; p.frame++;
+    if (p.stun > 0) { p.stun--; return; }
+    const air = p.jt >= 0 || p.fall > 0 || p.kick;
+    // 俯衝踢：空中按 Z 或 ↓（需要「躍動的祝福」）
+    if (air && !p.kick && !p.kicked && G.sys.priv.leap && (Input.press('ok') || Input.press('down'))) { p.kick = true; p.kicked = true; p.jt = -1; p.fall = 0; p.kt = 0; SE.jump(); }
+    if (p.kick) {
+      p.alt -= 16; p.kt++;
+      const nx = p.px + p.dir * TILE / 3, nt = clamp(Math.round((nx - 16) / TILE), 0, ROOM_TILES - 1);
+      if (nx > 16 && nx < ROOM_TILES * TILE - 16 && g[nt] <= p.alt + 16) p.px = nx;
+      const ct = this.curTile(); if (p.alt <= g[ct]) { p.alt = g[ct]; p.kick = false; p.kicked = false; p.dbl = false; p.tile = p.target = ct; p.px = ct * TILE + 16; p.stun = 12; p.moving = false; SE.hit(); }
+      return;
+    }
+    // 彈開（踢中敵人後向後彈 3 格）
+    if (p.bounce > 0) { p.bounce--; const nx = p.px - p.dir * 6; if (nx > 16 && nx < ROOM_TILES * TILE - 16) p.px = nx; if (p.bounce === 0) { const ct = this.curTile(); p.tile = p.target = ct; p.px = ct * TILE + 16; p.kicked = false; p.dbl = false; if (p.alt > g[ct]) p.fall = 1; else p.alt = g[ct]; } return; }
+    // 左右移動：一格一格走，移動途中不接受新的左右輸入
+    const atTile = Math.abs(p.px - (p.target * TILE + 16)) < 0.01;
+    if (atTile) {
+      p.tile = p.target; p.moving = false;
+      p.crouch = !air && Input.hold('down') && !this.stairDown();
+      if (!p.crouch) {
+        const d = Input.hold('left') ? -1 : Input.hold('right') ? 1 : 0;
+        if (d) { p.dir = d; const nt = p.tile + d; if (nt < 0 || nt >= ROOM_TILES) this.edge(d); else if (g[nt] <= p.alt + 24) { p.target = nt; p.moving = true; } }
+      }
+    }
+    if (p.moving) { const tx = p.target * TILE + 16, sp = G.sys.dash ? RUN_SPD : WALK_SPD; p.px += clamp(tx - p.px, -sp, sp); }
+    // 跳躍（↑ 或 A）：固定弧線；按住會在落地後連跳
+    const ct = this.curTile(), gh = g[ct];
+    if (!air && !p.crouch && (Input.hold('up') || Input.hold('a'))) { p.jt = 0; p.jbase = p.alt; p.dbl = false; SE.jump(); }
+    else if (air && p.jt >= 0 && !p.dbl && G.sys.priv.leap && (Input.press('up') || Input.press('a')) && p.jt > 4) { p.jt = 0; p.jbase = p.alt; p.dbl = true; SE.jump(); }   // 二段跳
+    else if (p.fall > 0 && !p.dbl && G.sys.priv.leap && (Input.press('up') || Input.press('a'))) { p.jt = 0; p.jbase = p.alt; p.dbl = true; p.fall = 0; SE.jump(); }
+    if (p.jt >= 0) {
+      p.jt++; const prev = p.alt; p.alt = p.jbase + JUMP[Math.min(p.jt, JUMP.length - 1)];
+      if (p.alt < prev && p.alt <= gh) { p.alt = gh; p.jt = -1; p.dbl = false; p.kicked = false; }
+      else if (p.jt >= JUMP.length - 1) { p.jt = -1; if (p.alt > gh) p.fall = 10; else { p.alt = gh; p.dbl = false; p.kicked = false; } }
+    } else if (p.fall > 0) { p.alt -= p.fall; p.fall = Math.min(14, p.fall + 1); if (p.alt <= gh) { p.alt = gh; p.fall = 0; p.dbl = false; p.kicked = false; } }
+    else if (p.alt !== gh) { if (p.alt - gh >= 25) p.fall = 2; else p.alt = gh; }      // 小段差直接走過；大段差落下
+  }
+  edge(d) {
+    const nk = this.neighbor(d, 0);
+    if (this.map.hub) { if (d < 0) this.openMapSelect(); return; }
+    if (nk) { this.loadRoom(this.mapId, nk, d < 0 ? ROOM_TILES - 1 : 0, d); return; }
+    if (this.room.type === 'entrance' && d > 0 && !this.asked) { this.asked = true; Scenes.push(new ConfirmScene('要離開這裡，回到點燈人小屋嗎？', () => { this.asked = false; this.goHub(); }, () => { this.asked = false; this.busy = 10; })); }
+  }
+  goHub(msg) { this.loadRoom('hub', '0,0', 20, -1); recoverAll(); if (msg) Scenes.push(new MessageScene(msg)); }
+  openMapSelect() { if (this.asked) return; SE.ok(); Scenes.push(new MapSelectScene()); }
+  stairDown() { const s = this.room.stairs; return s && s.down && Math.abs(this.p.tile - STAIR_TILE[s.down]) <= 1; }
+  stairUp() { const s = this.room.stairs; return s && s.up && Math.abs(this.p.tile - STAIR_TILE[s.up]) <= 1; }
+  checkStairs() {
+    const p = this.p; if (p.jt >= 0 || p.fall || p.kick) return;
+    if (this.stairUp() && Input.press('ok')) { SE.ok(); this.loadRoom(this.mapId, this.neighbor(0, -1), STAIR_TILE[this.room.stairs.up], p.dir); }
+    else if (this.stairDown() && Input.press('down')) { SE.ok(); this.loadRoom(this.mapId, this.neighbor(0, 1), STAIR_TILE[this.room.stairs.down], p.dir); }
+  }
+  checkPickups() {
+    const p = this.p;
+    for (const pk of this.picks) {
+      if (pk.taken != null) continue; const a = this.pickAlt(pk);
+      if (Math.abs(p.px - (pk.tx * TILE + 16)) < 22 && a >= p.alt - 10 && a <= p.alt + 54) {
+        pk.taken = G.sys.battles; const r = mapRank(this.mapId) + 1; SE.get();
+        if (pk.kind === 'dust') { G.gold += r * 3; this.popAt(pk.tx * TILE + 16, a + 20, `星屑 +${r * 3}`, '#9fe8ff'); }
+        else { addMat(pk.kind, r); this.popAt(pk.tx * TILE + 16, a + 20, `${MATS[pk.kind]} +${r}`, '#ffe9a8'); }
+      }
+    }
+  }
+  checkChest() {
+    const p = this.p; if (!Input.press('ok') || p.jt >= 0 || p.fall) return;
+    if (this.room.chest && !G.sys.chests[this.room.chest] && Math.abs(p.px - (14 * TILE + 16)) < 44) {
+      const c = CHESTS[this.room.chest]; G.sys.chests[this.room.chest] = true; G.gold += c.gold; const got = c.recipes.filter(r => !G.recipes.includes(r)); got.forEach(r => G.recipes.push(r)); SE.get();
+      Scenes.push(new MessageScene([c.text + `\n獲得星屑 ${c.gold}！`, '學會了新的配方：\n' + got.map(r => (WEAPONS[r] || ARMORS[r] || ITEMS[r]).name).join('、')]));
+    } else if (this.chestSym && Math.abs(p.px - this.chestSym.px) < 44) {
+      const pool = Object.keys(RECIPES).filter(r => !G.recipes.includes(r) && (WEAPONS[r] || ARMORS[r] || ITEMS[r]).rank <= mapRank(this.mapId) + 1); this.chestSym = null; SE.get();
+      if (pool.length) { const r = pick(pool); G.recipes.push(r); Scenes.push(new MessageScene(`打開了漂流寶箱！\n學會了配方：${(WEAPONS[r] || ARMORS[r] || ITEMS[r]).name}`)); }
+      else { G.gold += 80; Scenes.push(new MessageScene('打開了漂流寶箱！\n獲得星屑 80！')); }
+    }
+  }
+
+  // ───────── 敵人符號 ─────────
+  updateSymbols() {
+    const p = this.p, g = this.g;
+    for (const s of this.symbols) {
+      s.t++; const dx = p.px - s.px; s.dir = dx >= 0 ? 1 : -1;
+      if (s.kind === 'boss') { if (Math.abs(dx) <= 96 && p.jt < 0 && !p.fall && !p.kick) { this.startBoss(s); return; } continue; }
+      const d = ENEMIES[s.id].map, spd = d.spd * (s.fast ? 2.2 : 1);
+      let mv = 0;
+      if (d.route === 'approach') { if (s.wait > 0) s.wait--; else if (Math.abs(dx) > 6) mv = Math.sign(dx) * spd; }
+      else if (d.route === 'flee') { if (G.sys.dash && Math.abs(dx) < 230) mv = -Math.sign(dx) * spd; }
+      else if (d.route === 'hop') { if (s.hop < 0) { if (--s.wait <= 0) { s.hop = 0; s.hx = Math.sign(dx) * TILE / 20; } } else { s.hop++; mv = s.hx; if (s.hop >= 20) { s.hop = -1; s.wait = 50 + rnd(60); } } }
+      if (mv) { const nx = s.px + mv, nt = Math.round((nx - 16) / TILE); if (d.route === 'flee' && (nt < 0 || nt >= ROOM_TILES)) { s.dead = true; continue; } if (nt >= 0 && nt < ROOM_TILES && (d.fly || g[nt] <= s.alt + 24 || s.hop >= 0)) s.px = nx; }
+      const st = clamp(Math.round((s.px - 16) / TILE), 0, ROOM_TILES - 1);
+      if (d.fly) { const tg = Math.max(g[st] + 34, 40 + p.alt * 0.6); s.alt += (tg - s.alt) * 0.03; }
+      else s.alt = g[st] + (s.hop >= 0 ? Math.sin(s.hop / 20 * Math.PI) * 26 : 0);
+      // 接觸判定（含高度，所以可以跳過敵人）
+      if (p.inv <= 0 && Math.abs(dx) < d.hit[0] - 6 && Math.abs((p.alt + 16) - (s.alt + 14)) < d.hit[1]) { this.touch(s); return; }
+    }
+    this.symbols = this.symbols.filter(s => !s.dead);
+  }
+  touch(s) {
+    const p = this.p, d = ENEMIES[s.id];
+    if (p.kick) {
+      // 踢中：我方平均戰鬥力高於對方就直接擊退，否則取得先制
+      const ep = d.power * (0.6 + 0.2 * enemyRank(this.mapId, s.id));
+      if (partyPower() > ep) {
+        s.dead = true; this.symbols = this.symbols.filter(x => x !== s); const r = enemyRank(this.mapId, s.id); G.gold += r * 5; G.sys.kills++; worthDown(this.map.world, 20);
+        this.popAt(s.px, s.alt + 40, `擊退！星屑 +${r * 5}`, '#9fe8ff'); SE.hit(); p.kick = false; p.bounce = 16; p.jt = -1; p.fall = 0;
+        if (this.troop) { const i = this.troop.indexOf(s.id); if (i >= 0) this.troop.splice(i, 1); }
+        return;
+      }
+      p.kick = false; p.kicked = false; const ct = this.curTile(); p.tile = p.target = ct; p.px = ct * TILE + 16; p.alt = this.g[ct];
+      this.startBattle(this.troop.slice(), true); return;
+    }
+    this.startBattle(this.troop.slice(), false);
+  }
+  startBattle(troop, pre, boss) {
+    const p = this.p; p.jt = -1; p.fall = 0; p.moving = false; p.target = p.tile = this.curTile(); p.px = p.tile * TILE + 16; p.alt = this.g[p.tile];
+    Scenes.push(new BattleScene({ troop, mapId: this.mapId, pre, bg: this.map.bg, camX: this.camX, seed: this.seed, onEnd: (res, info) => this.afterBattle(res, info, boss) }));
+  }
+  startBoss(s) {
+    const id = s.id, d = ENEMIES[id];
+    const lines = id === 'bell' ? ['巨大的銅鐘擋住了通往燈塔的棧道。', '潮鐘守衛「……未持星燈者，不得通行……」'] : ['燈塔頂端，潮汐之燈在霧中靜靜燃燒。', `薇菈「想點亮這座港的人，可不只你一個。」\n薇菈「讓我看看，你配不配得上這盞燈。」`, `（目前紙月港的燈輝 ${Math.floor(G.sys.worth.harbor / 10)}%　→　薇菈的 Rank ${keeperRank('harbor')}）`];
+    this.busy = 2; Scenes.push(new MessageScene(lines, () => this.startBattle([id], false, id)));
+  }
+  afterBattle(res, info, boss) {
+    const world = this.map.world; this.p.inv = 70; this.busy = 6;
+    if (res === 'lose') { this.goHub(['全員倒下了……', '醒來時，已經被送回了點燈人小屋。\n（生命與精神已回復）']); return; }
+    this.symbols = this.symbols.filter(s => s.kind === 'boss' && res !== 'win'); this.troop = null;
+    if (res !== 'win') return;
+    if (!boss) { const n = info.ids.filter(id => !ENEMIES[id].boss).length; G.sys.kills += n; worthDown(world, 20 * n); return; }   // 每擊破一隻雜魚：燈輝 −2%
+    G.sys.flags['boss_' + boss] = true;
+    if (boss === 'bell') {
+      const lanterns = Object.keys(G.sys.priv).filter(k => k !== 'leap').length;
+      G.sys.mapRank.pier = mapRank('pier'); G.sys.cleared.pier = true; G.sys.rank++; G.sys.priv.leap = true; worthDown(world, 380 - lanterns * 10);
+      Scenes.push(new MessageScene(['潮鐘守衛沉入了海中，棧道恢復了平靜。', '獲得特權【躍動的祝福】！\n・空中再按一次 ↑ 可以二段跳\n・空中按 Z 或 ↓ 可以俯衝踢', '用俯衝踢踢中比自己弱的敵人可以直接擊退；\n踢中較強的敵人則能搶得先機。', `世界的敵人 Rank 上升了（→ ${G.sys.rank}）。\n新地圖【霧笛燈塔】開放了！`, `紙月港的燈輝下降到 ${Math.floor(G.sys.worth.harbor / 10)}%。\n燈輝越低，掌燈人越弱——多擊退一些敵人再去挑戰吧。`]));
+    } else if (boss === 'vela') {
+      G.sys.mapRank.tower = mapRank('tower'); G.sys.cleared.tower = true; G.sys.priv.tide = true;
+      Scenes.push(new MessageScene(['薇菈「……哈，看來這座港有了新的點燈人。」', '獲得星燈【潮汐之燈】！\n・戰鬥結束後自動回復全員生命\n・戰鬥中可以預見行動順序與敵人弱點', '——紙月港的故事暫時告一段落——\n感謝遊玩這個雛型！', '你可以繼續在這個世界鍛鍊、收集配方與晶石。']));
+    }
+    Save.auto();
+  }
+
+  // ───────── 據點 ─────────
+  hubObjs() { return [{ tx: 2, name: '出發', hint: 'Z：選擇目的地', act: () => this.openMapSelect() }, { tx: 9, name: '工作台', hint: 'Z：製作 / 強化', act: () => Scenes.push(new CraftScene()) }, { tx: 15, name: '星燈台', hint: 'Z：查看星燈特權', act: () => Scenes.push(new LanternScene()) }]; }
+  nearObj() { const p = this.p; return this.hubObjs().find(o => Math.abs(p.tile - o.tx) <= 1); }
+  updateHub() { const p = this.p; if (Input.press('ok') && p.jt < 0 && !p.fall && !p.moving) { const o = this.nearObj(); if (o) { SE.ok(); o.act(); } } }
+
+  // ───────── 繪製 ─────────
+  draw(ctx) {
+    const cam = Math.round(this.camX), p = this.p, hub = !!this.map.hub, th = this.map.bg;
+    drawBackdrop(ctx, th, cam, this.seed);
+    drawBlocks(ctx, this.g, cam, th);
+    const sy = alt => GROUND_Y - alt;
+    if (hub) this.drawHub(ctx, cam);
+    else {
+      const st = this.room.stairs || {};
+      if (st.up) this.drawStair(ctx, STAIR_TILE[st.up] * TILE + 16 - cam, true); if (st.down) this.drawStair(ctx, STAIR_TILE[st.down] * TILE + 16 - cam, false);
+      if (this.room.type === 'entrance') { const x = ROOM_TILES * TILE - 30 - cam; panel(ctx, x - 26, 232, 52, 22, { r: 6 }); text(ctx, 'EXIT ▶', x, 243, { size: 10, align: 'center', color: COL.gold, bold: true }); ctx.fillStyle = COL.navy; ctx.fillRect(x - 2, 254, 4, 64); }
+      if (this.room.chest) this.drawChest(ctx, 14 * TILE + 16 - cam, sy(this.g[14]), !!G.sys.chests[this.room.chest]);
+      if (this.chestSym) this.drawChest(ctx, this.chestSym.px - cam, sy(0), false);
+      for (const pk of this.picks) { if (pk.taken != null) continue; const x = pk.tx * TILE + 16 - cam, y = sy(this.pickAlt(pk)) + Math.sin(this.t * 0.08 + pk.tx) * 3; if (pk.kind === 'dust') drawDust(ctx, x, y, 8); else this.drawMat(ctx, x, y, pk.kind); }
+      for (const s of this.symbols) {
+        const x = s.px - cam, y = sy(s.alt), d = ENEMIES[s.id]; shadow(ctx, x, sy(this.g[clamp(Math.round((s.px - 16) / TILE), 0, 29)]) + 2, d.boss ? 40 : 14, 0.22);
+        drawEnemy(ctx, d.draw, x, y, { t: s.t, dir: s.dir });
+        if (!d.boss) { text(ctx, d.name, x, y + 12, { size: 10, align: 'center', color: s.fast ? '#ffb0a0' : '#fff', outline: COL.ink, ow: 3 }); }
+      }
+    }
+    // 同伴（純顯示，跟著隊長的移動軌跡）
+    const others = G.party.slice(1);
+    others.slice().reverse().forEach((id, k) => { const i = others.length - 1 - k, h = this.hist[this.hist.length - 1 - 13 * (i + 1)]; if (!h) return; shadow(ctx, h.px - cam, sy(this.g[clamp(Math.round((h.px - 16) / TILE), 0, 29)]) + 2, 12, 0.2); drawChibi(ctx, h.px - cam, sy(h.alt), ACTORS[id].look, { dir: h.dir, frame: this.t + i * 7, pose: h.pose === 'kick' ? 'jump' : h.pose }); });
+    const px = p.px - cam; shadow(ctx, px, sy(this.g[this.curTile()]) + 2, 13);
+    if (!(p.inv > 0 && Math.floor(this.t / 3) % 2)) drawChibi(ctx, px, sy(p.alt), ACTORS[G.party[0]].look, { dir: p.dir, frame: p.frame * (G.sys.dash ? 1 : 0.6), pose: this.pose() });
+    // 互動提示
+    let hint = null;
+    if (hub) { const o = this.nearObj(); if (o) hint = o.hint; }
+    else { if (this.stairUp()) hint = 'Z：上樓'; if (this.stairDown()) hint = (hint ? hint + '　' : '') + '↓：下樓'; if ((this.room.chest && !G.sys.chests[this.room.chest] && Math.abs(p.px - (14 * TILE + 16)) < 44) || (this.chestSym && Math.abs(p.px - this.chestSym.px) < 44)) hint = 'Z：打開寶箱'; }
+    if (hint) { ctx.font = 'bold 12px ' + FONT; const w = ctx.measureText(hint).width + 20; rr(ctx, px - w / 2, sy(p.alt) - 82, w, 20, 10); ctx.fillStyle = 'rgba(28,34,66,0.9)'; ctx.fill(); text(ctx, hint, px, sy(p.alt) - 72, { size: 12, bold: true, align: 'center', color: COL.gold }); }
+    for (const q of this.pops) { ctx.globalAlpha = q.t < 44 ? 1 : 1 - (q.t - 44) / 16; text(ctx, q.s, q.px - cam, sy(q.alt) - q.t * 0.6, { size: 13, bold: true, align: 'center', color: q.color, outline: COL.ink, ow: 3 }); ctx.globalAlpha = 1; }
+    this.drawHUD(ctx, hub);
+    if (this.fade > 0) { ctx.fillStyle = `rgba(16,12,30,${this.fade / 12})`; ctx.fillRect(0, 0, W, H); }
+  }
+  drawStair(ctx, x, up) {
+    ctx.fillStyle = '#241d3a'; ctx.beginPath(); ctx.moveTo(x - 22, GROUND_Y); ctx.lineTo(x - 22, GROUND_Y - 50); ctx.quadraticCurveTo(x, GROUND_Y - 76, x + 22, GROUND_Y - 50); ctx.lineTo(x + 22, GROUND_Y); ctx.fill(); ctx.strokeStyle = COL.gold; ctx.lineWidth = 2; ctx.stroke();
+    const b = Math.sin(this.t * 0.12) * 3; ctx.fillStyle = COL.gold; ctx.beginPath(); if (up) { ctx.moveTo(x, GROUND_Y - 48 + b); ctx.lineTo(x - 9, GROUND_Y - 34 + b); ctx.lineTo(x + 9, GROUND_Y - 34 + b); } else { ctx.moveTo(x, GROUND_Y - 14 + b); ctx.lineTo(x - 9, GROUND_Y - 28 + b); ctx.lineTo(x + 9, GROUND_Y - 28 + b); } ctx.fill();
+    for (let i = 0; i < 3; i++) { ctx.fillStyle = `rgba(230,180,80,${0.25 + i * 0.12})`; ctx.fillRect(x - 14 + i * 3, GROUND_Y - 6 - i * 6, 28 - i * 6, 3); }
+  }
+  drawChest(ctx, x, y, open) { ctx.fillStyle = '#7a4a2a'; rr(ctx, x - 16, y - 20, 32, 20, 4); ctx.fill(); ctx.fillStyle = open ? '#5a3a22' : '#a06a3a'; rr(ctx, x - 17, y - (open ? 34 : 28), 34, 12, 5); ctx.fill(); ctx.fillStyle = COL.gold; ctx.fillRect(x - 3, y - 18, 6, 8); if (!open) ell(ctx, x, y - 26, 20, 14, `rgba(255,220,120,${0.12 + Math.sin(this.t * 0.1) * 0.06})`); }
+  drawMat(ctx, x, y, k) { const c = { ore: '#9aa6b8', branch: '#a67c52', thread: '#f4f0e6', powder: '#f0b0d0', hide: '#c98f5a', oil: '#f4c542' }[k]; ell(ctx, x, y, 12, 12, 'rgba(255,255,255,0.14)'); ctx.fillStyle = c; ctx.strokeStyle = COL.ink; ctx.lineWidth = 1.5; if (k === 'ore') { ctx.beginPath(); ctx.moveTo(x - 7, y + 5); ctx.lineTo(x - 4, y - 6); ctx.lineTo(x + 5, y - 5); ctx.lineTo(x + 8, y + 5); ctx.closePath(); } else if (k === 'branch') { ctx.beginPath(); ctx.rect(x - 8, y - 2, 16, 4); } else if (k === 'thread') { ctx.beginPath(); ctx.arc(x, y, 6.5, 0, 7); } else if (k === 'oil') { ctx.beginPath(); ctx.moveTo(x, y - 8); ctx.quadraticCurveTo(x + 8, y + 2, x, y + 7); ctx.quadraticCurveTo(x - 8, y + 2, x, y - 8); } else { rr(ctx, x - 6, y - 6, 12, 12, 3); } ctx.fill(); ctx.stroke(); }
+  drawHub(ctx, cam) {
+    for (const o of this.hubObjs()) {
+      const x = o.tx * TILE + 16 - cam, y = GROUND_Y;
+      if (o.name === '出發') { ctx.fillStyle = '#3a2a22'; rr(ctx, x - 26, y - 84, 52, 84, 22); ctx.fill(); ctx.fillStyle = '#1f2552'; rr(ctx, x - 20, y - 78, 40, 78, 18); ctx.fill(); ell(ctx, x + 6, y - 56, 6, 6, '#fbf0cf'); ell(ctx, x + 12, y - 38, 2.5, 2.5, COL.gold); }
+      if (o.name === '工作台') { ctx.fillStyle = '#6e4a34'; ctx.fillRect(x - 34, y - 30, 68, 8); ctx.fillRect(x - 30, y - 22, 6, 22); ctx.fillRect(x + 24, y - 22, 6, 22); ctx.fillStyle = '#9aa6b8'; rr(ctx, x - 18, y - 42, 22, 12, 3); ctx.fill(); ctx.fillStyle = '#b98b3a'; ctx.fillRect(x + 8, y - 44, 4, 14); ctx.fillStyle = '#dfe8f2'; ctx.fillRect(x + 4, y - 48, 12, 5); }
+      if (o.name === '星燈台') { ctx.fillStyle = '#4a3a5a'; ctx.fillRect(x - 5, y - 46, 10, 46); rr(ctx, x - 16, y - 8, 32, 8, 3); ctx.fill(); ell(ctx, x, y - 62, 30, 30, `rgba(255,214,120,${0.16 + Math.sin(this.t * 0.07) * 0.05})`); ctx.fillStyle = '#ffd678'; rr(ctx, x - 11, y - 76, 22, 30, 8); ctx.fill(); ctx.strokeStyle = '#7a5a30'; ctx.lineWidth = 2; ctx.stroke(); ell(ctx, x, y - 60, 5, 8, '#fff6d8'); }
+      text(ctx, o.name, x, y - 96, { size: 11, align: 'center', color: COL.cream, outline: COL.ink, ow: 3 });
+    }
+  }
+  drawHUD(ctx, hub) {
+    if (!hub) {
+      drawManaOrb(ctx, 38, 38, G.sys.mana, this.map.manaPlus);
+      rr(ctx, 74, 10, 84, 18, 9); ctx.fillStyle = 'rgba(28,34,66,0.88)'; ctx.fill(); text(ctx, G.sys.dash ? '奔跑模式' : '步行模式', 116, 19, { size: 11, align: 'center', bold: true, color: G.sys.dash ? COL.coral : COL.teal });
+      // 世界徽章：燈輝與掌燈人戰力
+      const w = WORLDS[this.map.world]; panel(ctx, 8, 398, 196, 74);
+      text(ctx, w.name, 22, 416, { size: 15, bold: true, color: COL.coral }); text(ctx, `敵 Rank ${mapRank(this.mapId) + 1}`, 192, 416, { size: 11, align: 'right', color: COL.dim });
+      text(ctx, '燈輝', 22, 438, { size: 11, color: COL.gold }); gauge(ctx, 54, 433, 96, 9, G.sys.worth[this.map.world] / 999, COL.gold); text(ctx, Math.floor(G.sys.worth[this.map.world] / 10) + '%', 192, 438, { size: 12, align: 'right', bold: true });
+      text(ctx, `掌燈人 ${w.keeper}`, 22, 458, { size: 11, color: COL.dim }); text(ctx, G.sys.flags.boss_vela ? '已擊敗' : `戰力 ${keeperPower(this.map.world)}`, 192, 458, { size: 12, align: 'right', color: '#ffb0a0' });
+      // 小地圖
+      const m = this.map, cw = 34, ch = 21, mw = m.cols * cw + 20, mh = m.rows * ch + 34, mx = W - mw - 8, my = H - mh - 8; panel(ctx, mx, my, mw, mh);
+      text(ctx, m.name, mx + 12, my + 14, { size: 11, bold: true, color: COL.gold }); text(ctx, exploreRate(this.mapId) + '%', mx + mw - 10, my + 14, { size: 10, align: 'right', color: COL.dim });
+      for (const k in m.rooms) { const [gx, gy] = k.split(',').map(Number), r = m.rooms[k], x = mx + 10 + gx * cw, y = my + 26 + gy * ch, seen = G.sys.explored[this.mapId + ':' + k]; rr(ctx, x + 1, y + 1, cw - 2, ch - 2, 4); ctx.fillStyle = k === this.key ? COL.gold : seen ? 'rgba(251,243,220,0.35)' : 'rgba(251,243,220,0.08)'; ctx.fill(); if (!seen) continue; const c = k === this.key ? COL.navy : COL.cream; if (r.type === 'entrance') text(ctx, 'EXIT', x + cw / 2, y + ch / 2, { size: 8, align: 'center', bold: true, color: c }); if (r.type === 'boss') text(ctx, G.sys.flags['boss_' + r.boss] ? '✓' : '★', x + cw / 2, y + ch / 2, { size: 11, align: 'center', color: k === this.key ? COL.navy : COL.coral }); if (r.chest && !G.sys.chests[r.chest]) text(ctx, '寶', x + cw / 2, y + ch / 2, { size: 10, align: 'center', bold: true, color: c }); if (r.stairs) text(ctx, (r.stairs.up ? '▲' : '') + (r.stairs.down ? '▼' : ''), x + cw - 8, y + ch / 2, { size: 8, align: 'center', color: c }); }
+    } else { panel(ctx, 8, 8, 250, 30, { r: 15 }); drawDust(ctx, 28, 23, 8); text(ctx, String(G.gold), 44, 23, { size: 14, bold: true, color: '#9fe8ff' }); text(ctx, '←→ 移動　X 選單', 246, 23, { size: 11, align: 'right', color: COL.dim }); }
+    if (this.placeT > 0) { const a = Math.min(1, this.placeT / 20, (150 - this.placeT) / 14); ctx.globalAlpha = Math.max(0, a); panel(ctx, 200, 70, 240, 44, { r: 22 }); text(ctx, this.map.name, 320, 92, { size: 19, bold: true, align: 'center', color: '#fff3c4' }); ctx.globalAlpha = 1; }
+  }
+}
