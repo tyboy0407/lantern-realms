@@ -38,7 +38,8 @@ const VOICE_MANIFEST = {
     "win1.wav",
     "win2.wav"
    ]
-  }
+  },
+  "ver": "4aefe560"
  },
  "noa": {
   "credit": "",
@@ -78,7 +79,8 @@ const VOICE_MANIFEST = {
     "win1.wav",
     "win2.wav"
    ]
-  }
+  },
+  "ver": "38d2fcf2"
  },
  "tico": {
   "credit": "",
@@ -119,6 +121,7 @@ const VOICE_MANIFEST = {
     "win1.wav",
     "win2.wav"
    ]
-  }
+  },
+  "ver": "cdfa2719"
  }
 };

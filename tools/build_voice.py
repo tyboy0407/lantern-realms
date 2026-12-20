@@ -9,7 +9,7 @@ WAV 會做三件事：轉成單聲道 16 位元、裁掉頭尾的空白、把音
 每個角色資料夾裡的 credit.txt 寫的是聲音出處，會顯示在標題畫面：
 只寫角色名會當成 VOICEVOX（顯示「VOICEVOX:角色名」），用別的工具就寫成「工具:名稱」，例如 AivisSpeech:モデル名。
 """
-import json, os, re, shutil, sys, wave
+import json, os, re, shutil, sys, wave, hashlib
 import numpy as np
 from scipy.signal import resample_poly
 
@@ -75,7 +75,7 @@ def main():
     for folder, key in CHARS.items():
         src = os.path.join(SRC, folder)
         if not os.path.isdir(src): continue
-        lines, total, size = {}, 0.0, 0
+        lines, total, size, digest = {}, 0.0, 0, hashlib.md5()
         dst_dir = os.path.join(OUT, key, 'voice')
         for fn in sorted(os.listdir(src)):
             m = NAME.match(fn)
@@ -93,6 +93,7 @@ def main():
             except Exception as ex:
                 notes.append('略過 %s/%s（%s）' % (folder, fn, ex)); continue
             size += os.path.getsize(dst)
+            with open(dst, 'rb') as f: digest.update(out_name.encode('utf-8') + f.read())
             lines.setdefault(ev, []).append(out_name)
         if not lines: continue
         credit = ''
@@ -101,7 +102,8 @@ def main():
             with open(cp, encoding='utf-8-sig') as f: rows = [r.strip() for r in f.read().splitlines() if r.strip()]
             credit = rows[0] if rows else ''
         if not credit: notes.append('%s 沒有 credit.txt：標題畫面不會顯示這個聲音的出處' % folder)
-        man[key] = {'credit': credit, 'lines': lines}
+        # ver：音檔內容的指紋。重做語音後檔名不變，網址帶上它瀏覽器才不會拿舊的暫存檔來播
+        man[key] = {'credit': credit, 'ver': digest.hexdigest()[:8], 'lines': lines}
         n = sum(len(v) for v in lines.values())
         print('%s（%s）：%d 句，%.0f KB%s' % (folder, key, n, size / 1024.0, '，共 %.1f 秒' % total if total else ''))
         missing = [e for e in EVENTS if e not in lines]
