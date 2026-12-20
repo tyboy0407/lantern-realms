@@ -32,7 +32,7 @@ class TitleScene {
     text(ctx, '— 橫向探索 × 靈光回合戰鬥　玩法雛型 —', 320, 196, { size: 12, align: 'center', color: COL.cream, outline: COL.ink, ow: 3 });
     panel(ctx, 210, 262, 220, 96); drawList(ctx, 236, 274, 180, this.items(), this.i, { rh: 26, size: 16 });
     text(ctx, '↑↓ 選擇　Z / Enter 確定　X / Esc 取消', 320, 452, { size: 11, align: 'center', color: COL.cream, outline: COL.ink, ow: 3 });
-    const vc = Voice.credits(); if (vc.length) text(ctx, '語音　' + vc.map(c => 'VOICEVOX:' + c).join('　'), 320, 470, { size: 10, align: 'center', color: COL.cream, outline: COL.ink, ow: 3 });
+    const vc = Voice.credits(); if (vc.length) text(ctx, '語音　' + vc.map(c => /[:：]/.test(c) ? c : 'VOICEVOX:' + c).join('　'), 320, 470, { size: 10, align: 'center', color: COL.cream, outline: COL.ink, ow: 3 });
   }
 }
 

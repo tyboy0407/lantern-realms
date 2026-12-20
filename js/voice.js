@@ -8,7 +8,7 @@ const Voice = {
   local: location.protocol === 'file:',                                         // 直接點開 index.html 時瀏覽器不准用 fetch 讀檔，改用 <audio> 播
   man(key) { return (typeof VOICE_MANIFEST !== 'undefined' && VOICE_MANIFEST[key]) || null; },
   files(key, ev) { const m = this.man(key); for (let n = 0; m && ev && n < 4; n++, ev = VOICE_FALLBACK[ev]) if (m.lines[ev] && m.lines[ev].length) return m.lines[ev]; return null; },
-  // 標題畫面用的出處標示（VOICEVOX 規定要標）
+  // 標題畫面用的出處標示（VOICEVOX 規定要標）。credit.txt 只寫角色名會加上「VOICEVOX:」，寫成「工具:名稱」就照原樣顯示
   credits() { const out = []; if (typeof VOICE_MANIFEST !== 'undefined') for (const k in VOICE_MANIFEST) { const c = VOICE_MANIFEST[k].credit; if (c && !out.includes(c)) out.push(c); } return out; },
   load(key, f) {
     const id = key + '/' + f, c = SE.ctx; if (this.buf[id] || this.loading[id] || !c || this.local) return;

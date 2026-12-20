@@ -43,7 +43,8 @@ const VOICE_MANIFEST = {
   "credit": "",
   "lines": {
    "arts": [
-    "arts1.wav"
+    "arts1.wav",
+    "arts2.wav"
    ],
    "attack": [
     "attack1.wav",
@@ -69,7 +70,8 @@ const VOICE_MANIFEST = {
     "spark1.wav"
    ],
    "start": [
-    "start1.wav"
+    "start1.wav",
+    "start2.wav"
    ],
    "win": [
     "win1.wav",
@@ -109,7 +111,8 @@ const VOICE_MANIFEST = {
     "spark1.wav"
    ],
    "start": [
-    "start1.wav"
+    "start1.wav",
+    "start2.wav"
    ],
    "win": [
     "win1.wav",

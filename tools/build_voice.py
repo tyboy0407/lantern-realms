@@ -6,7 +6,8 @@
 
 檔名規則：<事件><編號>.<副檔名>，例如 attack1.wav、hurt2.wav。事件名稱見「語音台詞表.md」。
 WAV 會做三件事：轉成單聲道 16 位元、裁掉頭尾的空白、把音量拉到一致。
-每個角色資料夾裡的 credit.txt 寫的是聲音出處（VOICEVOX 的角色名），會顯示在標題畫面。
+每個角色資料夾裡的 credit.txt 寫的是聲音出處，會顯示在標題畫面：
+只寫角色名會當成 VOICEVOX（顯示「VOICEVOX:角色名」），用別的工具就寫成「工具:名稱」，例如 AivisSpeech:モデル名。
 """
 import json, os, re, shutil, sys, wave
 import numpy as np
