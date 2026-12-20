@@ -108,7 +108,7 @@ class BattleScene {
     this.enemies.forEach((e, i) => { const p = pos[i % pos.length]; e.hx = p[0]; e.hy = p[1]; e.x = e.hx; e.y = e.hy; e.h = ENEMY_H[e.d.draw] || 30; e.big = !!e.d.boss; });
     this.auto = !!o.auto || !!Game.autoBattle; this.plan = []; this.hits = []; this.acting = [];
   }
-  enter() { Battle.cur = this; SE.enc(); BGM.play(this.bossKind ? 'boss' : 'battle', 0.35); this.co = new Co(this.main()); }
+  enter() { Battle.cur = this; SE.enc(); BGM.play(this.bossKind ? 'boss' : 'battle', 0.35); Voice.preload(this.party.map(b => b.a.id)); this.co = new Co(this.main()); }
   leave() { if (Battle.cur === this) Battle.cur = null; BGM.stop(0.6); }
   all() { return this.party.concat(this.enemies); }
   alive(side) { return (side === 'p' ? this.party : this.enemies).filter(b => b.alive && !b.gone); }
@@ -194,6 +194,7 @@ class BattleScene {
     for (const b of this.party) { b.x = b.hx + 150 + b.idx * 26; b.pose = 'walk'; this.move(b, b.hx, b.hy, 14 + b.idx * 2, { trail: true, end: 'stand' }); }
     for (const e of this.enemies) { e.x = e.hx - 46; e.fade = 0; e.appear = true; this.move(e, e.hx, e.hy, 16); }
     yield wt(20);
+    { const who = this.alive('p'); if (who.length) Voice.play(pick(who).a.id, 'start'); }
     if (this.o.pre) { this.say('搶得先機！', 60); this.fx.lines(470, 300, '#fff3c4', 14); }
     if (this.bossKind) { this.fx.shake(5, 18); yield wt(10); }
   }
@@ -324,7 +325,7 @@ class BattleScene {
   }
   // 燃魂：生命全滿，發動後的第一次行動傷害 ×1.5，效果持續到回合結束
   doOS(b, quiet) {
-    b.os = 0; b.osActive = true; b.osUsed = false; b.hp = b.mhp; SE.os(); this.pop(b, '燃魂！', COL.os, true); b.flash = 10; b.sq = -0.5; b.pose = 'cast'; b.poseT = 40;
+    b.os = 0; b.osActive = true; b.osUsed = false; b.hp = b.mhp; SE.os(); if (!quiet) Voice.play(b.a.id, 'os'); this.pop(b, '燃魂！', COL.os, true); b.flash = 10; b.sq = -0.5; b.pose = 'cast'; b.poseT = 40;
     this.fx.lines(b.x, b.y - 26, '#f4c542', 16); this.fx.shock(b.x, b.y, '#f4c542', 70); this.fx.shake(4, 12);
     for (let i = 0; i < 14; i++) this.fx.aura(b.x, b.y, 'gold', 1);
     if (!quiet && !Game.fast && Art.hasBust(b.a.id)) this.cutin = { key: b.a.id, t: 0 };
@@ -545,7 +546,7 @@ class BattleScene {
       if (ns) {
         sparked = true; sid = ns; sk = SKILLS[ns]; targets = this.targetsOf(u, sk, act.target);
         u.flash = 12; u.pose = 'cast'; SE.bulb(); this.sparkFx = { b: u, t: 0 }; fx.dimT = 0.45; fx.lines(u.x, u.y - 60, '#fff3b0', 20); fx.camFocus(u.x, u.y - 20, 1.16, 0.25);
-        this.say(`靈光一閃！　${sk.name}`, 80); this.stop(6); yield wt(34); this.sparkFx = null; fx.dimT = 0; if (!cx.chain) fx.camReset(0.2);
+        this.say(`靈光一閃！　${sk.name}`, 80); Voice.play(u.a.id, 'spark'); this.stop(6); yield wt(34); this.sparkFx = null; fx.dimT = 0; if (!cx.chain) fx.camReset(0.2);
       }
     }
     // 看破：被敵人的招式盯上時，有機率當場看穿，之後這一招對他無效
@@ -560,6 +561,7 @@ class BattleScene {
       if (sk.type === 'arts') { const c = skillCost(u.a, sid); if (u.sp < c) { sid = 'attack'; sk = SKILLS.attack; targets = this.targetsOf(u, sk, act.target); } else u.sp -= c; }
       if (sk.type === 'magic') { const c = skillCost(u.a, sid); if (G.sys.mana < c) weak = true; else G.sys.mana -= c; }
     }
+    if (u.side === 'p' && !cx.counter && !sparked) Voice.play(u.a.id, cx.chain && cx.last ? 'combo' : sid === 'attack' ? 'attack' : sk.type === 'magic' ? 'magic' : 'arts');
     if (sid !== 'attack' && !cx.chain && !sparked) this.say(sk.name + (weak ? '（魔力不足）' : ''), 44);
     const magic = sk.type === 'magic' || !!sk.magic, isAtk = sk.pow > 0 && !sk.heal, f = skillFx(u, sid, sk);
     const rolls = new Map(); for (const t of targets) rolls.set(t, this.roll(u, t, sk, sid, { k: cx.k, weak, chain: cx.chain, counter: cx.counter }));
@@ -668,6 +670,7 @@ class BattleScene {
     // 傷害：多段攻擊把總傷害分成幾段扣；任何一段把生命打到 0 就當場結算
     const part = last ? r.left : Math.min(r.left, Math.max(1, Math.floor(r.dmg / n))); r.left -= part;
     t.hp = Math.max(0, t.hp - part); st.anyHit = true;
+    if (t.side === 'p' && t.hp > 0) Voice.play(t.a.id, 'hurt', { chance: 0.7, gap: 0.9 });
     if (t.side === 'e' && r.el !== 100 && EL_NAMES[r.elk]) { const seen = G.sys.elSeen || (G.sys.elSeen = {}); (seen[t.id] || (seen[t.id] = {}))[r.elk] = 1; }   // 記住打出來的弱點／抵抗
     const strong = (r.crit || st.heavy) && (last || t.hp <= 0);
     t.flash = 5; t.kb = dir * (strong ? 22 : 12); t.sq = 0.55; t.pShake = 9;
@@ -693,7 +696,7 @@ class BattleScene {
     if (t.side === 'e') {
       this.killed++; t.dying = 5; t.flash = 6;
       if (!this.alive('e').length && !Game.fast) { this.slowT = 30; fx.flash(0.3); fx.camFocus(t.x, t.y - 20, t.big ? 1.3 : 1.18, 0.3); fx.lines(t.x, t.y - t.h / 2, '#fff', 22); this.hitStop = Math.max(this.hitStop, 7); }   // 最後一擊：停格＋慢動作
-    } else { t.pose = 'down'; t.os = 0; t.osActive = false; SE.down(); fx.shake(6, 14); this.move(t, t.hx, t.hy, 6); }
+    } else { t.pose = 'down'; t.os = 0; t.osActive = false; SE.down(); Voice.play(t.a.id, 'down'); fx.shake(6, 14); this.move(t, t.hx, t.hy, 6); }
   }
   // 追擊：命中後在目標腳下跑出計時條，標記進入亮區時按 Z 就再補一刀（最多兩次，傷害 1/3、1/4）
   *selfCombo(st, t) {
@@ -758,7 +761,7 @@ class BattleScene {
       G.gold = Math.min(9999999, G.gold + gold); for (const k in drops) addMat(k, drops[k]);
       if (recipe) G.recipes.push(recipe); if (tactic) G.sys.tactics.push(tactic);
       // 勝利：活著的人依序跳起來，結果視窗不等動作結束就滑進來
-      SE.win(); BGM.play('victory', 0.55); if (this.bossKind) fx.confetti();
+      SE.win(); BGM.play('victory', 0.55); { const who = this.alive('p'); if (who.length) Voice.play(pick(who).a.id, 'win', { delay: 0.5 }); } if (this.bossKind) fx.confetti();
       this.party.forEach((b, i) => { if (b.alive) { b.pose = 'jump'; b.vic = true; this.move(b, b.hx, b.hy, 16 + i * 3, { arc: 26, end: 'stand' }); } });
       this.ui = { result: { gold, drops, recipe, tactic, t0: this.rt } };
       let t = 0; for (;;) { yield 1; t++; if (t === 22) this.party.forEach(b => { if (b.alive) { b.pose = 'jump'; this.move(b, b.hx, b.hy, 14, { arc: 16, end: 'stand' }); } }); if (t > 10 && (Input.press('ok') || Input.press('cancel') || Input.pt || Input.hold('shift') || this.auto || (this.mode && t > 46))) break; }

@@ -1,7 +1,7 @@
 'use strict';
 // ═════════════════════════ 標題與各種選單 ═════════════════════════
 let Field = null;
-function startField(intro) { Field = new FieldScene(); Scenes.reset(Field); Field.placeT = 150; if (intro) Scenes.push(new MessageScene(intro)); }
+function startField(intro) { Voice.preload(G.party); Field = new FieldScene(); Scenes.reset(Field); Field.placeT = 150; if (intro) Scenes.push(new MessageScene(intro)); }
 function dim(ctx, a) { ctx.fillStyle = `rgba(16,12,30,${a == null ? 0.9 : a})`; ctx.fillRect(0, 0, W, H); }
 function helpBar(ctx, s) { panel(ctx, 10, 8, 620, 32, { r: 14 }); text(ctx, s || '', 26, 24, { size: 13 }); }
 function goldBox(ctx, x, y) { panel(ctx, x, y, 130, 30, { r: 15 }); drawDust(ctx, x + 20, y + 15, 8); text(ctx, String(G.gold), x + 118, y + 15, { size: 15, bold: true, align: 'right', color: '#9fe8ff' }); }
@@ -31,6 +31,7 @@ class TitleScene {
     text(ctx, '— 橫向探索 × 靈光回合戰鬥　玩法雛型 —', 320, 196, { size: 12, align: 'center', color: COL.cream, outline: COL.ink, ow: 3 });
     panel(ctx, 210, 262, 220, 96); drawList(ctx, 236, 274, 180, this.items(), this.i, { rh: 26, size: 16 });
     text(ctx, '↑↓ 選擇　Z / Enter 確定　X / Esc 取消', 320, 452, { size: 11, align: 'center', color: COL.cream, outline: COL.ink, ow: 3 });
+    const vc = Voice.credits(); if (vc.length) text(ctx, '語音　' + vc.map(c => 'VOICEVOX:' + c).join('　'), 320, 470, { size: 10, align: 'center', color: COL.cream, outline: COL.ink, ow: 3 });
   }
 }
 

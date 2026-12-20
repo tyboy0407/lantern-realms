@@ -65,6 +65,8 @@ const BGM = {
     const c = SE.ctx, o = this.out; this.out = null; this.cur = null; this.next = 0;
     if (o && c) { try { o.gain.setTargetAtTime(0.0001, c.currentTime, (sec || 0.4) / 4); setTimeout(() => { try { o.disconnect(); } catch (e) { /* 已經斷開 */ } }, (sec || 0.4) * 1000 + 400); } catch (e) { /* 忽略音效錯誤 */ } }
   },
+  // 有人說話時把音樂壓低，說完再回來
+  duck(sec) { const c = SE.ctx, o = this.out; if (!c || !o) return; try { const t = c.currentTime; o.gain.cancelScheduledValues(t); o.gain.setTargetAtTime(this.vol * 0.4, t, 0.04); o.gain.setTargetAtTime(this.vol, t + sec + 0.1, 0.18); } catch (e) { /* 忽略音效錯誤 */ } },
   note(c, out, f, t, d, type, vol) {
     const o = c.createOscillator(), g = c.createGain(); o.type = type; o.frequency.setValueAtTime(f, t);
     g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + 0.01); g.gain.setValueAtTime(vol, t + Math.max(0.012, d * 0.55)); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
