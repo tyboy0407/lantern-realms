@@ -17,6 +17,7 @@ class FieldScene {
     this.mapId = mapId; this.key = key; this.room = MAPS[mapId].rooms[key]; this.g = groundOf(this.room.g);
     const p = this.p; p.tile = tile; p.px = tile * TILE + 16; p.alt = this.g[tile]; p.dir = dir; p.jt = -1; p.fall = 0; p.kick = false; p.kicked = false; p.dbl = false; p.stun = 0; p.moving = false; p.target = tile;
     G.loc = { map: mapId, room: key, x: tile };
+    BGM.play(this.map.bgm, 0.3);
     this.hist = []; this.pops = []; this.troop = null; this.symbols = []; this.chestSym = null;
     this.seed = (key.charCodeAt(0) * 31 + key.charCodeAt(2) * 17 + mapId.length * 101) | 0;
     if (!this.map.hub) {
@@ -62,6 +63,7 @@ class FieldScene {
   // ───────── 更新 ─────────
   update() {
     this.t++; G.sys.frames++;
+    BGM.play(this.map.bgm, 0.5);                 // 戰鬥結束回到地圖時接回場景音樂（已經在放就不會重來）
     if (this.fade > 0) this.fade--;
     if (this.placeT > 0) this.placeT--;
     this.pops.forEach(q => q.t++); this.pops = this.pops.filter(q => q.t < 60);

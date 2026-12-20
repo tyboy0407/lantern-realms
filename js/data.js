@@ -203,9 +203,9 @@ const WORLDS = { harbor: { name: '紙月港', keeper: '薇菈', lantern: '潮汐
 // 地面輪廓：[[起始格, 結束格, 高度px], …]，其餘為 0。高低差 <25px 可直接走過，否則要用跳的
 function groundOf(def) { const g = new Array(ROOM_TILES).fill(0); (def || []).forEach(([a, b, h]) => { for (let i = a; i <= b; i++) g[i] = h; }); return g; }
 const MAPS = {
-  hub: { name: '點燈人小屋', world: 'harbor', hub: true, cols: 1, rows: 1, bg: 'hub', entrance: '0,0', rooms: { '0,0': { type: 'hub' } } },
+  hub: { name: '點燈人小屋', world: 'harbor', hub: true, bgm: 'hub', cols: 1, rows: 1, bg: 'hub', entrance: '0,0', rooms: { '0,0': { type: 'hub' } } },
   pier: {
-    name: '紙月棧橋', world: 'harbor', baseRank: 1, manaBase: 30, manaPlus: 2, cols: 4, rows: 2, bg: 'pier', entrance: '3,0',
+    name: '紙月棧橋', world: 'harbor', bgm: 'pier', baseRank: 1, manaBase: 30, manaPlus: 2, cols: 4, rows: 2, bg: 'pier', entrance: '3,0',
     enemies: [['blob', 40], ['crane', 25], ['moth', 20], ['anchor', 15]], matBias: ['oil', 'thread', 'powder', 'ore', 'branch'],
     rooms: {
       '3,0': { type: 'entrance', g: [[6, 8, 16]] },
@@ -219,7 +219,7 @@ const MAPS = {
     }
   },
   tower: {
-    name: '霧笛燈塔', world: 'harbor', baseRank: 2, manaBase: 34, manaPlus: 3, cols: 3, rows: 3, bg: 'tower', entrance: '2,2', needFlag: 'boss_bell',
+    name: '霧笛燈塔', world: 'harbor', bgm: 'tower', baseRank: 2, manaBase: 34, manaPlus: 3, cols: 3, rows: 3, bg: 'tower', entrance: '2,2', needFlag: 'boss_bell',
     enemies: [['mist', 30], ['crab', 30], ['moth', 15], ['anchor', 15], ['crane', 10]], matBias: ['ore', 'hide', 'thread', 'powder', 'branch', 'oil'],
     rooms: {
       '2,2': { type: 'entrance', g: [[10, 12, 16]] },

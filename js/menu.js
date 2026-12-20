@@ -14,6 +14,7 @@ class TitleScene {
   constructor() { this.i = 0; this.t = 0; }
   items() { return [{ label: '新遊戲', id: 'new' }, { label: '繼續', id: 'load', dim: ![1, 2, 3, 4, 5, 6].some(s => Save.read(s)) }, { label: '快速讀取（自動存檔）', id: 'auto', dim: !Save.read('auto') }]; }
   update() {
+    BGM.play('title', 0.2);
     this.t++; const it = this.items(); this.i = moveCursor(this.i, it.length);
     if (Input.press('ok')) {
       const c = it[this.i]; if (c.dim) { SE.buzz(); return; } SE.ok();
