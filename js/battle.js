@@ -546,30 +546,40 @@ class BattleScene {
       fx.dust(u.x, u.y, dir, 5); SE.dash();
       if (m === 'leap') { const d = f.high ? 16 : 12; u.pose = 'jump'; this.move(u, ax, ay, d, { arc: f.high ? 120 : 70, ease: Ease.io, trail: true }); yield wt(d - 1); }
       else { const d = f.fast ? 5 : 8; u.pose = 'dash'; this.move(u, ax, ay, d, { trail: true }); yield wt(d); }
-      u.pose = 'windup'; fx.dust(ax, ay, -dir, 3); yield wt(2);
+      // 每一下用哪種揮法：'seq' 是連續格（預備 → 揮到一半 → 揮到底 → 收招），其他是單張姿勢
+      const sw = (u.a && Art.poseCfg(u.a.id, 'swing')) || ['attack', 'attack2'], seqOk = u.a && Art.hasPose(u.a.id, 'atk4');
+      const swAt = i => { const p = sw[i % sw.length]; return p === 'seq' && !seqOk ? 'attack' : p; }, pre = i => swAt(i) === 'seq' ? 'atk1' : 'windup';
+      u.pose = pre(0); fx.dust(ax, ay, -dir, 3); yield wt(2);
       for (let i = 0; i < hitsN; i++) {
-        const kind = f.cuts[i], lastHit = i === hitsN - 1, hx = (multi ? mx : one.x) - dir * 12, hy = (multi ? my : one.y) - (multi ? 24 : one.h * 0.5);
+        const kind = f.cuts[i], lastHit = i === hitsN - 1, hx = (multi ? mx : one.x) - dir * 12, hy = (multi ? my : one.y) - (multi ? 24 : one.h * 0.5), seq = swAt(i) === 'seq';
+        if (seq) { u.pose = 'atk2'; yield wt(2); }
         if (kind === 'thrust') fx.bolt(u.x, hy, hx + dir * 80, hy, 5, { el: el || 'phys', size: 8 });
         else if (kind) fx.slash(hx, hy, { dir, kind, el: el || 'phys', r: f.r || (f.heavy && lastHit ? 46 : 34) });
         if (kind) SE.slash();
-        const sw = (u.a && Art.poseCfg(u.a.id, 'swing')) || ['attack', 'attack2']; u.pose = sw[i % sw.length];
+        u.pose = seq ? 'atk3' : swAt(i);
         if (f.blur) { u.x = ax + (i % 2 ? 14 : -10) * -dir; u.trailOn = 5; }
         yield wt(2);
         targets.forEach(t => strike(t, i, hitsN));
         if (lastHit && f.quake) { fx.shock(hx, (multi ? my : one.hy) + 2, EL_FX.earth[1], 84); fx.shake(8, 16); SE.earth(); }
-        if (!lastHit) { yield wt(2); u.pose = 'windup'; yield wt(Math.max(1, (f.gap || 5) - 2)); }
+        if (!lastHit) { yield wt(2); u.pose = pre(i + 1); yield wt(Math.max(1, (f.gap || 5) - 2)); }
       }
-      yield wt(cx.chain ? 4 : 10); return;
+      const hold = cx.chain ? 4 : 10;
+      if (swAt(hitsN - 1) === 'seq') { yield wt(hold >> 1); u.pose = 'atk4'; yield wt(hold - (hold >> 1)); } else yield wt(hold);
+      return;
     }
     if (m === 'shot' || m === 'rain') {
-      this.move(u, u.hx + dir * 14, u.hy, 4); u.pose = m === 'rain' ? 'cast' : 'windup';
-      if (f.charge) { fx.gather(u.x + dir * 12, u.y - 30, el || 'gold', 16); fx.circle(u.x, u.y + 2, el || 'gold', f.charge + 8); SE.charge(); yield wt(f.charge); } else yield wt(4);
+      // 有連續格的弓手：抽箭 → 半拉 → 拉滿 → 放箭
+      const seqShot = m === 'shot' && u.a && Art.hasPose(u.a.id, 'atk4');
+      this.move(u, u.hx + dir * 14, u.hy, 4); u.pose = m === 'rain' ? 'cast' : seqShot ? 'atk1' : 'windup';
+      if (f.charge) { fx.gather(u.x + dir * 12, u.y - 30, el || 'gold', 16); fx.circle(u.x, u.y + 2, el || 'gold', f.charge + 8); SE.charge(); if (seqShot) { yield wt(3); u.pose = 'atk2'; yield wt(3); u.pose = 'atk3'; yield wt(Math.max(2, f.charge - 6)); } else yield wt(f.charge); }
+      else if (seqShot) { yield wt(2); u.pose = 'atk2'; yield wt(2); u.pose = 'atk3'; yield wt(3); } else yield wt(4);
       for (let i = 0; i < hitsN; i++) {
         const life = f.big ? 5 : 6;
         targets.forEach((t, j) => { const ty = t.y - t.h * 0.5; if (m === 'rain') fx.bolt(t.x - dir * (60 + rnd(50)), ty - 260, t.x, ty, life + 2, { el: el || 'phys', arrow: true, size: 4 }).delay = j; else fx.bolt(u.x + dir * 16, u.y - 30, t.x, ty, life, { el: el || 'phys', arrow: !f.big, size: f.big ? 10 : 4 }); });
-        u.pose = m === 'rain' ? 'cast' : 'attack2'; SE.arrow(); yield wt(life + (m === 'rain' ? 2 : 0));
+        u.pose = m === 'rain' ? 'cast' : seqShot ? 'atk4' : 'attack2'; SE.arrow(); yield wt(life + (m === 'rain' ? 2 : 0));
         targets.forEach(t => strike(t, i, hitsN));
-        if (i < hitsN - 1) yield wt(5);
+        if (seqShot) u.pose = 'attack2';       // 放箭那格是騰空的，命中後落回站穩的收弓姿勢
+        if (i < hitsN - 1) { if (seqShot) { yield wt(2); u.pose = 'atk2'; yield wt(1); u.pose = 'atk3'; yield wt(2); } else yield wt(5); }
       }
       yield wt(cx.chain ? 4 : 8); return;
     }

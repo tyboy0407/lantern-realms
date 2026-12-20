@@ -22,6 +22,10 @@ SPRITE_SCALE = 0.4     # 動作表縮放（原圖一個姿勢約 450px 高）
 POSES8 = ['stand', 'walk1', 'walk2', 'jump', 'crouch', 'attack', 'kick', 'down']
 # 第二張「戰鬥動作表」（可有可無）：檔案存在才會切，沒有的話遊戲會退回上面的八姿勢
 POSES_BATTLE = ['ready', 'dash', 'windup', 'cast', 'hurt', 'guard', 'victory', 'attack2']
+# 第三張「連續動作表」（可有可無）：上排是一次攻擊拆成四格，下排是走路四格
+POSES_SEQ = ['atk1', 'atk2', 'atk3', 'atk4', 'walkA', 'walkB', 'walkC', 'walkD']
+SEQ_WALK = POSES_SEQ[4:]
+SEQ = {'file': '連續動作表.png', 'cols': 4, 'rows': 2, 'poses': POSES_SEQ}
 
 CHARS = {
     'noa': {
@@ -32,6 +36,10 @@ CHARS = {
         'face': {'cx': 0.45, 'cy': 0.362, 'r': 0.255},
         'sheet': {'file': '八姿態Q版劍士精靈圖組.png', 'cols': 4, 'rows': 2, 'poses': POSES8},
         'battle': {'file': '戰鬥動作表.png', 'cols': 4, 'rows': 2, 'poses': POSES_BATTLE},
+        # 走路第 1 格（walkA）畫成閉眼，放進循環會變成每走一步眨一次眼，所以跳過
+        'seq': SEQ, 'walk': ['walkB', 'walkC', 'walkD', 'walkC'],
+        # 連段：第一下用連續格的揮砍，第二下接戰鬥表的上挑
+        'swing': ['seq', 'attack2'],
     },
     'ali': {
         'dir': '阿栗',
@@ -43,6 +51,7 @@ CHARS = {
         'sheet': {'file': '奇幻精靈弓手動作表情精靈圖.png', 'cols': 4, 'rows': 2, 'poses': POSES8},
         # 備戰姿勢壓得很低，用站姿高度對齊會偏大；這個倍率是對照兩張圖的臉部大小量出來的
         'battle': {'file': '戰鬥動作表.png', 'cols': 4, 'rows': 2, 'poses': POSES_BATTLE, 'scale': 1.07},
+        'seq': SEQ,
     },
     'tico': {
         'dir': '提可',
@@ -56,7 +65,9 @@ CHARS = {
         'battle': {'file': '戰鬥動作表.png', 'cols': 4, 'rows': 2, 'poses': POSES_BATTLE, 'scale': 1.08},
         # 她的「攻擊」格是舉燈放光（施法），揮杖往下砸的是戰鬥表的第 8 格：
         # 近戰一律用揮杖那格，魔法放出去的瞬間換成舉燈放光
-        'swing': ['attack2'], 'release': 'attack',
+        'swing': ['seq'], 'release': 'attack',
+        # 走路第 1 格（walkA）畫成閉眼，跳過
+        'seq': SEQ, 'walk': ['walkB', 'walkC', 'walkD', 'walkC'],
     },
 }
 
@@ -147,7 +158,7 @@ def cut_sheet(key, d, sc):
     arr = np.array(im); arr[..., 3] = clean_alpha(arr[..., 3]); a = arr[..., 3]
     lab, n = ndi.label(a > 40)
     cw, ch = W / sc['cols'], H / sc['rows']
-    boxes = {}
+    boxes = {}; tops = {}
     objs = ndi.find_objects(lab); coms = ndi.center_of_mass(a > 40, lab, range(1, n + 1))
     for i, (sl, com) in enumerate(zip(objs, coms)):
         if (lab[sl] == i + 1).sum() < 30: continue                    # 雜點
@@ -166,6 +177,12 @@ def cut_sheet(key, d, sc):
             band = sa[int(h * 0.88):]; ax = ndi.center_of_mass(band)[1] if band.any() else sa.shape[1] / 2
         t = Image.fromarray(sub, 'RGBA'); tw, th = max(1, round(t.size[0] * SPRITE_SCALE)), max(1, round(t.size[1] * SPRITE_SCALE))
         tiles.append((pose, t.resize((tw, th), Image.LANCZOS), round(ax * SPRITE_SCALE, 1)))
+        if pose in SEQ_WALK: tops[pose] = ndi.center_of_mass(sa[:int(h * 0.5)])[1] * SPRITE_SCALE
+    if tops:
+        # 走路連續格：每格的腳位置都不同，用腳對位的話頭會左右晃。改成讓上半身不動，
+        # 再整體平移到「平均起來和用腳對位一樣」的位置，這樣和站姿切換時也不會跳一下
+        d = sum(ax - tops[p] for p, _, ax in tiles if p in tops) / len(tops)
+        tiles = [(p, t, round(tops[p] + d, 1) if p in tops else ax) for p, t, ax in tiles]
     return tiles
 
 
@@ -178,6 +195,13 @@ def build_sheet(key, cfg, man):
         extra = cut_sheet(key, d, bt); h0 = dict((p, t) for p, t, _ in tiles)['stand'].size[1]; h1 = dict((p, t) for p, t, _ in extra)['ready'].size[1]; k = bt.get('scale') or h0 / h1
         tiles += [(p, t.resize((max(1, round(t.size[0] * k)), max(1, round(t.size[1] * k))), Image.LANCZOS), round(ax * k, 1)) for p, t, ax in extra]
         print(f'  battle {len(extra)} 個戰鬥姿勢（縮放 {k:.2f}）')
+    sq = cfg.get('seq')
+    if sq and os.path.exists(os.path.join(d, sq['file'])):
+        # 連續動作表：用「走路」對「走路」的高度來對齊大小（同一種姿勢，比站姿對備戰準）
+        extra = cut_sheet(key, d, sq); hh = dict((p, t.size[1]) for p, t, _ in tiles)
+        h0 = (hh['walk1'] + hh['walk2']) / 2; h1 = sum(t.size[1] for p, t, _ in extra if p in SEQ_WALK) / len(SEQ_WALK); k = cfg.get('seq_scale') or h0 / h1
+        tiles += [(p, t.resize((max(1, round(t.size[0] * k)), max(1, round(t.size[1] * k))), Image.LANCZOS), round(ax * k, 1)) for p, t, ax in extra]
+        print(f'  seq {len(extra)} 個連續格（縮放 {k:.2f}）')
     pad = 2; aw = sum(t.size[0] + pad for _, t, _ in tiles) + pad; ah = max(t.size[1] for _, t, _ in tiles) + pad * 2
     atlas = Image.new('RGBA', (aw, ah), (0, 0, 0, 0)); x = pad
     for pose, t, ax in tiles:
@@ -185,7 +209,7 @@ def build_sheet(key, cfg, man):
     atlas.save(os.path.join(out, 'sheet.webp'), 'WEBP', quality=92, method=6)
     print(f'  sheet {len(tiles)} 個姿勢 -> sheet.webp {aw}x{ah} ({os.path.getsize(os.path.join(out, "sheet.webp")) // 1024} KB)')
     man['sheet'] = {'file': f'assets/{key}/sheet.webp', 'standH': frames['stand']['h'], 'frames': frames}
-    for k in ('show', 'swing', 'release'):
+    for k in ('show', 'swing', 'release', 'walk'):
         if cfg.get(k): man['sheet'][k] = cfg[k]
 
 
