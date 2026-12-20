@@ -3,6 +3,8 @@
 // 素材由 tools/build_art.py 從「美術圖/」產生，清單在 assets/manifest.js。
 // 圖還沒載好、或某個角色還沒有圖時，這裡的函式回傳 false，呼叫端就退回原本的程式繪製。
 const SPRITE_H = 64;          // 站姿在畫面上的高度（邏輯像素）
+// 戰鬥專用姿勢（第二張動作表）。該角色還沒有這張圖時，依序退回基本八姿勢。
+const POSE_FALLBACK = { ready: 'stand', dash: 'walk', windup: 'attack', cast: 'attack', hurt: 'stand', guard: 'crouch', victory: 'stand', attack2: 'attack' };
 const Art = {
   img: {},
   init() {
@@ -19,13 +21,15 @@ const Art = {
   man(key, part) { return typeof ART_MANIFEST !== 'undefined' && ART_MANIFEST[key] && ART_MANIFEST[key][part] || null; },
   bustImg(key, exp) { const m = this.man(key, 'bust'); return m ? (this.get(m.files[exp || 'normal']) || this.get(m.files.normal)) : null; },
   hasBust(key) { return !!this.bustImg(key); },
+  hasPose(key, pose) { const m = this.man(key, 'sheet'); return !!(m && m.frames[pose] && this.get(m.file)); },
 
   // Q 版動作圖。原點在腳底，預設面向右。o 與 drawChibi 相同：{ pose, frame, dir, scale, flash, alpha }
   sprite(ctx, key, x, y, o) {
     const m = this.man(key, 'sheet'), im = m && this.get(m.file); if (!im) return false;
-    const pose = o.pose || 'stand', f = o.frame || 0; let name = pose, sy = 1;
+    let pose = o.pose || 'stand'; const f = o.frame || 0; while (!m.frames[pose] && POSE_FALLBACK[pose]) pose = POSE_FALLBACK[pose];
+    let name = pose, sy = 1;
     if (pose === 'walk') name = ['walk1', 'stand', 'walk2', 'stand'][Math.floor(f / 5) % 4];
-    else if (pose === 'stand') sy = 1 + Math.sin(f * 0.07) * 0.012;                  // 待機時輕微呼吸
+    else if (pose === 'stand' || pose === 'ready') sy = 1 + Math.sin(f * 0.07) * 0.012;   // 待機時輕微呼吸
     const fr = m.frames[name] || m.frames.stand, k = SPRITE_H / m.standH * (o.scale || 1);
     ctx.save(); ctx.translate(x, y); ctx.scale((o.dir || 1) * k, k * sy);
     if (o.alpha != null) ctx.globalAlpha = o.alpha;

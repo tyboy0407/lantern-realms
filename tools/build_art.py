@@ -20,6 +20,8 @@ OUT = os.path.join(ROOT, 'assets')
 BUST_H = 1152          # 立繪輸出高度（寬 768）
 SPRITE_SCALE = 0.4     # 動作表縮放（原圖一個姿勢約 450px 高）
 POSES8 = ['stand', 'walk1', 'walk2', 'jump', 'crouch', 'attack', 'kick', 'down']
+# 第二張「戰鬥動作表」（可有可無）：檔案存在才會切，沒有的話遊戲會退回上面的八姿勢
+POSES_BATTLE = ['ready', 'dash', 'windup', 'cast', 'hurt', 'guard', 'victory', 'attack2']
 
 CHARS = {
     'noa': {
@@ -29,6 +31,7 @@ CHARS = {
         # 圓形頭像取景：圓心與半徑，單位是「立繪寬度」的比例
         'face': {'cx': 0.45, 'cy': 0.362, 'r': 0.255},
         'sheet': {'file': '八姿態Q版劍士精靈圖組.png', 'cols': 4, 'rows': 2, 'poses': POSES8},
+        'battle': {'file': '戰鬥動作表.png', 'cols': 4, 'rows': 2, 'poses': POSES_BATTLE},
     },
 }
 
@@ -113,8 +116,8 @@ def build_busts(key, cfg, man):
     man['bust'] = {'w': w, 'h': BUST_H, 'files': files, 'face': cfg['face']}
 
 
-def build_sheet(key, cfg, man):
-    sc = cfg['sheet']; d = os.path.join(SRC, cfg['dir']); out = os.path.join(OUT, key)
+def cut_sheet(key, d, sc):
+    """把一張動作表切成一個個姿勢，回傳 [(姿勢名, 圖, 腳底錨點 x)]。"""
     im = Image.open(os.path.join(d, sc['file'])).convert('RGBA'); W, H = im.size
     arr = np.array(im); arr[..., 3] = clean_alpha(arr[..., 3]); a = arr[..., 3]
     lab, n = ndi.label(a > 40)
@@ -126,10 +129,10 @@ def build_sheet(key, cfg, man):
         cell = (min(sc['rows'] - 1, int(com[0] // ch)), min(sc['cols'] - 1, int(com[1] // cw)))
         y0, y1, x0, x1 = sl[0].start, sl[0].stop, sl[1].start, sl[1].stop
         b = boxes.get(cell); boxes[cell] = (x0, y0, x1, y1) if b is None else (min(b[0], x0), min(b[1], y0), max(b[2], x1), max(b[3], y1))
-    frames = {}; tiles = []
+    tiles = []
     for idx, pose in enumerate(sc['poses']):
         cell = (idx // sc['cols'], idx % sc['cols'])
-        if cell not in boxes: sys.exit(f'{key}: 動作表第 {idx + 1} 格是空的')
+        if cell not in boxes: sys.exit(f"{key}: {sc['file']} 第 {idx + 1} 格是空的")
         x0, y0, x1, y1 = boxes[cell]; sub = arr[y0:y1, x0:x1]; sa = sub[..., 3] > 40
         h = y1 - y0
         # 錨點：腳底。站/走/蹲/攻擊取最下面一段的重心當腳的位置；跳、踢、倒地用整體重心
@@ -138,6 +141,18 @@ def build_sheet(key, cfg, man):
             band = sa[int(h * 0.88):]; ax = ndi.center_of_mass(band)[1] if band.any() else sa.shape[1] / 2
         t = Image.fromarray(sub, 'RGBA'); tw, th = max(1, round(t.size[0] * SPRITE_SCALE)), max(1, round(t.size[1] * SPRITE_SCALE))
         tiles.append((pose, t.resize((tw, th), Image.LANCZOS), round(ax * SPRITE_SCALE, 1)))
+    return tiles
+
+
+def build_sheet(key, cfg, man):
+    d = os.path.join(SRC, cfg['dir']); out = os.path.join(OUT, key); frames = {}
+    tiles = cut_sheet(key, d, cfg['sheet'])
+    bt = cfg.get('battle')
+    if bt and os.path.exists(os.path.join(d, bt['file'])):
+        # 戰鬥動作表的角色大小可能和第一張不同：用兩張的站姿高度對齊（ready 對 stand）
+        extra = cut_sheet(key, d, bt); h0 = dict((p, t) for p, t, _ in tiles)['stand'].size[1]; h1 = dict((p, t) for p, t, _ in extra)['ready'].size[1]; k = h0 / h1
+        tiles += [(p, t.resize((max(1, round(t.size[0] * k)), max(1, round(t.size[1] * k))), Image.LANCZOS), round(ax * k, 1)) for p, t, ax in extra]
+        print(f'  battle {len(extra)} 個戰鬥姿勢（縮放 {k:.2f}）')
     pad = 2; aw = sum(t.size[0] + pad for _, t, _ in tiles) + pad; ah = max(t.size[1] for _, t, _ in tiles) + pad * 2
     atlas = Image.new('RGBA', (aw, ah), (0, 0, 0, 0)); x = pad
     for pose, t, ax in tiles:

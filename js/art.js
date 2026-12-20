@@ -8,7 +8,7 @@ function shadow(ctx, x, y, w, a) { ell(ctx, x, y, w, w * 0.28, `rgba(20,16,40,${
 function drawChibi(ctx, x, y, L, o) {
   o = o || {};
   if (L.art && Art.sprite(ctx, L.art, x, y, o)) return;
-  const s = o.scale || 1, dir = o.dir || 1, pose = o.pose || 'stand', f = o.frame || 0;
+  const s = o.scale || 1, dir = o.dir || 1, pose = POSE_FALLBACK[o.pose] || o.pose || 'stand', f = o.frame || 0;
   ctx.save(); ctx.translate(x, y); ctx.scale(dir * s, s);
   if (o.alpha != null) ctx.globalAlpha = o.alpha;
   if (o.flash) ctx.filter = 'brightness(2.4)';

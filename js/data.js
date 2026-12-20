@@ -51,18 +51,18 @@ const SKILLS = {
   ea2: { name: '岩鎧', type: 'magic', el: 'earth', lv: 2, pow: 0, buff: 'defUp', scope: 'allies', cost: 4, combo: 0, desc: '土屬性・提升我方全體的防禦' },
   ea3: { name: '地裂', type: 'magic', el: 'earth', lv: 3, pow: 100, scope: 'all', cost: 8, combo: 1, state: { id: 'stun', bonus: -30 }, cn: ['地裂', '裂'], desc: '土屬性・攻擊全體並有機率暈眩' },
   // 敵專用（ap = 行動點消耗）
-  e_peck: { name: '啄擊', type: 'enemy', pow: 130, scope: 'one', combo: 1, ap: 100, speed: 300, cn: ['啄', '啄擊'] },
+  e_peck: { name: '啄擊', type: 'enemy', ev: 60, pow: 130, scope: 'one', combo: 1, ap: 100, speed: 300, cn: ['啄', '啄擊'] },
   e_dust: { name: '鱗粉', type: 'enemy', magic: true, pow: 70, scope: 'one', combo: 0, ap: 100, state: { id: 'poison', bonus: 0 } },
   e_ember: { name: '火花', type: 'enemy', magic: true, el: 'fire', pow: 115, scope: 'one', combo: 1, ap: 100, cn: ['火花', '花火'] },
-  e_sink: { name: '沉錨', type: 'enemy', pow: 150, scope: 'one', combo: 3, ap: 100, speed: -1000, cn: ['沉', '沉錨'] },
+  e_sink: { name: '沉錨', type: 'enemy', ev: 50, pow: 150, scope: 'one', combo: 3, ap: 100, speed: -1000, cn: ['沉', '沉錨'] },
   e_lull: { name: '催眠霧', type: 'enemy', magic: true, pow: 0, scope: 'one', combo: 0, ap: 100, state: { id: 'sleep', bonus: 20 } },
   e_chill: { name: '冷霧', type: 'enemy', magic: true, el: 'water', pow: 80, scope: 'all', combo: 1, ap: 150, cn: ['冷霧', '霧'] },
-  e_pinch: { name: '夾擊', type: 'enemy', pow: 140, scope: 'one', combo: 1, ap: 100, state: { id: 'defDown', bonus: 0 }, cn: ['夾', '夾擊'] },
+  e_pinch: { name: '夾擊', type: 'enemy', ev: 50, pow: 140, scope: 'one', combo: 1, ap: 100, state: { id: 'defDown', bonus: 0 }, cn: ['夾', '夾擊'] },
   e_toll: { name: '鐘鳴', type: 'enemy', pow: 85, scope: 'all', combo: 0, ap: 150, state: { id: 'stun', bonus: -35 } },
-  e_drop: { name: '重錨落', type: 'enemy', pow: 160, scope: 'one', combo: 0, ap: 150 },
+  e_drop: { name: '重錨落', type: 'enemy', ev: 40, pow: 160, scope: 'one', combo: 0, ap: 150 },
   e_tide: { name: '潮湧', type: 'enemy', magic: true, el: 'water', pow: 95, scope: 'all', combo: 1, ap: 150, cn: ['潮湧', '潮'] },
   e_horn: { name: '霧笛', type: 'enemy', magic: true, pow: 0, scope: 'all', combo: 0, ap: 150, state: { id: 'sleep', bonus: -10 } },
-  e_chain: { name: '錨鏈斬', type: 'enemy', pow: 175, scope: 'one', combo: 3, ap: 150, cn: ['錨鏈', '鏈斬'] }
+  e_chain: { name: '錨鏈斬', type: 'enemy', ev: 30, pow: 175, scope: 'one', combo: 3, ap: 150, cn: ['錨鏈', '鏈斬'] }
 };
 const ARTS_BY_W = { sword: ['sw1', 'sw2', 'sw3', 'sw4', 'sw5', 'sw6'], bow: ['bw1', 'bw2', 'bw3', 'bw4', 'bw5', 'bw6'], staff: ['st1', 'st2', 'st3', 'st4', 'st5', 'st6'] };
 const MAGIC_BY_EL = { fire: ['fi1', 'fi2', 'fi3'], water: ['wa1', 'wa2', 'wa3'], wind: ['wi1', 'wi2', 'wi3'], earth: ['ea1', 'ea2', 'ea3'] };
@@ -90,6 +90,8 @@ const GEMS = {
   g_earth: { name: '土魔法', cat: 'magic', el: 'earth', max: 5, cost: [50, 250, 500, 2500], desc: '可使用土魔法。Lv 越高解鎖越多、威力+10%/Lv' },
   g_counter: { name: '反擊', cat: 'trigger', max: 5, cost: [100, 400, 1200, 3000], val: [20, 40, 60, 80, 100], desc: '受到單體物理攻擊後，有機率以普攻反擊' },
   g_block: { name: '格擋', cat: 'trigger', max: 3, cost: [150, 600], val: [10, 20, 30], desc: '有機率使物理攻擊完全無效' },
+  g_cover: { name: '掩護', cat: 'trigger', max: 3, cost: [150, 600], val: [8, 16, 24], req: { g_decoy: 2 }, desc: '同伴受到單體攻擊時，有機率挺身擋下使其無效（誘餌 Lv2 解鎖）' },
+  g_evade: { name: '看破', cat: 'trigger', max: 3, cost: [150, 600], val: [0, 5, 10], req: { g_counter: 2 }, desc: '有機率看破敵人的招式，之後必定閃過同一招（反擊 Lv2 解鎖）' },
   g_decoy: { name: '誘餌', cat: 'trigger', max: 3, cost: [80, 300], val: [100, 200, 300], desc: '更容易被敵人當成目標' },
   g_dust: { name: '星屑採集', cat: 'support', max: 3, cost: [120, 500], val: [30, 60, 100], desc: '戰鬥獲得的星屑增加' },
   g_power: { name: '攻勢', cat: 'support', max: 3, cost: [200, 800], val: [5, 10, 15], req: 'arts3', desc: '造成的傷害增加（任一武技晶石 Lv3 解鎖）' },

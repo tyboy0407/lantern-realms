@@ -57,7 +57,36 @@ const SE = {
   cancel() { this.tone(420, 0.08, 'triangle', 0.05, -150); },
   buzz() { this.tone(140, 0.12, 'sawtooth', 0.04); },
   jump() { this.tone(380, 0.12, 'square', 0.03, 420); },
-  hit() { this.tone(200, 0.09, 'sawtooth', 0.06, -120); },
+  // 雜訊音（揮砍、命中、碎裂用）：白雜訊通過濾波器，比單純的方波更有打擊感
+  noise(d, vol, f, type, q, slide, delay) {
+    if (!this.ctx || this.mute || Game.fast) return;
+    try {
+      const c = this.ctx;
+      if (!this._nb) { const b = c.createBuffer(1, Math.floor(c.sampleRate * 0.7), c.sampleRate), ch = b.getChannelData(0); for (let i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1; this._nb = b; }
+      const t = c.currentTime + (delay || 0), src = c.createBufferSource(), fl = c.createBiquadFilter(), g = c.createGain();
+      src.buffer = this._nb; fl.type = type || 'bandpass'; fl.Q.value = q || 0.8; fl.frequency.setValueAtTime(f || 1800, t);
+      if (slide) fl.frequency.exponentialRampToValueAtTime(Math.max(60, (f || 1800) + slide), t + d);
+      g.gain.setValueAtTime(vol || 0.08, t); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+      src.connect(fl); fl.connect(g); g.connect(c.destination); src.start(t, Math.random() * 0.2); src.stop(t + d + 0.02);
+    } catch (e) { /* 忽略音效錯誤 */ }
+  },
+  hit() { this.noise(0.1, 0.16, 1100, 'lowpass', 0.7, -700); this.tone(170, 0.09, 'square', 0.05, -100); },
+  heavy() { this.noise(0.2, 0.2, 700, 'lowpass', 0.8, -500); this.tone(110, 0.2, 'sawtooth', 0.07, -70); },
+  crit() { this.noise(0.16, 0.2, 2400, 'bandpass', 0.6, -1800); this.tone(1400, 0.1, 'triangle', 0.06, 600); this.tone(140, 0.18, 'square', 0.06, -90); },
+  slash() { this.noise(0.13, 0.1, 4200, 'bandpass', 0.9, -3200); },
+  dash() { this.noise(0.1, 0.05, 900, 'bandpass', 0.6, 900); },
+  arrow() { this.noise(0.09, 0.08, 2600, 'highpass', 0.7, 1500); this.tone(900, 0.06, 'triangle', 0.03, -500); },
+  shatter() { this.noise(0.28, 0.14, 5200, 'highpass', 0.6, -2500); [1900, 2500, 3100].forEach((f, i) => this.tone(f, 0.09, 'triangle', 0.03, -400, i * 0.03)); },
+  charge() { this.tone(260, 0.28, 'sine', 0.05, 700); this.noise(0.28, 0.03, 1500, 'bandpass', 2, 2500); },
+  fire() { this.noise(0.32, 0.15, 500, 'lowpass', 0.7, 900); this.tone(120, 0.25, 'sawtooth', 0.04, 80); },
+  water() { this.noise(0.22, 0.1, 3000, 'bandpass', 1.5, -2000); this.tone(1300, 0.14, 'sine', 0.05, -700); },
+  wind() { this.noise(0.3, 0.1, 1200, 'bandpass', 1.2, 2600); },
+  earth() { this.noise(0.3, 0.2, 300, 'lowpass', 0.8, -150); this.tone(70, 0.3, 'sawtooth', 0.08, -20); },
+  guard() { this.tone(520, 0.07, 'square', 0.04, -200); this.noise(0.06, 0.07, 3000, 'bandpass', 2); },
+  combo(n) { const f = 660 * Math.pow(1.122, Math.min(n, 9)); this.tone(f, 0.1, 'triangle', 0.06); this.tone(f * 1.5, 0.12, 'triangle', 0.04, 0, 0.04); },
+  bulb() { this.tone(1568, 0.08, 'triangle', 0.07); this.tone(2093, 0.22, 'triangle', 0.07, 0, 0.07); this.noise(0.2, 0.04, 6000, 'highpass', 0.7); },
+  win() { [523, 659, 784, 1047].forEach((f, i) => this.tone(f, i === 3 ? 0.35 : 0.11, 'triangle', 0.06, 0, i * 0.1)); },
+  down() { this.tone(300, 0.3, 'sawtooth', 0.05, -230); },
   magic() { this.tone(520, 0.25, 'sine', 0.06, 700); },
   heal() { this.tone(700, 0.12, 'sine', 0.05); this.tone(1050, 0.18, 'sine', 0.05, 0, 0.1); },
   get() { this.tone(880, 0.06, 'triangle', 0.05); this.tone(1320, 0.12, 'triangle', 0.05, 0, 0.06); },

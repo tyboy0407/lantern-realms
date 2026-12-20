@@ -1,8 +1,13 @@
 'use strict';
 // ═════════════════════════ 戰鬥 ═════════════════════════
-// 流程：敵方先決定行動 → 我方全員輸入 → 依速度排序逐一執行 → 回合結束處理
+// 流程：敵方先決定招式 → 我方全員輸入 → 敵方決定目標 → 依速度排序逐一執行 → 回合結束處理
+// 演出（粒子、鏡頭、傷害數字）在 battlefx.js
 class Battler {
-  constructor(side) { this.side = side; this.states = {}; this.guard = false; this.osActive = false; this.ax = 0; this.tx = 0; this.flash = 0; this.shake = 0; this.fade = 1; this.pose = 'stand'; this.x = 0; this.y = 0; }
+  constructor(side) {
+    this.side = side; this.states = {}; this.guard = false; this.osActive = false; this.osUsed = false; this.pose = 'stand';
+    // 演出用：hx/hy 是固定站位，x/y 是目前位置，z 是跳躍高度，kb 受擊後退，sq 擠壓變形
+    this.x = 0; this.y = 0; this.hx = 0; this.hy = 0; this.z = 0; this.mv = null; this.kb = 0; this.sq = 0; this.flash = 0; this.fade = 1; this.trail = []; this.trailOn = 0; this.h = 50; this.big = false;
+  }
   get alive() { return this.hp > 0; }
   canAct() { return this.alive && !this.states.stun && !this.states.sleep; }
   has(s) { return !!this.states[s]; }
@@ -66,8 +71,8 @@ function calcDamage(u, t, sk, o) {
     if (sk.type === 'arts') d *= (100 + artsGemLv(u.a) * 10) / 100;
     if (sk.type === 'magic') d *= (100 + magicGemLv(u.a, sk.el) * 10) / 100;
   }
-  d *= t.elRate(sk.el || (magic ? 'none' : 'phys')) / 100;  // 屬性相性
-  if (u.osActive) d *= 1.5;                                 // 燃魂
+  const elr = t.elRate(sk.el || (magic ? 'none' : 'phys')); d *= elr / 100;   // 屬性相性
+  if (u.osActive && !u.osUsed) d *= 1.5;                    // 燃魂：只有發動後的第一次行動
   if (t.side === 'p') d *= 0.5;                             // 目標是我方 ×1/2
   if (u.side === 'e' && !magic && u.rank < 12) d *= 1.25;   // 敵物理 ×5/4
   let fl = 0; const tac = Battle.tac();
@@ -81,87 +86,149 @@ function calcDamage(u, t, sk, o) {
   d *= (95 + Math.random() * 10) / 100;                     // ±5%
   if (t.side === 'p') { const th = Math.max(t.mhp / 3, 100); if (d > th) d = th + (d - th) * 0.2; if (!magic && d < t.mhp / 20) d = t.mhp / 20; }
   else { const th = 4000; if (d > th) d = th + (d - th) * 0.2; }
-  return { dmg: Math.min(65535, Math.max(1, Math.round(d))), crit, magic };
+  return { dmg: Math.min(65535, Math.max(1, Math.round(d))), crit, magic, el: elr };
 }
 
 const Battle = { cur: null, tac() { const b = this.cur; if (!b || !b.party[0].alive) return TACTICS.free; return TACTICS[G.sys.tacEquip[G.sys.tac]] || TACTICS.free; } };
 
+const BSPEED = [1, 1.5, 2.4], BSPEED_NAME = ['普通', '快速', '極速'];   // 戰鬥速度（A 鍵切換，只影響行動演出）
+
 class BattleScene {
   // o: {troop:[id], mapId, pre(先制), bg, camX, seed, onEnd(result, info), auto}
   constructor(o) {
-    this.o = o; this.turn = 0; this.result = null; this.ui = {}; this.popups = []; this.banner = null; this.bubbles = []; this.t = 0;
+    this.o = o; this.turn = 0; this.result = null; this.ui = {}; this.banner = null; this.bubbles = []; this.t = 0; this.rt = 0;
+    this.fx = new BattleFx(); this.phase = 'intro'; this.acc = 0; this.hitStop = 0; this.slowT = 0; this.lock = false; this.mode = null; this.hitCount = 0; this.menuT0 = 0;
     this.party = partyActors().map(a => new ActorB(a));
     const cnt = {}; o.troop.forEach(id => cnt[id] = (cnt[id] || 0) + 1); const seen = {};
     this.enemies = o.troop.map(id => { seen[id] = (seen[id] || 0) + 1; return new EnemyB(id, enemyRank(o.mapId, id), cnt[id] > 1 ? ' ' + 'ABCD'[seen[id] - 1] : ''); });
     this.bossKind = Math.max(0, ...this.enemies.map(e => e.d.boss || 0)); this.maxRank = Math.max(...this.enemies.map(e => e.rank));
     this.canEscape = !this.bossKind; this.canLose = true; this.escBonus = 0; this.killed = 0; this.last = {}; this.cnt = {}; this.forged = {};
-    this.party.forEach((b, i) => { b.x = 446 + i * 38; b.y = 300 + i * 24; this.cnt[b.a.id] = { hp: 0, sp: 0, stat: 0 }; this.forged[b.a.id] = { w: 0, b: 0 }; });
+    this.party.forEach((b, i) => { b.hx = 446 + i * 38; b.hy = 292 + i * 22; b.x = b.hx; b.y = b.hy; b.h = 54; b.idx = i; this.cnt[b.a.id] = { hp: 0, sp: 0, stat: 0 }; this.forged[b.a.id] = { w: 0, b: 0 }; });
     const pos = this.bossKind ? [[170, 342]] : [[214, 322], [128, 346], [150, 300], [66, 326]];
-    this.enemies.forEach((e, i) => { const p = pos[i % pos.length]; e.x = p[0]; e.y = p[1]; });
+    this.enemies.forEach((e, i) => { const p = pos[i % pos.length]; e.hx = p[0]; e.hy = p[1]; e.x = e.hx; e.y = e.hy; e.h = ENEMY_H[e.d.draw] || 30; e.big = !!e.d.boss; });
     this.auto = !!o.auto || !!Game.autoBattle; this.order = [];
   }
   enter() { Battle.cur = this; SE.enc(); this.co = new Co(this.main()); }
   leave() { if (Battle.cur === this) Battle.cur = null; }
   all() { return this.party.concat(this.enemies); }
   alive(side) { return (side === 'p' ? this.party : this.enemies).filter(b => b.alive && !b.gone); }
-  pop(b, s, color, big) { this.popups.push({ x: b.x + (rnd(17) - 8), y: b.y - (b.side === 'e' ? (ENEMY_H[b.d.draw] || 30) : 50), s: String(s), color: color || '#fff', t: 0, big }); }
+  pop(b, s, color, big, o) { this.fx.num(b.x + (rnd(13) - 6), b.hy - b.h - 2, s, Object.assign({ color: color || '#fff', size: big ? 19 : 15 }, o)); }
   bubble(b, s) { const i = this.party.indexOf(b); if (i >= 0) this.bubbles.push({ i, s, t: 0, n: this.bubbles.filter(q => q.i === i && q.t < 60).length }); }
   say(s, n) { this.banner = { s, t: 0, life: n || 70 }; }
+  stop(n) { if (!Game.fast) this.hitStop = Math.max(this.hitStop, n); }
+  // 場上座標 → 畫面座標（指令選單要跟著鏡頭貼在角色旁邊）
+  scr(x, y) { const c = this.fx.cam; return [(x - W / 2 - c.x) * c.z + W / 2, (y - CAM_Y - c.y) * c.z + CAM_Y]; }
+  move(b, x, y, d, o) { o = o || {}; b.mv = { x0: b.x, y0: b.y, x1: x, y1: y, t: 0, d: Math.max(1, d), arc: o.arc || 0, ease: o.ease || Ease.out, end: o.end, land: o.land }; if (o.trail) b.trailOn = d + 3; }
+  goHome(b, d, arc) { if (Math.abs(b.x - b.hx) < 1 && Math.abs(b.y - b.hy) < 1) { if (b.alive && b.pose !== 'stand') b.pose = 'stand'; return; } if (b.alive) b.pose = arc === 0 ? 'walk' : 'jump'; this.move(b, b.hx, b.hy, d || 13, { arc: arc == null ? 16 : arc, ease: Ease.io, end: 'stand' }); }
 
+  // ───────── 每格更新 ─────────
+  // 行動演出階段才套用速度倍率、停格與慢動作；輸入階段固定每幀一格，按鍵判定才不會重複。
   update() {
-    this.t++; G.sys.frames++;
+    this.rt++; G.sys.frames++;
+    if (Input.press('a')) { G.sys.bspd = ((G.sys.bspd || 0) + 1) % BSPEED.length; SE.cursor(); this.spdT = 70; }
+    if (this.spdT > 0) this.spdT--;
+    if (this.mode && !this.result && Input.press('cancel')) { this.mode = null; SE.cancel(); this.say('已停止自動指令', 50); }
+    let n = 1;
+    if (this.phase === 'act' && !this.lock) {
+      const ff = Input.hold('shift') && !this.timing;                     // 長按 Shift 快轉：跳過停格與慢動作
+      if (ff) { this.hitStop = 0; this.slowT = 0; }
+      if (this.hitStop > 0) { this.hitStop--; n = 0; }
+      else { let sc = BSPEED[G.sys.bspd || 0] * (ff ? 2.5 : 1); if (this.slowT > 0) { this.slowT--; sc = 0.3; } this.acc += sc; n = Math.floor(this.acc); this.acc -= n; }
+    }
+    for (let i = 0; i < n; i++) this.tick();
+    if (this.co.done) { const r = this.result, info = { killed: this.killed, ids: this.enemies.filter(e => !e.alive).map(e => e.id) }; Scenes.pop(); if (this.o.onEnd) this.o.onEnd(r, info); }
+  }
+  tick() {
+    this.t++;
     this.co.step();
-    for (const b of this.all()) { b.ax += (b.tx - b.ax) * 0.35; if (b.flash > 0) b.flash--; if (b.shake > 0) b.shake--; if (!b.alive && b.side === 'e' && b.fade > 0) b.fade = Math.max(0, b.fade - 0.05); if (b.gone && b.fade > 0) b.fade = Math.max(0, b.fade - 0.08); }
-    this.popups.forEach(p => p.t++); this.popups = this.popups.filter(p => p.t < 60);
+    for (const b of this.all()) {
+      if (b.mv) { const m = b.mv; m.t++; const k = Math.min(1, m.t / m.d), e = m.ease(k); b.x = lerp(m.x0, m.x1, e); b.y = lerp(m.y0, m.y1, e); b.z = m.arc ? Math.sin(k * Math.PI) * m.arc : 0; if (k >= 1) { b.mv = null; b.z = 0; if (m.end && b.alive) b.pose = m.end; if (m.land) m.land(); } }
+      if (b.trailOn > 0) { b.trailOn--; b.trail.push({ x: b.x, y: b.y - b.z, pose: b.pose }); if (b.trail.length > 4) b.trail.shift(); } else if (b.trail.length) b.trail.shift();
+      b.kb *= 0.72; if (Math.abs(b.kb) < 0.3) b.kb = 0; b.sq *= 0.72; if (b.flash > 0) b.flash--; if (b.pShake > 0) b.pShake--;
+      if (b.homeT > 0 && --b.homeT === 0) this.goHome(b, 10, 0);
+      if (b.appear) { b.fade = Math.min(1, b.fade + 0.09); if (b.fade >= 1) b.appear = false; }
+      if (b.dying > 0 && --b.dying === 0) this.shatter(b);
+      if (b.gone && b.fade > 0) { b.fade = Math.max(0, b.fade - 0.07); b.x -= 6; }
+      if (b.osActive && b.alive) this.fx.aura(b.x, b.y - 4, 'gold', 0.4);
+      // 生命條：數值立刻變，條身留一段白色殘影再縮回去
+      if (b.dHp == null) b.dHp = b.hp;
+      if (b.hp < b.dHp) { if (b.gHp == null || b.gHp < b.dHp) b.gHp = b.dHp; b.gT = 14; b.dHp = b.hp; }
+      else if (b.hp > b.dHp) b.dHp = Math.min(b.hp, b.dHp + Math.max(1, (b.hp - b.dHp) * 0.2));
+      if (b.gHp != null) { if (b.gT > 0) b.gT--; else { b.gHp -= Math.max(0.5, (b.gHp - b.hp) * 0.2); if (b.gHp <= b.hp) b.gHp = null; } }
+    }
     this.bubbles.forEach(p => p.t++); this.bubbles = this.bubbles.filter(p => p.t < 100);
     if (this.banner && ++this.banner.t > this.banner.life) this.banner = null;
     if (this.cutin && ++this.cutin.t > 52) this.cutin = null;
-    if (this.co.done) { const r = this.result, info = { killed: this.killed, ids: this.enemies.filter(e => !e.alive).map(e => e.id) }; Scenes.pop(); if (this.o.onEnd) this.o.onEnd(r, info); }
+    if (this.splash && ++this.splash.t > 46) this.splash = null;
+    if (this.timing && this.timing.end > 0 && --this.timing.end === 0) this.timing = null;
+    this.fx.update();
+  }
+  // 敵人倒下：把本體畫到離屏畫布，切成碎片飛散
+  shatter(b) {
+    b.fade = 0; if (Game.fast) return;
+    const w = b.big ? 220 : 110, h = b.h + 46, cv = document.createElement('canvas'); cv.width = w * 2; cv.height = h * 2;
+    const c = cv.getContext('2d'); c.scale(2, 2); drawEnemy(c, b.d.draw, w / 2, h - 12, { t: this.t + b.hx, dir: 1 });
+    this.fx.shatter(cv, b.x - w / 2, b.y - (h - 12), w, h, 2, { pow: b.big ? 1.6 : 1, cols: b.big ? 10 : 6, rows: b.big ? 9 : 5 });
+    SE.shatter(); this.fx.shake(b.big ? 9 : 3, b.big ? 26 : 8); if (b.big) this.fx.flash(0.8);
   }
 
   *main() {
-    yield wt(24);
-    if (this.o.pre) { this.say('搶得先機！'); yield wt(40); }
+    yield* this.intro();
     while (!this.result) {
       this.turn++;
       this.startTurn();
       yield* this.inputPhase();
       this.ui = {};
       if (this.result) break;
+      this.decideEnemyTargets();
       const orders = this.makeOrders();
       yield* this.resolve(orders);
       if (!this.result) yield* this.turnEnd();
     }
     yield* this.finish();
   }
+  // 進場：我方從右側跑進來、敵方從左側浮現，不停下來等訊息
+  *intro() {
+    this.phase = 'intro'; this.fx.flash(0.85);
+    for (const b of this.party) { b.x = b.hx + 150 + b.idx * 26; b.pose = 'walk'; this.move(b, b.hx, b.hy, 14 + b.idx * 2, { trail: true, end: 'stand' }); }
+    for (const e of this.enemies) { e.x = e.hx - 46; e.fade = 0; e.appear = true; this.move(e, e.hx, e.hy, 16); }
+    yield wt(20);
+    if (this.o.pre) { this.say('搶得先機！', 60); this.fx.lines(470, 300, '#fff3c4', 14); }
+    if (this.bossKind) { this.fx.shake(5, 18); yield wt(10); }
+  }
 
   startTurn() {
-    for (const b of this.all()) { b.guard = false; b.osActive = false; }
+    for (const b of this.all()) { b.guard = false; b.osActive = false; b.osUsed = false; }
     this.escFail = false; this.cmds = new Map();
-    // 敵方行動在我方輸入之前就決定（可預見順序）
-    this.eActs = [];
+    // 敵方的行動（招式）在我方輸入之前就決定；目標則等我方輸入完才決定
+    this.eActs = []; let allMagic = false;
     for (const e of this.alive('e')) {
-      if (e.os >= 100) { e.os = 0; e.osActive = true; this.pop(e, '燃魂！', COL.os, true); }
-      let ap = e.d.ap, n = 0;
-      while (ap > 0 && n < 4) {
-        const opts = [['attack', e.d.rates.attack || 0]].concat(e.d.skills); if (e.d.rates.flee && this.turn > 1) opts.push(['flee', e.d.rates.flee]);
-        let tot = opts.reduce((s, x) => s + x[1], 0), r = rnd(tot), sid = 'attack'; for (const [id, w] of opts) { if (r < w) { sid = id; break; } r -= w; }
+      if (e.os >= 100) { e.os = 0; e.osActive = true; this.pop(e, '燃魂！', COL.os, true); this.fx.lines(e.x, e.y - e.h / 2, '#f4c542', 10); }
+      let ap = e.d.ap, n = 0; const used = {};
+      while (ap > 0 && n < 8) {
+        // 同一回合不重複同一招；整個敵隊每回合只放一次全體魔法
+        const opts = [['attack', e.d.rates.attack || 0]].concat(e.d.skills.filter(([id]) => !used[id] && !(allMagic && SKILLS[id].scope === 'all' && SKILLS[id].magic)));
+        if (e.d.rates.flee && this.turn > 1) opts.push(['flee', e.d.rates.flee]);
+        let tot = opts.reduce((s, x) => s + x[1], 0), r = rnd(Math.max(1, tot)), sid = 'attack'; for (const [id, w] of opts) { if (r < w) { sid = id; break; } r -= w; }
         if (sid === 'flee') { this.eActs.push({ user: e, kind: 'flee', sid: 'attack', n }); break; }
-        const sk = SKILLS[sid]; ap -= sk.ap || 100;
-        this.eActs.push({ user: e, kind: 'skill', sid, target: this.pickTarget(), n }); n++;
+        const sk = SKILLS[sid]; ap -= sk.ap || 100; if (sid !== 'attack') used[sid] = true; if (sk.scope === 'all' && sk.magic) allMagic = true;
+        this.eActs.push({ user: e, kind: 'skill', sid, target: null, n }); n++;
       }
     }
     this.previewOrder();
   }
+  decideEnemyTargets() { for (const a of this.eActs) if (a.kind === 'skill') a.target = this.pickTarget(); }
   pickTarget() { const c = this.alive('p'); if (!c.length) return null; let tot = c.reduce((s, b) => s + b.targetRate(), 0), r = rnd(tot); for (const b of c) { if (r < b.targetRate()) return b; r -= b.targetRate(); } return c[0]; }
-  speedOf(act, first) {
+  speedOf(act) {
     const u = act.user, sk = SKILLS[act.sid] || {}; let s = u.stat('agi') * 2 + rnd(10) + (sk.speed || 0);
     if (u.side === 'p') { const tac = Battle.tac(); s += (tac.speed || 0) - (tac.late ? 2000 : 0); if (this.o.pre && this.turn === 1) s += 1000; }
     else s = s * (100 - 20 * (act.n || 0)) / 100;
     return s;
   }
-  previewOrder() {     // 行動順序預覽（需要「潮汐之燈」特權才會顯示）
-    const l = this.eActs.map(a => ({ b: a.user, s: this.speedOf(a) })).concat(this.alive('p').filter(b => b.canAct()).map(b => ({ b, s: this.speedOf({ user: b, sid: 'attack' }) })));
+  // 行動順序預覽（需要「潮汐之燈」特權才會顯示）。防禦的人固定排在最後。
+  previewOrder(hover) {
+    const l = this.eActs.map(a => ({ b: a.user, s: this.speedOf(a) }));
+    for (const b of this.alive('p')) { if (!b.canAct()) continue; const c = this.cmds.get(b), g = (c && c.kind === 'guard') || (hover && hover.b === b && hover.guard); l.push({ b, s: g ? -4000 : this.speedOf({ user: b, sid: (hover && hover.b === b && hover.sid) || (c && c.sid) || 'attack' }) }); }
     this.order = l.sort((a, b) => b.s - a.s).map(x => x.b);
   }
   makeOrders() {
@@ -169,21 +236,28 @@ class BattleScene {
     if (!this.escFail) for (const [b, c] of this.cmds) { if (c.kind === 'guard') { b.guard = true; continue; } list.push(Object.assign({ user: b }, c)); }
     list.forEach(a => a.speed = this.speedOf(a));
     list.sort((a, b) => b.speed - a.speed);
-    this.order = list.map(a => a.user);
+    this.order = list.map(a => a.user).concat(this.party.filter(b => b.guard));
     return list;
   }
 
   // ───────── 指令輸入 ─────────
   *inputPhase() {
+    this.phase = 'input';
     const ps = this.party, nxt = (k, d) => { while (k >= 0 && k < ps.length && !ps[k].canAct()) k += d; return k; };
+    if (this.auto || this.mode === 'auto') { for (const b of ps) if (b.canAct()) this.cmds.set(b, this.autoCmd(b)); yield wt(this.auto ? 1 : 8); return; }
+    if (this.mode === 'repeat') { for (const q of ps) if (q.canAct()) this.cmds.set(q, this.repeatCmd(q)); yield wt(8); return; }
+    this.fx.camTo(40, 0, 1.07, 0.14);
     let i = nxt(0, 1);
     while (i >= 0 && i < ps.length) {
       const b = ps[i];
-      const r = this.auto ? this.autoCmd(b) : yield* this.cmdFor(b, i === 0);
-      if (r === 'back') { const p = nxt(i - 1, -1); if (p >= 0) { i = p; this.cmds.delete(ps[i]); } continue; }
-      if (r === 'repeat') { this.cmds = new Map(); for (const q of ps) if (q.canAct()) this.cmds.set(q, this.repeatCmd(q)); return; }
+      b.pose = 'stand'; this.move(b, b.hx - 22, b.hy, 6); this.menuT0 = this.rt;          // 輪到的人往前站一步
+      const r = yield* this.cmdFor(b, i === 0);
+      this.move(b, b.hx, b.hy, 6);
+      if (r === 'back') { const p = nxt(i - 1, -1); if (p >= 0) { i = p; this.cmds.delete(ps[i]); this.previewOrder(); } continue; }
+      if (r === 'repeat' || r === 'auto') { this.mode = r; this.splash = { s: r === 'repeat' ? '重複指令' : '自動戰鬥', t: 0 }; SE.spark(); this.cmds = new Map(); for (const q of ps) if (q.canAct()) this.cmds.set(q, r === 'repeat' ? this.repeatCmd(q) : this.autoCmd(q)); return; }
+      if (r === 'allguard') { this.cmds = new Map(); for (const q of ps) if (q.canAct()) this.cmds.set(q, { kind: 'guard' }); return; }
       if (r === 'end') return;
-      this.cmds.set(b, r); this.last[b.a.id] = r; i = nxt(i + 1, 1);
+      this.cmds.set(b, r); this.last[b.a.id] = r; this.previewOrder(); i = nxt(i + 1, 1);
     }
   }
   repeatCmd(b) {
@@ -194,7 +268,7 @@ class BattleScene {
     return c;
   }
   autoCmd(b) {
-    const a = b.a, en = this.alive('e'); if (b.os >= 100) this.doOS(b);
+    const a = b.a, en = this.alive('e'); if (b.os >= 100) this.doOS(b, true);
     const hurt = this.alive('p').filter(q => q.hp < q.mhp * 0.4)[0];
     if (hurt) { const k = G.bag.indexOf('i_hp'); if (k >= 0 && !this._autoItem) { this._autoItem = true; return { kind: 'item', bag: k, target: hurt }; } const heal = usableMagic(a).filter(s => SKILLS[s].heal && G.sys.mana >= skillCost(a, s))[0]; if (heal) return { kind: 'skill', sid: heal, target: hurt }; }
     this._autoItem = false;
@@ -204,7 +278,14 @@ class BattleScene {
     const sid = pick(cands), tg = en.slice().sort((x, y) => x.hp - y.hp)[0];
     return { kind: 'skill', sid, target: tg };
   }
-  doOS(b) { b.os = 0; b.osActive = true; b.hp = b.mhp; SE.os(); this.pop(b, '燃魂！', COL.os, true); b.flash = 14; if (!Game.fast && Art.hasBust(b.a.id)) this.cutin = { key: b.a.id, t: 0 }; }
+  // 燃魂：生命全滿，發動後的第一次行動傷害 ×1.5，效果持續到回合結束
+  doOS(b, quiet) {
+    b.os = 0; b.osActive = true; b.osUsed = false; b.hp = b.mhp; SE.os(); this.pop(b, '燃魂！', COL.os, true); b.flash = 10; b.sq = -0.5;
+    this.fx.lines(b.x, b.y - 26, '#f4c542', 16); this.fx.shock(b.x, b.y, '#f4c542', 70); this.fx.shake(4, 12);
+    for (let i = 0; i < 14; i++) this.fx.aura(b.x, b.y, 'gold', 1);
+    if (!quiet && !Game.fast && Art.hasBust(b.a.id)) this.cutin = { key: b.a.id, t: 0 };
+    this.previewOrder();
+  }
   // 燃魂特寫：斜切的光帶裡滑入立繪（只有有立繪的角色才會出現）
   drawCutin(ctx) {
     const c = this.cutin; if (!c) return;
@@ -222,65 +303,89 @@ class BattleScene {
     text(ctx, ACTORS[c.key].name, 150, 274, { size: 15, bold: true, align: 'center', color: COL.gold, outline: COL.ink, ow: 4 });
     ctx.restore();
   }
-  *pick(n, start, set, extra) {
+  // 清單游標。extra 每幀先呼叫，回傳值不是 undefined 就直接結束（用來處理快捷鍵）；按住 Shift 時方向鍵讓給快捷指令
+  *pick(n, start, set, extra, lr) {
     let idx = clamp(start || 0, 0, Math.max(0, n - 1));
     for (;;) {
       set(idx); yield 1;
-      const m = moveCursor(idx, n); if (m !== idx) { idx = m; continue; }
+      if (extra) { const e = extra(idx); if (e !== undefined) return e; }
+      if (Input.hold('shift') && this.ui.shiftMenu) continue;
+      let m = moveCursor(idx, n);
+      if (lr && m === idx) { if (Input.rep('left')) { SE.cursor(); m = (idx + n - 1) % n; } else if (Input.rep('right')) { SE.cursor(); m = (idx + 1) % n; } }
+      if (m !== idx) { idx = m; continue; }
       if (Input.press('ok')) { SE.ok(); return idx; }
       if (Input.press('cancel')) { SE.cancel(); return -1; }
-      if (extra) { const e = extra(idx); if (e !== undefined) return e; }
     }
   }
   *cmdFor(b, leader) {
-    const a = b.a; let ci = this.last[a.id] ? (this.last[a.id].ci || 0) : 0;
+    const a = b.a; let ci = this.last[a.id] ? (this.last[a.id].ci || 0) : 0, shiftWas = false, shiftUsed = false, shiftIgnore = Input.hold('shift');
     for (;;) {
       const arts = usableArts(a), magic = usableMagic(a);
-      const cmds = [{ id: 'attack', label: '攻擊', help: '以武器攻擊敵方 1 體（有機會靈光一閃學會新武技）' }];
+      const taken = new Set([...this.cmds.values()].filter(c => c.kind === 'item').map(c => c.bag));           // 同一格道具每回合只能用一次
+      const bagItems = G.bag.map((id, k) => ({ label: ITEMS[id].name, id, k })).filter(it => !taken.has(it.k));
+      const cmds = [{ id: 'attack', label: '攻擊', help: '以武器攻擊敵方 1 體（有機會靈光一閃學會新武技）' + (G.sys.priv.leap ? '　命中瞬間按 Z 可追擊' : '') }];
       if (arts.length) cmds.push({ id: 'arts', label: '武技', help: '消耗精神使用武技。連續出招可形成連擊' });
       if (magic.length) cmds.push({ id: 'magic', label: '魔法', help: '消耗隊伍共用的魔力施展魔法' });
-      cmds.push({ id: 'guard', label: '防禦', help: '本回合受到的傷害−30%' });
-      if (G.bag.length) cmds.push({ id: 'item', label: '道具', help: '使用戰鬥道具欄中的消耗品' });
+      cmds.push({ id: 'guard', label: '防禦', help: '本回合受到的傷害−30%，行動順序排到最後' });
+      if (bagItems.length) cmds.push({ id: 'item', label: '道具', help: '使用戰鬥道具欄中的消耗品' });
       if (this.canEscape) cmds.push({ id: 'escape', label: '喝退', help: `威嚇敵人結束戰鬥（成功率 ${this.escRate()}%）。失敗則本回合無法行動` });
-      const r = yield* this.pick(cmds.length, ci, i => { this.ui = { actor: b, cmd: { items: cmds, idx: i }, help: cmds[i].help + (b.os >= 100 ? '　【Ctrl：燃魂】' : ''), tacHint: leader }; }, () => {
-        if (Input.press('shift')) { SE.ok(); return 'repeat'; }
+      ci = Math.min(ci, cmds.length - 1); let hov = -1;
+      const r = yield* this.pick(cmds.length, ci, i => {
+        if (i !== hov) { hov = i; this.previewOrder({ b, guard: cmds[i].id === 'guard' }); }
+        this.ui = { actor: b, cmd: { items: cmds, idx: i }, help: cmds[i].help + (b.os >= 100 ? '　【Ctrl：燃魂】' : ''), tacHint: leader, shiftMenu: Input.hold('shift') && !shiftIgnore };
+      }, () => {
+        // Shift：放開＝重複上回合；按住再按方向＝全員指令
+        if (shiftIgnore) { if (!Input.hold('shift')) shiftIgnore = false; }
+        else if (Input.hold('shift')) {
+          shiftWas = true;
+          if (Input.press('down')) return 'repeat';
+          if (Input.press('left')) return 'auto';
+          if (Input.press('right')) { SE.ok(); return 'allguard'; }
+          if (Input.press('up')) { shiftUsed = true; const l = this.party.filter(q => q.alive && q.os >= 100); if (l.length) l.forEach((q, k) => this.doOS(q, k > 0)); else SE.buzz(); }
+        } else if (shiftWas) { shiftWas = false; if (!shiftUsed) return 'repeat'; shiftUsed = false; }
         if (Input.press('ctrl')) { if (b.os >= 100) this.doOS(b); else SE.buzz(); }
-        if (leader && (Input.press('left') || Input.press('right'))) { const n = G.sys.tacEquip.length; G.sys.tac = (G.sys.tac + (Input.press('right') ? 1 : n - 1)) % n; SE.cursor(); this.previewOrder(); this.say('戰術：' + Battle.tac().name, 50); }
+        if (leader && !Input.hold('shift') && !shiftIgnore && (Input.press('left') || Input.press('right'))) { const n = G.sys.tacEquip.length; G.sys.tac = (G.sys.tac + (Input.press('right') ? 1 : n - 1)) % n; SE.cursor(); this.previewOrder(); this.say('戰術：' + Battle.tac().name, 50); }
       });
-      if (r === 'repeat') return 'repeat';
+      if (r === 'repeat' || r === 'auto' || r === 'allguard') return r;
       if (r === -1) return 'back';
       ci = r; const c = cmds[r].id;
       if (c === 'guard') return { kind: 'guard', ci };
       if (c === 'escape') { yield* this.tryEscape(); return 'end'; }
       if (c === 'attack') { const t = yield* this.pickTarget_('one', b, 'attack'); if (t !== -1) return { kind: 'skill', sid: 'attack', target: t, ci }; continue; }
       if (c === 'arts' || c === 'magic') {
-        const list = c === 'arts' ? arts : magic; let si = 0;
+        const list = c === 'arts' ? arts : magic; let si = Math.max(0, list.indexOf(c === 'arts' ? this.last[a.id + ':arts'] : this.last[a.id + ':magic']));
+        this.menuT0 = this.rt;
         for (;;) {
-          const items = list.map(s => { const sk = SKILLS[s], cost = skillCost(a, s), lack = c === 'arts' ? a.sp < cost : G.sys.mana < cost; return { label: sk.name, right: cost, dim: lack, sid: s, lack }; });
-          const k = yield* this.pick(items.length, si, i => { const sk = SKILLS[items[i].sid]; this.ui = { actor: b, list: { title: c === 'arts' ? `武技（${WTYPES[actorWType(a)].name}）　消耗精神` : '魔法　消耗魔力', items, idx: i }, help: this.skillHelp(sk) + (items[i].lack ? (c === 'arts' ? '　※精神不足' : '　※魔力不足：效果極低') : '') }; });
+          const items = list.map(s => { const sk = SKILLS[s], cost = skillCost(a, s), lack = c === 'arts' ? a.sp < cost : G.sys.mana < cost; return { label: sk.name, right: cost, dim: lack, sid: s, lack, tag: ['', '連', '起', '收'][sk.combo || 0], all: sk.scope === 'all' || sk.scope === 'allies' }; });
+          let hs = -1;
+          const k = yield* this.pick(items.length, si, i => { const sk = SKILLS[items[i].sid]; if (i !== hs) { hs = i; this.previewOrder({ b, sid: items[i].sid }); } this.ui = { actor: b, list: { title: c === 'arts' ? `武技（${WTYPES[actorWType(a)].name}）　消耗精神` : '魔法　消耗魔力', items, idx: i }, help: this.skillHelp(sk) + (items[i].lack ? (c === 'arts' ? '　※精神不足' : '　※魔力不足：效果極低') : '') }; });
           if (k === -1) break; si = k;
           if (c === 'arts' && items[k].lack) { SE.buzz(); continue; }
           const sk = SKILLS[items[k].sid], t = yield* this.pickTarget_(sk.scope, b, items[k].sid);
-          if (t !== -1) return { kind: 'skill', sid: items[k].sid, target: t, ci };
+          if (t !== -1) { this.last[a.id + ':' + c] = items[k].sid; return { kind: 'skill', sid: items[k].sid, target: t, ci }; }
         }
-        continue;
+        this.menuT0 = this.rt; continue;
       }
       if (c === 'item') {
-        const items = G.bag.map(id => ({ label: ITEMS[id].name, id }));
-        const k = yield* this.pick(items.length, 0, i => { this.ui = { actor: b, list: { title: '道具', items, idx: i }, help: ITEMS[items[i].id].desc }; });
+        const k = yield* this.pick(bagItems.length, 0, i => { this.ui = { actor: b, list: { title: '道具', items: bagItems, idx: i }, help: ITEMS[bagItems[i].id].desc }; });
         if (k === -1) continue;
         const t = yield* this.pickTarget_('ally', b, null);
-        if (t !== -1) return { kind: 'item', bag: k, target: t, ci };
+        if (t !== -1) return { kind: 'item', bag: bagItems[k].k, target: t, ci };
       }
     }
   }
   skillHelp(sk) { const cb = ['', '【連擊↕】', '【連擊↓起手】', '【連擊↑收尾】'][sk.combo || 0]; return (sk.pow ? `[威力]${sk.pow} ` : '') + cb + ' ' + (sk.desc || ''); }
   *pickTarget_(scope, b, sid) {
-    if (scope === 'all' || scope === 'allies' || scope === 'self') return null;
+    if (scope === 'all' || scope === 'allies' || scope === 'self') {
+      // 全體技也給一次確認，同時讓所有目標亮起來
+      const list = scope === 'self' ? [b] : scope === 'allies' ? this.alive('p') : this.alive('e');
+      const k = yield* this.pick(1, 0, () => { this.ui = { actor: b, target: { list, idx: -1, all: true }, help: scope === 'all' ? '目標：敵方全體' : scope === 'allies' ? '目標：我方全體' : '目標：自己' }; });
+      return k === -1 ? -1 : null;
+    }
     const list = scope === 'ally' ? this.party.filter(q => q.alive) : this.alive('e');
     if (!list.length) return -1;
     let st = 0; const l = this.last[b.a.id]; if (l && l.target) st = Math.max(0, list.indexOf(l.target));
-    const k = yield* this.pick(list.length, st, i => { this.ui = { actor: b, target: { list, idx: i }, help: scope === 'ally' ? '選擇我方目標' : '選擇目標' + (G.sys.priv.tide && list[i].side === 'e' ? this.weakText(list[i]) : '') }; });
+    const k = yield* this.pick(list.length, st, i => { this.ui = { actor: b, target: { list, idx: i }, help: scope === 'ally' ? '選擇我方目標' : '選擇目標' + (G.sys.priv.tide && list[i].side === 'e' ? this.weakText(list[i]) : '') }; }, null, true);
     return k === -1 ? -1 : list[k];
   }
   weakText(e) { const w = Object.keys(e.d.el || {}).filter(k => e.d.el[k] > 100).map(k => EL_NAMES[k]); return w.length ? `　弱點：${w.join('・')}` : ''; }
@@ -288,27 +393,29 @@ class BattleScene {
   *tryEscape() {
     this.ui = {};
     if (rnd(100) < this.escRate()) { this.result = 'escape'; return; }
-    this.escBonus += 15; this.escFail = true; this.cmds = new Map(); this.say('喝退失敗…本回合無法行動！', 60); SE.buzz(); yield wt(50);
+    this.escBonus += 15; this.escFail = true; this.cmds = new Map(); this.say('喝退失敗…本回合無法行動！', 60); SE.buzz(); this.fx.shake(3, 10); yield wt(30);
   }
 
   // ───────── 行動執行 ─────────
   *resolve(orders) {
-    this.queue = orders;
-    for (const b of this.party) if (b.guard) this.pop(b, '防禦', '#9fd0ff');
-    yield wt(10);
+    this.phase = 'act'; this.acc = 0; this.queue = orders; this.fx.camReset(0.2);
+    for (const b of this.party) if (b.guard) { this.pop(b, '防禦', '#9fd0ff'); this.fx.add('ring', b.x - 14, b.y - 26, { life: 14, size: 8, r1: 26, col: '#9fd0ff', w: 3 }); }
+    yield wt(8);
     while (this.queue.length && !this.result) {
       const act = this.queue.shift();
       yield* this.perform(act);
       this.checkEnd();
     }
+    for (const b of this.all()) if (b.alive && !b.gone) this.goHome(b);
+    this.phase = 'end';
   }
   isComboSkill(act) { if (act.kind !== 'skill') return false; const s = SKILLS[act.sid]; return s.type !== 'normal' && s.pow > 0 && !s.heal && (s.scope === 'one' || s.scope === 'all') && (s.combo || 0) > 0; }
   affordable(act) { const u = act.user; if (u.side !== 'p') return true; const s = SKILLS[act.sid]; return s.type === 'arts' ? u.sp >= skillCost(u.a, act.sid) : true; }
   *perform(act) {
     const u = act.user;
     if (!u.alive || u.gone) return;
-    if (!u.canAct()) { this.pop(u, u.has('sleep') ? 'Zzz…' : '無法行動', '#c8c8e8'); yield wt(22); return; }
-    if (act.kind === 'flee') { this.say(`${u.name} 逃走了！`, 50); u.gone = true; u.hp = 0; u.fled = true; yield wt(40); return; }
+    if (!u.canAct()) { this.pop(u, u.has('sleep') ? 'Zzz…' : '無法行動', '#c8c8e8'); yield wt(12); return; }
+    if (act.kind === 'flee') { this.say(`${u.name} 逃走了！`, 50); u.gone = true; u.hp = 0; u.fled = true; SE.dash(); yield wt(16); return; }
     if (act.kind === 'item') { yield* this.useItem(act); return; }
     // 連擊判定：行動佇列中同陣營連續的攻擊技能
     const chain = [act], tac = Battle.tac(), sk0 = SKILLS[act.sid];
@@ -322,14 +429,31 @@ class BattleScene {
         chain.push(this.queue.shift()); if (ns.combo === 3) break;
       }
     }
-    if (chain.length >= 2) {
-      const nm = chain.map((c, i) => { const cn = SKILLS[c.sid].cn || [SKILLS[c.sid].name, SKILLS[c.sid].name]; return i < chain.length - 1 ? cn[0] : cn[1]; }).join('');
-      this.comboBanner = { s: `${pick(COMBO_WORDS)}的 ${chain.length} 連擊！`, name: nm, t: 0 }; SE.spark();
-      const totals = new Map(); yield wt(34);
-      for (let k = 0; k < chain.length; k++) { if (!chain[k].user.canAct()) continue; yield* this.exec(chain[k], { k, chain: true, totals }); }
-      for (const [t, v] of totals) this.pop(t, `合計 ${v}`, COL.gold, true);
-      this.comboBanner = null; yield wt(26);
-    } else yield* this.exec(act, { k: 0 });
+    if (chain.length >= 2) yield* this.combo(chain);
+    else yield* this.exec(act, { k: 0 });
+  }
+  // 連擊：鏡頭推近、成員接力出招不回位，最後一擊放慢並彈出合計傷害
+  *combo(chain) {
+    const fx = this.fx, n = chain.length, side = chain[0].user.side, foe = this.alive(side === 'p' ? 'e' : 'p');
+    const nm = chain.map((c, i) => { const cn = SKILLS[c.sid].cn || [SKILLS[c.sid].name, SKILLS[c.sid].name]; return i < n - 1 ? cn[0] : cn[1]; }).join('');
+    this.comboBanner = { s: `${pick(COMBO_WORDS)}的 ${n} 連擊！`, name: nm, t: 0, names: [], total: 0, show: 0, side }; this.hitCount = 0; SE.spark();
+    const focus = chain.find(c => SKILLS[c.sid].scope === 'one' && c.target), fxp = focus ? focus.target.hx : foe.reduce((s, b) => s + b.hx, 0) / Math.max(1, foe.length);
+    fx.camFocus(fxp, 300, 1.1 + Math.min(n, 5) * 0.03, 0.12); fx.lines(fxp, 290, side === 'p' ? '#fff3c4' : '#f0806f', 10 + n * 3);
+    yield wt(16);
+    this.comboHits = new Map(); const totals = new Map(), osMul = (100 - (Math.min(n, 5) - 1) * 10) / 100;
+    for (let k = 0; k < n; k++) {
+      if (!chain[k].user.canAct()) continue;
+      this.comboBanner.names.push({ s: SKILLS[chain[k].sid].name, who: chain[k].user.name, t: this.t });
+      const before = new Map(totals);
+      yield* this.exec(chain[k], { k, chain: true, last: k === n - 1, totals, osMul });
+      for (const [t, v] of totals) if (v !== (before.get(t) || 0)) this.comboHits.set(t, (this.comboHits.get(t) || 0) + 1);
+    }
+    yield wt(6);
+    for (const [t, v] of totals) if ((this.comboHits.get(t) || 0) >= 2 || totals.size === 1) fx.num(t.hx, t.hy - t.h - 26, v, { color: COL.gold, size: 30, crit: true, tag: `${n} 連擊　合計`, tagCol: '#fff3c4', life: 70 });
+    if (totals.size) { fx.flash(0.35); SE.crit(); }
+    for (const c of chain) if (c.user.alive) this.goHome(c.user);
+    fx.camReset(0.14); yield wt(20);
+    this.comboBanner = null;
   }
   targetsOf(u, sk, tg) {
     const foe = u.side === 'p' ? 'e' : 'p', own = u.side;
@@ -338,91 +462,219 @@ class BattleScene {
     if (sk.scope === 'self') return [u];
     if (sk.scope === 'ally') return tg && tg.alive ? [tg] : this.alive(own).slice(0, 1);
     if (tg && tg.alive && !tg.gone) return [tg];
-    const c = this.alive(foe); return c.length ? [pick(c)] : [];
+    const c = this.alive(foe); return c.length ? [u.side === 'p' ? c[0] : pick(c)] : [];   // 目標已倒下：我方改打第一個敵人，敵方重新抽選
+  }
+  // 命中前先決定結果，演出再依序把它套用到目標上
+  roll(u, t, sk, sid, o) {
+    const magic = sk.type === 'magic' || !!sk.magic;
+    if (sk.heal) return { type: 'heal', v: calcDamage(u, t, sk) };
+    if (sk.buff) return { type: 'buff' };
+    if (!(sk.pow > 0)) return { type: 'state' };
+    if (t.side === 'p' && !o.chain) {      // 被動反應的順序：格擋 → 掩護 → 看破（連擊中全部無效）
+      if (!magic && rnd(100) < gemVal(t.a, 'g_block')) return { type: 'block' };
+      if (sk.scope === 'one' && !o.counter) { const s = this.party.find(m => m !== t && m.alive && m.canAct() && rnd(100) < gemVal(m.a, 'g_cover')); if (s) return { type: 'cover', saver: s }; }
+      if (sk.ev && t.canAct() && equippedGemLv(t.a, 'g_evade') && (t.a.seen || []).includes(sid)) return { type: 'evade' };
+    }
+    const r = calcDamage(u, t, sk, { k: o.k, weak: o.weak }); r.type = 'dmg'; r.left = r.dmg; return r;
   }
   *exec(act, cx) {
-    const u = act.user; let sid = act.sid, sk = SKILLS[sid], sparked = false, weak = false;
+    const u = act.user, fx = this.fx; let sid = act.sid, sk = SKILLS[sid], sparked = false, weak = false;
     if (!u.canAct()) return;
     let targets = this.targetsOf(u, sk, act.target); if (!targets.length) return;
     // 靈光：普攻或武技時判定，學到後當場改用新技
     if (u.side === 'p' && !cx.counter && (sk.type === 'normal' || sk.type === 'arts')) {
       const ns = tryFlash(u.a, this.maxRank, this.bossKind, sid);
-      if (ns) { sparked = true; sid = ns; sk = SKILLS[ns]; targets = this.targetsOf(u, sk, act.target); u.flash = 20; SE.spark(); this.sparkFx = { b: u, t: 0 }; this.say(`靈光一閃！　${sk.name}`, 80); yield wt(46); this.sparkFx = null; }
+      if (ns) {
+        sparked = true; sid = ns; sk = SKILLS[ns]; targets = this.targetsOf(u, sk, act.target);
+        u.flash = 12; u.pose = 'stand'; SE.bulb(); this.sparkFx = { b: u, t: 0 }; fx.dimT = 0.45; fx.lines(u.x, u.y - 60, '#fff3b0', 20); fx.camFocus(u.x, u.y - 20, 1.16, 0.25);
+        this.say(`靈光一閃！　${sk.name}`, 80); this.stop(6); yield wt(34); this.sparkFx = null; fx.dimT = 0; if (!cx.chain) fx.camReset(0.2);
+      }
+    }
+    // 看破：被敵人的招式盯上時，有機率當場看穿，之後這一招對他無效
+    if (u.side === 'e' && sk.ev && !cx.chain) {
+      for (const t of targets) {
+        if (t.side !== 'p' || !t.canAct() || !equippedGemLv(t.a, 'g_evade')) continue; t.a.seen = t.a.seen || [];
+        if (t.a.seen.includes(sid) || rnd(100) >= sk.ev / 2 * (10 + gemVal(t.a, 'g_evade')) / 10) continue;
+        t.a.seen.push(sid); this.sparkFx = { b: t, t: 0 }; SE.bulb(); t.flash = 10; this.say(`${t.name} 看破了「${sk.name}」！`, 70); yield wt(28); this.sparkFx = null;
+      }
     }
     if (u.side === 'p' && !sparked) {
       if (sk.type === 'arts') { const c = skillCost(u.a, sid); if (u.sp < c) { sid = 'attack'; sk = SKILLS.attack; targets = this.targetsOf(u, sk, act.target); } else u.sp -= c; }
       if (sk.type === 'magic') { const c = skillCost(u.a, sid); if (G.sys.mana < c) weak = true; else G.sys.mana -= c; }
     }
-    if (!cx.chain || sparked) this.say(sk.name + (weak ? '（魔力不足）' : ''), 46);
-    const magic = sk.type === 'magic' || !!sk.magic, fwd = u.side === 'p' ? -26 : 26;
-    u.tx = fwd; u.pose = 'attack'; yield wt(cx.chain ? 8 : 12);
-    if (magic) SE.magic();
-    const isAtk = sk.pow > 0 && !sk.heal; let anyHit = false;
-    for (const t of targets) {
-      if (sk.heal) { const v = calcDamage(u, t, sk); t.hp = Math.min(t.mhp, t.hp + v); this.pop(t, '+' + v, '#8ff0a0', true); SE.heal(); continue; }
-      if (sk.buff) { this.addState(t, sk.buff, u); continue; }
-      if (isAtk) {
-        // 格擋晶石：物理攻擊完全無效（連擊中不觸發）
-        if (t.side === 'p' && !magic && !cx.chain && rnd(100) < gemVal(t.a, 'g_block')) { this.pop(t, '格擋！', '#9fd0ff', true); SE.cursor(); continue; }
-        const r = calcDamage(u, t, sk, { k: cx.k, weak }); t.hp = Math.max(0, t.hp - r.dmg); t.flash = 8; t.shake = 10; SE.hit(); anyHit = true;
-        this.pop(t, r.dmg, r.crit ? '#ffd678' : (t.side === 'p' ? '#ff9a8a' : '#fff'), r.crit);
-        if (cx.totals) cx.totals.set(t, (cx.totals.get(t) || 0) + r.dmg);
-        if (t.states.sleep) delete t.states.sleep;
-        // 受擊者的燃魂量表
-        if (t.alive) this.gainOS(t, (sk.type === 'normal' ? 20 : 50) * r.dmg / t.mhp * (u.osActive ? 3 : 1));
-        if (t.side === 'p' && t.alive) { const n = growHP(t.a, this.maxRank, false, this.growMul(), this.cnt[t.a.id]); if (n) this.bubble(t, `生命 +${n}`); if (this.forged[t.a.id].b++ < 2 && gainForge(t.a.body, false)) this.bubble(t, `${ARMORS[t.a.body.id].name} 鍛鍊Lv↑`); }
-        if (!t.alive) { if (t.side === 'e') this.killed++; else { t.pose = 'down'; t.os = 0; } t.states = {}; }
-      }
-      if (sk.state && t.alive) this.tryState(u, t, sk);
-    }
+    if (sid !== 'attack' && !cx.chain && !sparked) this.say(sk.name + (weak ? '（魔力不足）' : ''), 44);
+    const magic = sk.type === 'magic' || !!sk.magic, isAtk = sk.pow > 0 && !sk.heal, f = skillFx(u, sid, sk);
+    const rolls = new Map(); for (const t of targets) rolls.set(t, this.roll(u, t, sk, sid, { k: cx.k, weak, chain: cx.chain, counter: cx.counter }));
+    const st = { u, sk, sid, f, magic, weak, cx, heavy: !!f.heavy, anyHit: false };
+    if (u.osActive && !u.osUsed && isAtk) { u.trailOn = 40; fx.lines(u.x, u.y - 24, '#f4c542', 8); }
+    yield* this.animate(st, targets, (t, i, n) => this.strike(st, t, rolls.get(t), i, n));
+    // 普通攻擊命中後看準時機按 Z 可以追擊（需要「躍動的祝福」）
+    if (sid === 'attack' && u.side === 'p' && G.sys.priv.leap && !cx.chain && !cx.counter && !this.auto && !this.mode && !Game.fast && st.anyHit && targets[0].alive) yield* this.selfCombo(st, targets[0]);
+    if (isAtk) u.osUsed = true;
     // 行動者的燃魂量表、成長、熟練度、武器鍛鍊度
-    this.gainOS(u, (sk.type === 'normal' ? 25 : (sk.os || 20)) * (u.side === 'e' ? 0.5 : 1) * (cx.chain ? 0.5 : 1));
+    this.gainOS(u, (sk.type === 'normal' ? 25 : (sk.os || 20)) * (u.side === 'e' ? 0.5 : 1) * (cx.osMul || 1));
     if (u.side === 'p' && !cx.counter) {
       const a = u.a, cn = this.cnt[a.id], mul = this.growMul();
       if (isAtk) { const n = growHP(a, this.maxRank, sk.type !== 'normal', mul, cn); if (n) this.bubble(u, `生命 +${n}`); const m = growSP(a, this.maxRank, mul, cn); if (m) this.bubble(u, `精神 +${m}`); }
-      const st = growStat(a, this.maxRank, magic, mul, cn); if (st) this.bubble(u, `${STAT_NAMES[st]} +1`);
+      const sg = growStat(a, this.maxRank, magic, mul, cn); if (sg) this.bubble(u, `${STAT_NAMES[sg]} +1`);
       const key = sk.type === 'magic' ? sk.el : actorWType(a); if (gainProf(a, key, this.maxRank, sk.type === 'magic')) this.bubble(u, `${sk.type === 'magic' ? EL_NAMES[key] + '魔法' : WTYPES[key].name}熟練 Lv${profLv(a, key)}`);
       if (!magic && isAtk && this.forged[a.id].w++ < 2 && gainForge(a.weapon, true)) this.bubble(u, `${WEAPONS[a.weapon.id].name} 鍛鍊Lv↑`);
     }
-    yield wt(cx.chain ? 14 : 22);
-    u.tx = 0; u.pose = u.alive ? 'stand' : 'down';
+    // 收招：連擊中留在原地接力；平常邊跳回去邊讓下一個人開始行動
+    if (!cx.chain) this.goHome(u);
     // 反擊晶石：受到單體物理攻擊後以普攻反擊（連擊中不觸發）
-    if (anyHit && !cx.chain && !cx.counter && !magic && sk.scope === 'one' && u.alive) {
+    if (st.anyHit && !cx.chain && !cx.counter && !magic && sk.scope === 'one' && u.alive) {
       const t = targets[0];
-      if (t.side === 'p' && t.canAct() && rnd(100) < gemVal(t.a, 'g_counter')) { this.say(`${t.name} 的反擊！`, 40); yield wt(10); yield* this.exec({ user: t, sid: 'attack', target: u, kind: 'skill' }, { k: 0, counter: true }); }
+      if (t.side === 'p' && t.canAct() && rnd(100) < gemVal(t.a, 'g_counter')) { this.say(`${t.name} 的反擊！`, 40); this.pop(t, '反擊！', '#ffd678', true); yield wt(6); yield* this.exec({ user: t, sid: 'attack', target: u, kind: 'skill' }, { k: 0, counter: true }); }
     }
-    yield wt(6);
+  }
+  // 依技能的演出設定排動作；strike(t, i, n) 把第 i 段（共 n 段）套用到目標上
+  *animate(st, targets, strike) {
+    const { u, sk, f, cx } = st, fx = this.fx, dir = u.side === 'p' ? -1 : 1, m = f.m, one = targets[0], el = f.el || sk.el || null;
+    const mx = targets.reduce((s, t) => s + t.hx, 0) / targets.length, my = targets.reduce((s, t) => s + t.hy, 0) / targets.length;
+    const hitsN = f.cuts ? f.cuts.length : (f.hits || 1), ko = cx.chain ? cx.k : 0;
+    if (one === u || sk.heal || sk.buff) {
+      // 回復、強化：短詠唱後直接生效
+      u.pose = 'cast'; fx.circle(u.x, u.y + 2, sk.heal ? 'heal' : el, 22); fx.gather(u.x, u.y - u.h * 0.6, sk.heal ? 'heal' : el, 8); SE.charge(); yield wt(9);
+      targets.forEach(t => strike(t, 0, 1)); yield wt(10); return;
+    }
+    if (m === 'melee' || m === 'leap' || m === 'sweep') {
+      const multi = targets.length > 1, reach = 40 + (multi ? 24 : one.big ? 34 : 0) + (u.big ? 34 : 0);
+      const ax = (multi ? mx : one.hx) - dir * (reach + ko * 9), ay = (multi ? my : one.hy) + 1 + (ko % 2 ? 7 : 0);
+      fx.dust(u.x, u.y, dir, 5); SE.dash();
+      if (m === 'leap') { const d = f.high ? 16 : 12; u.pose = 'jump'; this.move(u, ax, ay, d, { arc: f.high ? 120 : 70, ease: Ease.io, trail: true }); yield wt(d - 1); }
+      else { const d = f.fast ? 5 : 8; u.pose = 'dash'; this.move(u, ax, ay, d, { trail: true }); yield wt(d); }
+      u.pose = 'windup'; fx.dust(ax, ay, -dir, 3); yield wt(2);
+      for (let i = 0; i < hitsN; i++) {
+        const kind = f.cuts[i], lastHit = i === hitsN - 1, hx = (multi ? mx : one.x) - dir * 12, hy = (multi ? my : one.y) - (multi ? 24 : one.h * 0.5);
+        if (kind === 'thrust') fx.bolt(u.x, hy, hx + dir * 80, hy, 5, { el: el || 'phys', size: 8 });
+        else if (kind) fx.slash(hx, hy, { dir, kind, el: el || 'phys', r: f.r || (f.heavy && lastHit ? 46 : 34) });
+        if (kind) SE.slash();
+        u.pose = i % 2 ? 'attack2' : 'attack';
+        if (f.blur) { u.x = ax + (i % 2 ? 14 : -10) * -dir; u.trailOn = 5; }
+        yield wt(2);
+        targets.forEach(t => strike(t, i, hitsN));
+        if (lastHit && f.quake) { fx.shock(hx, (multi ? my : one.hy) + 2, EL_FX.earth[1], 84); fx.shake(8, 16); SE.earth(); }
+        if (!lastHit) { yield wt(2); u.pose = 'windup'; yield wt(Math.max(1, (f.gap || 5) - 2)); }
+      }
+      yield wt(cx.chain ? 4 : 10); return;
+    }
+    if (m === 'shot' || m === 'rain') {
+      this.move(u, u.hx + dir * 14, u.hy, 4); u.pose = 'windup';
+      if (f.charge) { fx.gather(u.x + dir * 12, u.y - 30, el || 'gold', 16); fx.circle(u.x, u.y + 2, el || 'gold', f.charge + 8); SE.charge(); yield wt(f.charge); } else yield wt(4);
+      for (let i = 0; i < hitsN; i++) {
+        const life = f.big ? 5 : 6;
+        targets.forEach((t, j) => { const ty = t.y - t.h * 0.5; if (m === 'rain') fx.bolt(t.x - dir * (60 + rnd(50)), ty - 260, t.x, ty, life + 2, { el: el || 'phys', arrow: true, size: 4 }).delay = j; else fx.bolt(u.x + dir * 16, u.y - 30, t.x, ty, life, { el: el || 'phys', arrow: !f.big, size: f.big ? 10 : 4 }); });
+        u.pose = 'attack'; SE.arrow(); yield wt(life + (m === 'rain' ? 2 : 0));
+        targets.forEach(t => strike(t, i, hitsN));
+        if (i < hitsN - 1) yield wt(5);
+      }
+      yield wt(cx.chain ? 4 : 8); return;
+    }
+    if (m === 'wave') {
+      // 音波：以施放者為中心擴散的環
+      u.sq = -0.6; for (let i = 0; i < 3; i++) fx.add('ring', u.x, u.y - u.h * 0.5, { life: 24, size: 12, r1: 230, col: (EL_FX[el] || EL_FX.gold)[1], w: 6, delay: i * 4 });
+      SE.heavy(); SE.tone(196, 0.6, 'sine', 0.08); fx.shake(5, 18); yield wt(11);
+      targets.forEach(t => strike(t, 0, 1)); yield wt(10); return;
+    }
+    // cast：腳下魔法陣聚氣 → 單體飛彈、全體由近到遠依序爆發
+    const big = !!f.heavy, ch = big ? 18 : 12;
+    u.pose = 'cast'; fx.circle(u.x, u.y + 2, el, ch + 14); fx.gather(u.x, u.y - u.h * 0.6, el, big ? 18 : 10); SE.charge();
+    if (big) { fx.dimT = 0.35; fx.camPunch(0.03); }
+    yield wt(ch);
+    if (targets.length === 1) { fx.bolt(u.x + dir * 14, u.y - u.h * 0.6, one.x, one.y - one.h * 0.5, 6, { el, size: big ? 10 : 6 }); yield wt(6); strike(one, 0, 1); }
+    else { const ord = targets.slice().sort((a, b) => dir * (a.hx - b.hx)); for (let j = 0; j < ord.length; j++) { strike(ord[j], 0, 1); if (j < ord.length - 1) yield wt(3); } }
+    if (f.quake) { fx.shock(mx, my + 2, EL_FX.earth[1], 110); fx.shake(8, 16); }
+    yield wt(cx.chain ? 5 : big ? 13 : 9); fx.dimT = 0;
+  }
+  strike(st, t, r, i, n) {
+    if (!r || r.done) return;
+    const fx = this.fx, { u, sk, f, cx } = st, last = i === n - 1, dir = u.side === 'p' ? -1 : 1, px = t.x, py = t.y - t.h * 0.5;
+    if (r.type === 'heal') { r.done = true; t.hp = Math.min(t.mhp, t.hp + r.v); fx.heal(t.x, t.y); this.pop(t, '+' + r.v, '#8ff0a0', true); SE.heal(); return; }
+    if (r.type === 'buff') { r.done = true; this.addState(t, sk.buff, u); fx.buff(t.x, t.y, STATES[sk.buff].color); SE.heal(); return; }
+    if (r.type === 'state') { r.done = true; fx.burst(px, py, f.el || 'dark'); SE.magic(); if (t.alive) this.tryState(u, t, sk, st.weak); return; }
+    if (r.type === 'block') { r.done = true; this.pop(t, '格擋！', '#9fd0ff', true); fx.hitSpark(px - dir * 16, py, { el: 'water' }); SE.guard(); t.kb = dir * 6; this.stop(3); return; }
+    if (r.type === 'evade') { r.done = true; this.pop(t, '看破！', '#9ff0c8', true); SE.dash(); this.move(t, t.hx + dir * 36, t.hy, 8, { arc: 20, trail: true, land: () => { t.homeT = 6; } }); if (t.side === 'p') t.pose = 'jump'; return; }
+    if (r.type === 'cover') { r.done = true; const s = r.saver; this.move(s, t.hx - dir * 28, t.hy + 2, 4, { trail: true }); s.pose = 'guard'; s.homeT = 18; this.pop(s, '掩護！', '#9fd0ff', true); fx.hitSpark(t.hx - dir * 40, py, { el: 'water', big: true }); SE.guard(); this.stop(4); return; }
+    // 傷害：多段攻擊把總傷害分成幾段扣；任何一段把生命打到 0 就當場結算
+    const part = last ? r.left : Math.min(r.left, Math.max(1, Math.floor(r.dmg / n))); r.left -= part;
+    t.hp = Math.max(0, t.hp - part); st.anyHit = true;
+    const strong = (r.crit || st.heavy) && (last || t.hp <= 0);
+    t.flash = 5; t.kb = dir * (strong ? 22 : 12); t.sq = 0.55; t.pShake = 9;
+    if (st.magic) { fx.burst(px, py, f.el || sk.el || 'dark', st.heavy); const se = SE[f.el || sk.el]; if (typeof se === 'function' && (f.el || sk.el) !== 'heal') se.call(SE); else SE.magic(); }
+    else { fx.hitSpark(px - dir * 6, py, { el: f.el || (r.el > 100 ? sk.el : null), big: strong, dir }); if (r.crit && last) SE.crit(); else if (strong) SE.heavy(); else SE.hit(); }
+    fx.shake(strong ? 7 : 3, strong ? 14 : 8); this.stop(strong ? 5 : 2); if (r.crit && last) { fx.flash(0.3); fx.camPunch(0.05); }
+    if (cx.chain) { this.hitCount++; SE.combo(this.hitCount); if (this.comboBanner) this.comboBanner.total += part; }
+    const tag = !last && t.hp > 0 ? null : r.crit ? '會心！' : r.el > 100 ? '弱點！' : r.el < 100 ? '抵抗' : st.extra ? '追擊！' : null;
+    if (this.t - (t.numT || -99) > 26) t.numN = 0; t.numT = this.t; const ny = t.hy - t.h - 2 - (t.numN++ % 5) * 15, small = cx.chain || (n > 1 && !last);
+    fx.num(t.hx + frand(-12, 12), ny, part, { life: cx.chain ? 34 : 52, color: t.side === 'p' ? '#ff9a8a' : r.crit ? '#ffd678' : '#fff', size: r.crit && last && !cx.chain ? 27 : small ? 16 : 21, crit: r.crit && last, tag, tagCol: r.crit ? '#ffd678' : r.el < 100 ? '#b8bcd8' : '#ff9a5a' });
+    if (cx.totals) cx.totals.set(t, (cx.totals.get(t) || 0) + part);
+    if (t.states.sleep) delete t.states.sleep;
+    if (!last && t.hp > 0) return;
+    r.done = true;
+    // 受擊者的燃魂量表、成長、防具鍛鍊度
+    if (t.alive) this.gainOS(t, (sk.type === 'normal' ? 20 : 50) * r.dmg / t.mhp * (u.osActive ? 3 : 1));
+    if (t.side === 'p' && t.alive && !st.extra) { const g = growHP(t.a, this.maxRank, false, this.growMul(), this.cnt[t.a.id]); if (g) this.bubble(t, `生命 +${g}`); if (this.forged[t.a.id].b++ < 2 && gainForge(t.a.body, false)) this.bubble(t, `${ARMORS[t.a.body.id].name} 鍛鍊Lv↑`); }
+    if (!t.alive) this.kill(t);
+    else if (sk.state) this.tryState(u, t, sk, st.weak);
+  }
+  kill(t) {
+    t.states = {}; const fx = this.fx;
+    if (t.side === 'e') {
+      this.killed++; t.dying = 5; t.flash = 6;
+      if (!this.alive('e').length && !Game.fast) { this.slowT = 30; fx.flash(0.3); fx.camFocus(t.x, t.y - 20, t.big ? 1.3 : 1.18, 0.3); fx.lines(t.x, t.y - t.h / 2, '#fff', 22); this.hitStop = Math.max(this.hitStop, 7); }   // 最後一擊：停格＋慢動作
+    } else { t.pose = 'down'; t.os = 0; t.osActive = false; SE.down(); fx.shake(6, 14); this.move(t, t.hx, t.hy, 6); }
+  }
+  // 追擊：命中後在目標腳下跑出計時條，標記進入亮區時按 Z 就再補一刀（最多兩次，傷害 1/3、1/4）
+  *selfCombo(st, t) {
+    const { u, f, sk } = st, fx = this.fx, melee = f.m === 'melee';
+    for (let n = 0; n < 2 && t.alive && u.canAct(); n++) {
+      const D = 22, bar = this.timing = { t: 0, d: D, lo: 11 + n, hi: 18, x: t.hx, y: t.hy, ok: null, n, end: 0 };
+      this.lock = true; this.hitStop = 0; let hit = false;
+      for (let k = 0; k < D; k++) { bar.t = k; yield 1; if (Input.press('ok')) { hit = k >= bar.lo && k <= bar.hi; bar.ok = hit; break; } }
+      this.lock = false; bar.end = 8;
+      if (!hit) { if (bar.ok === false) SE.buzz(); return; }
+      SE.combo(n + 3);
+      const r = calcDamage(u, t, sk, {}); r.dmg = Math.max(1, Math.round(r.dmg / (n ? 4 : 3))); r.left = r.dmg; r.type = 'dmg'; r.crit = false;
+      const hx = t.x + 12, hy = t.y - t.h * 0.5;
+      if (melee) { fx.slash(hx, hy, { dir: -1, kind: n ? 'x' : 'u', el: 'gold' }); SE.slash(); yield wt(2); } else { fx.bolt(u.x - 16, u.y - 30, t.x, hy, 5, { el: 'gold', arrow: true }); SE.arrow(); yield wt(5); }
+      this.strike({ u, sk, f, magic: false, weak: false, cx: {}, heavy: false, extra: true }, t, r, 0, 1);
+      yield wt(7);
+    }
   }
   growMul() { return Battle.tac().grow || 1; }
   gainOS(b, v) { const tac = Battle.tac(); if (b.side === 'p') v = v * (tac.osRate != null ? tac.osRate : 100) / 100 * (100 + gemVal(b.a, 'g_burn')) / 100; b.os = clamp(Math.round(b.os + v), 0, 100); }
-  tryState(u, t, sk) {
+  tryState(u, t, sk, weak) {
     const st = STATES[sk.state.id]; let p = (st.diff + (sk.state.bonus || 0)) * (100 - t.resist(sk.state.id)) / 100 * 10 * u.stat('luk') / t.stat('luk');
     if (sk.type === 'normal') p /= 2;
+    if (weak) p /= 200;                                    // 魔力不足時附加機率幾乎歸零
     if (rnd(1000) < p) this.addState(t, sk.state.id, u);
   }
-  addState(t, id, u) { const st = STATES[id]; t.states[id] = { turns: st.turns + (st.bad && t.side === 'p' ? 0 : 0) }; this.pop(t, st.name, st.color); }
+  addState(t, id, u) { const st = STATES[id]; t.states[id] = { turns: st.turns }; this.pop(t, st.name, st.color, false, { delay: 6 }); if (st.bad) this.fx.status(t.x, t.y - t.h * 0.6, st.color); }
   *useItem(act) {
     const u = act.user, id = G.bag[act.bag]; if (!id) return; const it = ITEMS[id]; let t = act.target; if (!t || !t.alive) t = this.alive('p')[0]; if (!t) return;
     G.bag.splice(act.bag, 1); this.queue.forEach(q => { if (q.kind === 'item' && q.bag > act.bag) q.bag--; });
-    this.say(it.name, 46); u.tx = -14; yield wt(12);
-    if (it.hp) { t.hp = Math.min(t.mhp, t.hp + it.hp); this.pop(t, '+' + it.hp, '#8ff0a0', true); }
-    if (it.sp) { t.sp = Math.min(t.a.msp, t.sp + it.sp); this.pop(t, '精神+' + it.sp, COL.sp, true); }
-    if (it.cure) { for (const k in t.states) if (STATES[k].bad) delete t.states[k]; this.pop(t, '異常解除', '#8ff0a0'); }
-    SE.heal(); yield wt(24); u.tx = 0;
+    this.say(it.name, 44); u.pose = 'jump'; this.move(u, u.hx - 10, u.hy, 8, { arc: 14, end: 'stand' }); yield wt(8);
+    if (it.hp) { t.hp = Math.min(t.mhp, t.hp + it.hp); this.pop(t, '+' + it.hp, '#8ff0a0', true); this.fx.heal(t.x, t.y); }
+    if (it.sp) { t.sp = Math.min(t.a.msp, t.sp + it.sp); this.pop(t, '精神+' + it.sp, COL.sp, true); this.fx.buff(t.x, t.y, COL.sp); }
+    if (it.cure) { for (const k in t.states) if (STATES[k].bad) delete t.states[k]; this.pop(t, '異常解除', '#8ff0a0'); this.fx.heal(t.x, t.y); }
+    SE.heal(); yield wt(12); this.goHome(u, 8, 0);
   }
   checkEnd() { if (!this.alive('e').length) this.result = 'win'; else if (!this.alive('p').length) this.result = 'lose'; }
   *turnEnd() {
+    let any = false;
     for (const b of this.all()) {
       if (!b.alive || b.gone) continue;
-      if (b.states.poison) { const d = Math.max(1, Math.round(b.mhp * 0.12)); b.hp = Math.max(0, b.hp - d); this.pop(b, d, STATES.poison.color); b.flash = 6; if (!b.alive) { if (b.side === 'e') this.killed++; else b.pose = 'down'; b.states = {}; } }
+      if (b.states.poison) { const d = Math.max(1, Math.round(b.mhp * 0.12)); b.hp = Math.max(0, b.hp - d); this.pop(b, d, STATES.poison.color); b.flash = 5; b.pShake = 6; this.fx.status(b.x, b.y - b.h * 0.5, STATES.poison.color); any = true; if (!b.alive) this.kill(b); }
       for (const k in b.states) { if (--b.states[k].turns <= 0) delete b.states[k]; }
     }
     const mp = MAPS[this.o.mapId].manaPlus || 1; G.sys.mana = Math.min(MAX_MANA, G.sys.mana + Math.min(9, mp));
-    this.checkEnd(); yield wt(16);
+    this.checkEnd(); yield wt(any ? 16 : 8);
   }
   *finish() {
-    this.ui = {}; yield wt(20);
+    this.ui = {}; this.phase = 'act'; this.acc = 0; const fx = this.fx; for (const b of this.all()) b.osActive = false;
     if (this.result === 'win') {
+      yield wt(22); this.phase = 'end'; fx.camReset(0.1);
       // 星屑 = rank×3×係數/10×(100+晶石+亂數)% ；素材每個掉落給「敵 rank」個
       let gold = 0; const drops = {}; let recipe = null, tactic = null;
       const gem = Math.max(0, ...this.party.map(b => gemVal(b.a, 'g_dust')));
@@ -435,11 +687,14 @@ class BattleScene {
       if (chance(6 + this.maxRank)) { const pool = Object.keys(RECIPES).filter(r => !G.recipes.includes(r) && (WEAPONS[r] || ARMORS[r] || ITEMS[r]).rank <= Math.floor(this.maxRank / 2) + 1); if (pool.length) recipe = pick(pool); }
       G.gold = Math.min(9999999, G.gold + gold); for (const k in drops) addMat(k, drops[k]);
       if (recipe) G.recipes.push(recipe); if (tactic) G.sys.tactics.push(tactic);
-      SE.get(); this.ui = { result: { gold, drops, recipe, tactic } };
-      let t = 0; for (;;) { yield 1; t++; if (t > 12 && (Input.press('ok') || Input.press('cancel') || this.auto)) break; }
+      // 勝利：活著的人依序跳起來，結果視窗不等動作結束就滑進來
+      SE.win(); if (this.bossKind) fx.confetti();
+      this.party.forEach((b, i) => { if (b.alive) { b.pose = 'jump'; b.vic = true; this.move(b, b.hx, b.hy, 16 + i * 3, { arc: 26, end: 'stand' }); } });
+      this.ui = { result: { gold, drops, recipe, tactic, t0: this.rt } };
+      let t = 0; for (;;) { yield 1; t++; if (t === 22) this.party.forEach(b => { if (b.alive) { b.pose = 'jump'; this.move(b, b.hx, b.hy, 14, { arc: 16, end: 'stand' }); } }); if (t > 10 && (Input.press('ok') || Input.press('cancel') || Input.hold('shift') || this.auto || (this.mode && t > 46))) break; }
       this.ui = {};
-    } else if (this.result === 'lose') { this.say('全員倒下了…', 110); yield wt(110); }
-    else { this.say('成功喝退了敵人！', 50); yield wt(50); }
+    } else if (this.result === 'lose') { fx.dimT = 0.55; this.say('全員倒下了…', 110); yield wt(100); }
+    else { this.say('成功喝退了敵人！', 50); for (const e of this.alive('e')) { e.kb = -14; this.move(e, e.hx - 40, e.hy, 14); e.appear = false; e.gone = true; } SE.dash(); yield wt(30); }
     // 戰後處理：清除狀態；倒下者生命 1；生命不會自動回復（有「潮汐之燈」特權才會）
     for (const b of this.party) { if (b.a.hp <= 0) b.a.hp = 1; if (b.a.sp <= 0) b.a.sp = 1; }
     if (G.sys.priv.tide && this.result !== 'lose') partyActors().forEach(a => a.hp = a.mhp);
@@ -448,55 +703,137 @@ class BattleScene {
 
   // ───────── 繪製 ─────────
   draw(ctx) {
+    const fx = this.fx, u = this.ui;
+    ctx.fillStyle = COL.navy; ctx.fillRect(0, 0, W, H);
+    ctx.save(); fx.applyCam(ctx);
     drawBackdrop(ctx, this.o.bg, this.o.camX || 0, this.o.seed);
-    const list = this.all().slice().sort((a, b) => a.y - b.y);
-    for (const b of list) {
-      const sx = b.x + b.ax + (b.shake > 0 ? (b.shake % 2 ? 3 : -3) : 0);
-      if (b.side === 'e') {
-        if (b.fade <= 0) continue;
-        shadow(ctx, b.x, b.y + 2, b.d.boss ? 40 : 16, 0.25 * b.fade);
-        drawEnemy(ctx, b.d.draw, sx, b.y, { t: this.t + b.x, dir: 1, flash: b.flash > 0, alpha: b.fade });
-        if (b.alive) { gauge(ctx, b.x - 22, b.y + 8, 44, 5, b.hp / b.mhp, COL.hp); this.drawStates(ctx, b, b.x, b.y - (ENEMY_H[b.d.draw] || 30) - 10); if (b.osActive) text(ctx, '燃魂', b.x, b.y + 22, { size: 10, align: 'center', color: COL.os, outline: COL.navy }); }
-      } else {
-        shadow(ctx, b.x, b.y + 2, 14);
-        if (b.osActive) { ell(ctx, b.x, b.y - 22, 30 + Math.sin(this.t * 0.3) * 3, 34, 'rgba(244,197,66,0.22)'); }
-        drawChibi(ctx, sx, b.y, b.look, { dir: -1, frame: this.t, pose: b.alive ? (b.guard ? 'crouch' : b.pose) : 'down', weapon: b.wtype(), flash: b.flash > 0 });
-        if (b.alive) this.drawStates(ctx, b, b.x, b.y - 62);
+    if (fx.dim > 0.01) { ctx.fillStyle = `rgba(14,10,30,${fx.dim})`; ctx.fillRect(-60, -60, W + 120, H + 120); }
+    fx.draw(ctx, 0);
+    const tgt = u.target ? (u.target.all ? u.target.list : [u.target.list[u.target.idx]]) : [];
+    for (const t of tgt) { ctx.strokeStyle = COL.gold; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.ellipse(t.x, t.y + 2, (t.big ? 52 : 26) + Math.sin(this.rt * 0.2) * 2, t.big ? 13 : 8, 0, 0, 7); ctx.stroke(); }
+    for (const b of this.all().slice().sort((a, c) => a.y - c.y)) this.drawBattler(ctx, b, tgt.includes(b));
+    fx.draw(ctx, 1);
+    for (const t of tgt) { const yy = t.y - t.h - 22 + Math.sin(this.rt * 0.22) * 3; ctx.fillStyle = COL.gold; ctx.strokeStyle = COL.ink; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(t.x, yy + 10); ctx.lineTo(t.x - 8, yy - 2); ctx.lineTo(t.x + 8, yy - 2); ctx.closePath(); ctx.stroke(); ctx.fill(); }
+    if (this.sparkFx) this.drawBulb(ctx);
+    if (this.timing) this.drawTiming(ctx);
+    fx.drawNums(ctx);
+    ctx.restore();
+    fx.drawFlash(ctx);
+    this.drawHud(ctx);
+    fx.draw(ctx, 1, true);
+  }
+  drawBattler(ctx, b, targeted) {
+    const u = this.ui, sqx = 1 + b.sq * 0.22, sqy = 1 - b.sq * 0.22, x = b.x + b.kb, y = b.y - b.z, fl = b.flash > 0;
+    if (b.side === 'e') {
+      if (b.fade <= 0) return;
+      shadow(ctx, b.x, b.y + 2, (b.big ? 40 : 16) * (1 - Math.min(0.5, b.z / 160)), 0.25 * b.fade);
+      b.trail.forEach((g, i) => drawEnemy(ctx, b.d.draw, g.x, g.y, { t: this.t + b.hx, dir: 1, alpha: 0.1 + i * 0.07 }));
+      ctx.save(); ctx.translate(x, y); ctx.scale(sqx, sqy); drawEnemy(ctx, b.d.draw, 0, 0, { t: this.t + b.hx, dir: 1, flash: fl, alpha: b.fade }); ctx.restore();
+      if (b.alive && !b.gone) {
+        const bx = b.hx - 22, by = b.hy + 8; if (b.gHp != null) gauge(ctx, bx, by, 44, 5, b.gHp / b.mhp, '#fff'); gauge(ctx, bx, by, 44, 5, b.hp / b.mhp, COL.hp, b.gHp != null ? 'rgba(0,0,0,0)' : null);
+        this.drawStates(ctx, b, b.x, b.y - b.h - 10); if (b.osActive) text(ctx, '燃魂', b.hx, b.hy + 22, { size: 10, align: 'center', color: COL.os, outline: COL.navy });
       }
+      return;
     }
-    if (this.sparkFx) { const b = this.sparkFx.b, t = this.sparkFx.t++; ctx.save(); ctx.translate(b.x, b.y - 66); ell(ctx, 0, 0, 16 + t * 0.6, 16 + t * 0.6, `rgba(255,236,150,${Math.max(0, 0.5 - t * 0.012)})`); ell(ctx, 0, 0, 9, 10, '#fff3b0'); ctx.fillStyle = '#b98b3a'; ctx.fillRect(-4, 8, 8, 5); text(ctx, '！', 0, -1, { size: 13, align: 'center', bold: true, color: '#b06a00' }); ctx.restore(); }
-    // 目標游標
-    if (this.ui.target) { const t = this.ui.target.list[this.ui.target.idx]; ctx.strokeStyle = COL.gold; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.ellipse(t.x, t.y + 2, 24 + Math.sin(this.t * 0.2) * 2, 8, 0, 0, 7); ctx.stroke(); }
-    if (this.ui.actor) { const b = this.ui.actor; ctx.fillStyle = COL.gold; const yy = b.y - 70 + Math.sin(this.t * 0.2) * 3; ctx.beginPath(); ctx.moveTo(b.x, yy); ctx.lineTo(b.x - 7, yy - 10); ctx.lineTo(b.x + 7, yy - 10); ctx.fill(); }
-    for (const p of this.popups) { const a = p.t < 44 ? 1 : 1 - (p.t - 44) / 16; ctx.globalAlpha = a; text(ctx, p.s, p.x, p.y - Math.min(p.t, 24) * 1.1, { size: p.big ? 20 : 16, bold: true, align: 'center', color: p.color, outline: COL.ink, ow: 4 }); ctx.globalAlpha = 1; }
-    // HUD
+    shadow(ctx, b.x, b.y + 2, 14 * (1 - Math.min(0.5, b.z / 160)));
+    if (b.osActive && b.alive) ell(ctx, b.x, b.y - 24, 28 + Math.sin(this.t * 0.3) * 3, 34, 'rgba(244,197,66,0.2)');
+    const hoverGuard = u.actor === b && u.cmd && u.cmd.items[u.cmd.idx].id === 'guard';
+    let pose = !b.alive ? 'down' : (b.guard && !b.mv && b.pose === 'stand') || hoverGuard ? 'guard' : b.pose; const dir = -1;
+    if (pose === 'stand') pose = Math.abs(b.kb) > 2 || b.pShake > 4 ? 'hurt' : 'ready';
+    if (b.vic && b.alive && Art.hasPose(b.look.art, 'victory')) pose = 'victory';
+    b.trail.forEach((g, i) => drawChibi(ctx, g.x, g.y, b.look, { dir, frame: this.t, pose: g.pose, weapon: b.wtype(), alpha: 0.12 + i * 0.08 }));
+    ctx.save(); ctx.translate(x, y); ctx.scale(sqx, sqy); drawChibi(ctx, 0, 0, b.look, { dir, frame: this.t, pose, weapon: b.wtype(), flash: fl }); ctx.restore();
+    if (b.alive) this.drawStates(ctx, b, b.x, b.y - b.h - 12);
+    if (u.actor === b && !u.target) { ctx.fillStyle = COL.gold; const yy = b.y - b.h - 16 + Math.sin(this.rt * 0.2) * 3; ctx.beginPath(); ctx.moveTo(b.x, yy); ctx.lineTo(b.x - 7, yy - 10); ctx.lineTo(b.x + 7, yy - 10); ctx.fill(); }
+  }
+  drawBulb(ctx) {
+    const s = this.sparkFx, b = s.b, t = s.t++, sc = t < 8 ? Ease.back(t / 8) : 1, y = b.y - b.h - 22;
+    ctx.save(); ctx.translate(b.x, y); ctx.scale(sc, sc);
+    ctx.globalCompositeOperation = 'lighter'; ell(ctx, 0, 0, 20 + t * 0.5, 20 + t * 0.5, `rgba(255,236,150,${Math.max(0, 0.5 - t * 0.012)})`); ctx.globalCompositeOperation = 'source-over';
+    ell(ctx, 0, -1, 10, 11, '#fff3b0'); ctx.strokeStyle = '#d8a23c'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.ellipse(0, -1, 10, 11, 0, 0, 7); ctx.stroke();
+    ctx.fillStyle = '#b98b3a'; rr(ctx, -4.5, 9, 9, 6, 2); ctx.fill(); text(ctx, '！', 0, -1, { size: 14, align: 'center', bold: true, color: '#b06a00' });
+    ctx.restore();
+  }
+  drawTiming(ctx) {
+    const q = this.timing, w = 84, x = q.x - w / 2, y = q.y + 21, a = q.end > 0 ? q.end / 8 : 1;
+    ctx.save(); ctx.globalAlpha = a;
+    rr(ctx, x - 3, y - 3, w + 6, 14, 7); ctx.fillStyle = 'rgba(20,16,40,0.85)'; ctx.fill(); ctx.strokeStyle = COL.gold; ctx.lineWidth = 1.5; ctx.stroke();
+    const zx = x + w * q.lo / q.d, zw = w * (q.hi - q.lo + 1) / q.d; rr(ctx, zx, y, zw, 8, 4); ctx.fillStyle = q.ok ? '#8ff0a0' : q.ok === false ? '#f0806f' : (Math.floor(this.rt / 3) % 2 ? '#fff3c4' : COL.gold); ctx.fill();
+    const mx = x + w * (q.t + 0.5) / q.d; ctx.fillStyle = '#fff'; ctx.fillRect(mx - 1.5, y - 3, 3, 14);
+    text(ctx, q.ok ? '追擊！' : q.ok === false ? 'MISS' : 'Z', q.x, y + 21, { size: 11, bold: true, align: 'center', color: q.ok === false ? '#f0806f' : '#fff3c4', outline: COL.ink, ow: 3 });
+    ctx.restore();
+  }
+  drawHud(ctx) {
+    const u = this.ui, fx = this.fx;
     drawManaOrb(ctx, 38, 38, G.sys.mana, Math.min(9, MAPS[this.o.mapId].manaPlus || 1));
-    panel(ctx, 76, 8, 554, 34, { r: 14 }); text(ctx, this.ui.help || (this.banner ? '' : ''), 92, 25, { size: 13 });
-    if (this.ui.tacHint) { rr(ctx, 470, 46, 160, 20, 10); ctx.fillStyle = 'rgba(28,34,66,0.85)'; ctx.fill(); text(ctx, `◀ 戰術：${Battle.tac().name} ▶`, 550, 56, { size: 11, align: 'center', color: COL.gold }); }
-    if (G.sys.priv.tide && this.order.length && !this.ui.result) { let ox = 86; text(ctx, '順序', ox, 78, { size: 10, color: COL.gold, outline: COL.navy }); ox += 28; this.order.slice(0, 9).forEach(b => { if (!b.alive) return; rr(ctx, ox, 70, 16, 16, 8); ctx.fillStyle = b.side === 'p' ? COL.teal : COL.coral; ctx.fill(); text(ctx, b.name[0], ox + 8, 78, { size: 10, align: 'center', color: COL.navy, bold: true }); ox += 19; }); }
-    if (this.banner) { const s = this.banner.s; ctx.font = 'bold 17px ' + FONT; const w = ctx.measureText(s).width + 44; panel(ctx, 320 - w / 2, 96, w, 34, { r: 17, fill: '#3a2c5a' }); text(ctx, s, 320, 113, { size: 17, bold: true, align: 'center', color: '#fff3c4' }); }
-    if (this.comboBanner) { const c = this.comboBanner; c.t++; const sc = Math.min(1, c.t / 8); ctx.save(); ctx.translate(320, 150); ctx.scale(sc, sc); ctx.fillStyle = '#fbf3dc'; ctx.beginPath(); for (let i = 0; i < 28; i++) { const a = i * Math.PI / 14, r = i % 2 ? 1 : 0.86; ctx.lineTo(Math.cos(a) * 190 * r, Math.sin(a) * 40 * r); } ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = COL.coral; ctx.stroke(); text(ctx, c.s, 0, -8, { size: 19, bold: true, align: 'center', color: COL.ink }); text(ctx, `「${c.name}」`, 0, 14, { size: 13, align: 'center', color: '#b0574a' }); ctx.restore(); }
+    panel(ctx, 76, 8, 554, 34, { r: 14 }); text(ctx, u.help || '', 92, 25, { size: 13 });
+    if (u.tacHint) { rr(ctx, 470, 46, 160, 20, 10); ctx.fillStyle = 'rgba(28,34,66,0.85)'; ctx.fill(); text(ctx, `◀ 戰術：${Battle.tac().name} ▶`, 550, 56, { size: 11, align: 'center', color: COL.gold }); }
+    if (G.sys.priv.tide && this.order.length && !u.result) { let ox = 86; text(ctx, '順序', ox, 56, { size: 10, color: COL.gold, outline: COL.navy }); ox += 28; this.order.slice(0, 10).forEach(b => { if (!b.alive) return; rr(ctx, ox, 48, 16, 16, 8); ctx.fillStyle = b.side === 'p' ? COL.teal : COL.coral; ctx.fill(); if (b === u.actor) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke(); } text(ctx, b.name[0], ox + 8, 56, { size: 10, align: 'center', color: COL.navy, bold: true }); ox += 19; }); }
+    // 技能名橫幅：從上方滑入，自動淡出，不擋流程
+    if (this.banner) { const q = this.banner, s = q.s, a = Math.min(1, q.t / 5, (q.life - q.t) / 8), dy = (1 - Ease.out(Math.min(1, q.t / 6))) * -12; ctx.save(); ctx.globalAlpha = Math.max(0, a); ctx.font = 'bold 17px ' + FONT; const w = ctx.measureText(s).width + 48; panel(ctx, 320 - w / 2, 74 + dy, w, 32, { r: 16, fill: '#3a2c5a' }); text(ctx, s, 320, 90 + dy, { size: 17, bold: true, align: 'center', color: '#fff3c4' }); ctx.restore(); }
+    if (this.comboBanner) this.drawCombo(ctx);
+    if (this.mode && !this.result) { const s = (this.mode === 'repeat' ? '重複指令中' : '自動戰鬥中') + '　X 停止'; rr(ctx, 482, 70, 148, 20, 10); ctx.fillStyle = 'rgba(240,128,111,0.92)'; ctx.fill(); text(ctx, s, 556, 80, { size: 11, bold: true, align: 'center', color: '#fff' }); }
+    const sp = G.sys.bspd || 0, ffw = this.phase === 'act' && Input.hold('shift'); if (ffw) { rr(ctx, 540, 330, 90, 18, 9); ctx.fillStyle = 'rgba(240,128,111,0.92)'; ctx.fill(); text(ctx, '▶▶▶ 快轉中', 585, 339, { size: 10, bold: true, align: 'center', color: '#fff' }); }
+    if (sp || this.spdT > 0) { rr(ctx, 540, 352, 90, 18, 9); ctx.fillStyle = 'rgba(28,34,66,0.85)'; ctx.fill(); text(ctx, `${'▶'.repeat(sp + 1)} ${BSPEED_NAME[sp]}（A）`, 585, 361, { size: 10, align: 'center', color: COL.gold }); }
     // 指令 / 清單 / 目標
-    const u = this.ui;
-    if (u.cmd) { const b = u.actor, h = u.cmd.items.length * 26 + 16, x = clamp(b.x - 196, 200, 320), y = clamp(b.y - h - 40, 50, 250); panel(ctx, x, y, 122, h); drawList(ctx, x + 20, y + 9, 92, u.cmd.items, u.cmd.idx, { rh: 26, size: 16 }); }
-    if (u.list) { const n = Math.min(8, u.list.items.length), h = n * 24 + 52; panel(ctx, 150, 56, 330, h); text(ctx, u.list.title, 168, 74, { size: 12, color: COL.gold, bold: true }); drawList(ctx, 176, 90, 290, u.list.items, u.list.idx, { max: 8 }); }
-    if (u.target) { const n = u.target.list.length; panel(ctx, 14, 94, 176, n * 24 + 38); text(ctx, '目標選擇', 30, 110, { size: 12, color: COL.gold, bold: true }); drawList(ctx, 36, 122, 144, u.target.list.map(t => ({ label: t.name, right: t.side === 'p' ? `${t.hp}/${t.mhp}` : null })), u.target.idx, { size: 14 }); }
+    if (u.cmd) this.drawCmd(ctx);
+    if (u.list) { const n = Math.min(8, u.list.items.length), h = n * 24 + 52, e = Ease.out(Math.min(1, (this.rt - this.menuT0) / 6)); ctx.save(); ctx.globalAlpha = e; ctx.translate(0, (1 - e) * 10); panel(ctx, 150, 70, 330, h); text(ctx, u.list.title, 168, 88, { size: 12, color: COL.gold, bold: true }); drawList(ctx, 176, 104, 290, u.list.items.map(it => it.tag ? Object.assign({}, it, { label: it.label + '　' + (it.all ? '〔全〕' : '') + (it.tag ? '〔' + it.tag + '〕' : '') }) : it), u.list.idx, { max: 8 }); ctx.restore(); }
+    if (u.target && !u.target.all) { const l = u.target.list, n = l.length; panel(ctx, 14, 94, 176, n * 24 + 38); text(ctx, '目標選擇', 30, 110, { size: 12, color: COL.gold, bold: true }); drawList(ctx, 36, 122, 144, l.map(t => ({ label: t.name, right: t.side === 'p' ? `${t.hp}/${t.mhp}` : null })), u.target.idx, { size: 14 }); }
+    if (u.shiftMenu) { const cx = 320, cy = 250; panel(ctx, cx - 120, cy - 62, 240, 124, { r: 16 }); text(ctx, '全員指令', cx, cy, { size: 12, bold: true, align: 'center', color: COL.gold }); text(ctx, '↑ 全員燃魂', cx, cy - 40, { size: 13, align: 'center' }); text(ctx, '↓ 重複上回合', cx, cy + 40, { size: 13, align: 'center' }); text(ctx, '← 自動', cx - 74, cy, { size: 13, align: 'center' }); text(ctx, '全員防禦 →', cx + 70, cy, { size: 13, align: 'center' }); }
     // 狀態面板
-    this.party.forEach((b, i) => drawStatusPanel(ctx, 12 + i * 208, 376, b.a, { active: u.actor === b, osActive: b.osActive, states: b.states, exp: u.result && this.result === 'win' && b.alive ? 'happy' : b.shake > 0 ? 'hurt' : null }));
+    this.party.forEach((b, i) => { const sh = b.pShake > 0 ? (b.pShake % 2 ? 1 : -1) * Math.min(4, b.pShake * 0.5) : 0; drawStatusPanel(ctx, 12 + i * 208 + sh, 376, b.a, { active: u.actor === b, osActive: b.osActive, states: b.states, ghost: b.gHp, hurt: b.pShake > 0, exp: u.result && this.result === 'win' && b.alive ? 'happy' : b.pShake > 0 ? 'hurt' : null }); });
     this.drawCutin(ctx);
-    for (const q of this.bubbles) { const x = 12 + q.i * 208 + 100, y = 366 - q.n * 22 - Math.min(q.t, 10); const a = q.t > 80 ? 1 - (q.t - 80) / 20 : 1; ctx.globalAlpha = a; ctx.font = 'bold 13px ' + FONT; const w = ctx.measureText(q.s).width + 22; rr(ctx, x - w / 2, y - 11, w, 22, 11); ctx.fillStyle = COL.cream; ctx.fill(); ctx.strokeStyle = COL.coral; ctx.lineWidth = 1.5; ctx.stroke(); text(ctx, q.s, x, y, { size: 13, bold: true, align: 'center', color: '#b0473a' }); ctx.globalAlpha = 1; }
-    if (u.result) { const r = u.result, lines = Object.keys(r.drops).map(k => `${MATS[k]} × ${r.drops[k]}`); if (r.recipe) lines.push(`配方：${(WEAPONS[r.recipe] || ARMORS[r.recipe] || ITEMS[r.recipe]).name}`); if (r.tactic) lines.push(`戰術：${TACTICS[r.tactic].name}`); const h = 86 + Math.max(1, lines.length) * 22; panel(ctx, 190, 110, 260, h); drawDust(ctx, 222, 138, 9); text(ctx, '獲得星屑', 240, 138, { size: 15 }); text(ctx, String(r.gold), 430, 138, { size: 17, bold: true, align: 'right', color: '#9fe8ff' }); text(ctx, '戰利品', 210, 166, { size: 12, color: COL.gold, bold: true }); (lines.length ? lines : ['（沒有掉落）']).forEach((l, k) => text(ctx, l, 222, 190 + k * 22, { size: 14, color: lines.length ? COL.cream : COL.dim })); }
+    for (const q of this.bubbles) { const x = 12 + q.i * 208 + 100, y = 366 - q.n * 22 - Ease.back(Math.min(1, q.t / 8)) * 10; const a = q.t > 80 ? 1 - (q.t - 80) / 20 : Math.min(1, q.t / 4); ctx.globalAlpha = a; ctx.font = 'bold 13px ' + FONT; const w = ctx.measureText(q.s).width + 22; rr(ctx, x - w / 2, y - 11, w, 22, 11); ctx.fillStyle = COL.cream; ctx.fill(); ctx.strokeStyle = COL.coral; ctx.lineWidth = 1.5; ctx.stroke(); text(ctx, q.s, x, y, { size: 13, bold: true, align: 'center', color: '#b0473a' }); ctx.globalAlpha = 1; }
+    if (this.splash) { const q = this.splash, a = q.t < 6 ? q.t / 6 : q.t > 30 ? (46 - q.t) / 16 : 1, sc = 1 + Math.max(0, 1 - q.t / 7) * 0.5; ctx.save(); ctx.globalAlpha = Math.max(0, a) * 0.92; ctx.translate(320, 200); ctx.scale(sc, sc); text(ctx, q.s, 0, 0, { size: 50, bold: true, align: 'center', color: '#fff3c4', outline: COL.coral, ow: 9 }); ctx.restore(); }
+    if (u.result) this.drawResult(ctx);
+  }
+  // 指令選單：一顆顆膠囊貼在行動者旁邊依序滑出
+  drawCmd(ctx) {
+    const u = this.ui, b = u.actor, it = u.cmd.items, n = it.length, rh = 28, w = 108, [sx, sy] = this.scr(b.x, b.y);
+    const x = clamp(sx - 48 - w, 120, 420), y0 = clamp(sy - 34 - n * rh / 2, 50, 366 - n * rh);
+    for (let i = 0; i < n; i++) {
+      const sel = i === u.cmd.idx, e = Ease.out(clamp((this.rt - this.menuT0 - i * 1.2) / 6, 0, 1)), xx = x + (1 - e) * 26 - (sel ? 10 : 0), yy = y0 + i * rh;
+      ctx.save(); ctx.globalAlpha = e;
+      rr(ctx, xx, yy, w + (sel ? 10 : 0), rh - 4, 12);
+      if (sel) { const g = ctx.createLinearGradient(xx, yy, xx, yy + rh); g.addColorStop(0, '#fff3c4'); g.addColorStop(1, COL.gold); ctx.fillStyle = g; } else ctx.fillStyle = 'rgba(28,34,66,0.92)';
+      ctx.fill(); ctx.lineWidth = sel ? 2.5 : 1.5; ctx.strokeStyle = sel ? '#fff' : COL.gold; ctx.stroke();
+      text(ctx, it[i].label, xx + (w + (sel ? 10 : 0)) / 2, yy + rh / 2 - 2, { size: sel ? 16 : 15, bold: sel, align: 'center', color: sel ? COL.ink : COL.cream });
+      if (sel) { const bob = Math.sin(this.rt * 0.25) * 2; ctx.fillStyle = COL.gold; ctx.strokeStyle = COL.ink; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(xx - 6 + bob, yy + rh / 2 - 2); ctx.lineTo(xx - 17 + bob, yy + rh / 2 - 9); ctx.lineTo(xx - 17 + bob, yy + rh / 2 + 5); ctx.closePath(); ctx.fill(); ctx.stroke(); }
+      ctx.restore();
+    }
+  }
+  // 連擊：上方的連擊名、左側依序滑入的招式名、右側累計傷害
+  drawCombo(ctx) {
+    const c = this.comboBanner; c.t++; c.show += (c.total - c.show) * 0.3; const sc = c.t < 8 ? Ease.back(c.t / 8) : 1;
+    ctx.save(); ctx.translate(320, 132); ctx.scale(sc, sc); ctx.fillStyle = '#fbf3dc'; ctx.beginPath(); for (let i = 0; i < 28; i++) { const a = i * Math.PI / 14, r = i % 2 ? 1 : 0.86; ctx.lineTo(Math.cos(a) * 180 * r, Math.sin(a) * 34 * r); } ctx.closePath(); ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = COL.coral; ctx.stroke();
+    text(ctx, c.s, 0, -7, { size: 18, bold: true, align: 'center', color: COL.ink }); text(ctx, `「${c.name}」`, 0, 13, { size: 12, align: 'center', color: '#b0574a' }); ctx.restore();
+    c.names.forEach((q, i) => { const e = Ease.out(Math.min(1, (this.t - q.t) / 7)), y = 176 + i * 24; ctx.save(); ctx.globalAlpha = e; rr(ctx, 12 - (1 - e) * 60, y, 150, 21, 10); ctx.fillStyle = 'rgba(58,44,90,0.92)'; ctx.fill(); ctx.strokeStyle = COL.gold; ctx.lineWidth = 1.2; ctx.stroke(); text(ctx, `${i + 1}  ${q.s}`, 24 - (1 - e) * 60, y + 10, { size: 13, bold: true, color: '#fff3c4' }); text(ctx, q.who, 154 - (1 - e) * 60, y + 10, { size: 10, align: 'right', color: COL.dim }); ctx.restore(); });
+    if (this.hitCount > 0) { text(ctx, `${this.hitCount}`, 600, 196, { size: 34, bold: true, align: 'right', color: '#fff3c4', outline: COL.ink, ow: 6 }); text(ctx, 'HIT', 628, 204, { size: 12, bold: true, align: 'right', color: COL.gold, outline: COL.ink, ow: 4 }); text(ctx, String(Math.round(c.show)), 628, 228, { size: 16, bold: true, align: 'right', color: '#fff', outline: COL.ink, ow: 4 }); }
+  }
+  drawResult(ctx) {
+    const r = this.ui.result, t = this.rt - r.t0, e = Ease.back(Math.min(1, t / 10)), lines = Object.keys(r.drops).map(k => `${MATS[k]} × ${r.drops[k]}`);
+    if (r.recipe) lines.push(`配方：${(WEAPONS[r.recipe] || ARMORS[r.recipe] || ITEMS[r.recipe]).name}`); if (r.tactic) lines.push(`戰術：${TACTICS[r.tactic].name}`);
+    const h = 86 + Math.max(1, lines.length) * 22, y = 104 - (1 - e) * 40;
+    ctx.save(); ctx.globalAlpha = Math.min(1, t / 6);
+    panel(ctx, 190, y, 260, h); drawDust(ctx, 222, y + 28, 9); text(ctx, '獲得星屑', 240, y + 28, { size: 15 });
+    text(ctx, String(Math.round(r.gold * Math.min(1, t / 24))), 430, y + 28, { size: 17, bold: true, align: 'right', color: '#9fe8ff' });
+    text(ctx, '戰利品', 210, y + 56, { size: 12, color: COL.gold, bold: true });
+    (lines.length ? lines : ['（沒有掉落）']).forEach((l, k) => { const a = clamp((t - 8 - k * 4) / 6, 0, 1); ctx.globalAlpha = a; text(ctx, l, 222 + (1 - a) * 12, y + 80 + k * 22, { size: 14, color: lines.length ? COL.cream : COL.dim }); });
+    ctx.globalAlpha = 1; if (t > 30 && Math.floor(this.rt / 20) % 2) text(ctx, '▼', 436, y + h - 14, { size: 11, color: COL.gold, align: 'center' });
+    ctx.restore();
   }
   drawStates(ctx, b, x, y) { const ks = Object.keys(b.states); ks.forEach((k, i) => { const st = STATES[k], xx = x - (ks.length - 1) * 9 + i * 18; ell(ctx, xx, y, 8, 8, st.color); text(ctx, st.icon, xx, y, { size: 10, align: 'center', bold: true, color: COL.navy }); }); }
 }
 
-// 角色狀態面板（戰鬥與選單共用）
+// 角色狀態面板（戰鬥與選單共用）。戰鬥中會多傳 ghost（生命條殘影）與 hurt（受傷閃紅）
 function drawStatusPanel(ctx, x, y, a, o) {
   o = o || {};
-  panel(ctx, x, y, 200, 98, { stroke: o.active ? '#fff3c4' : COL.gold, fill: o.active ? COL.navy2 : COL.navy });
+  panel(ctx, x, y, 200, 98, { stroke: o.hurt ? COL.coral : o.active ? '#fff3c4' : COL.gold, fill: o.active ? COL.navy2 : COL.navy });
   drawBust(ctx, x + 44, y + 46, 34, ACTORS[a.id].look, { dead: a.hp <= 0, ring: o.osActive ? COL.os : COL.gold, exp: o.exp || (a.hp < a.mhp * 0.3 ? 'hurt' : o.osActive ? 'battle' : 'normal') });
   text(ctx, a.name, x + 88, y + 18, { size: 14, bold: true });
-  text(ctx, '生命', x + 88, y + 38, { size: 10, color: COL.hp }); text(ctx, String(a.hp), x + 188, y + 37, { size: 15, bold: true, align: 'right' }); gauge(ctx, x + 88, y + 45, 100, 4, a.hp / a.mhp, COL.hp);
+  const low = a.hp < a.mhp * 0.3;
+  text(ctx, '生命', x + 88, y + 38, { size: 10, color: COL.hp }); text(ctx, String(a.hp), x + 188, y + 37, { size: 15, bold: true, align: 'right', color: low ? '#ff9a8a' : COL.cream });
+  if (o.ghost != null) gauge(ctx, x + 88, y + 45, 100, 4, o.ghost / a.mhp, '#fff'); gauge(ctx, x + 88, y + 45, 100, 4, a.hp / a.mhp, COL.hp, o.ghost != null ? 'rgba(0,0,0,0)' : null);
   text(ctx, '精神', x + 88, y + 58, { size: 10, color: COL.sp }); text(ctx, String(a.sp), x + 188, y + 57, { size: 15, bold: true, align: 'right' }); gauge(ctx, x + 88, y + 65, 100, 4, a.sp / a.msp, COL.sp);
   text(ctx, '戰鬥力', x + 88, y + 78, { size: 10, color: COL.dim }); text(ctx, String(actorPower(a)), x + 188, y + 78, { size: 12, align: 'right' });
   gauge(ctx, x + 14, y + 86, 172, 6, a.os / 100, a.os >= 100 ? (Math.floor(Game.frame / 8) % 2 ? '#fff3c4' : COL.os) : COL.os);

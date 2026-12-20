@@ -10,8 +10,8 @@
 <style>
   html, body { margin: 0; height: 100%; background: #12101e; overflow: hidden; }
   body { display: flex; flex-direction: column; align-items: center; justify-content: center; font-family: "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", sans-serif; }
-  canvas { width: min(100vw, calc((100vh - 34px) * 4 / 3)); height: auto; aspect-ratio: 4 / 3; background: #1c2242; box-shadow: 0 0 40px rgba(0, 0, 0, .6); border-radius: 6px; }
-  #keys { color: #9aa0c0; font-size: 12px; height: 26px; line-height: 26px; letter-spacing: .5px; white-space: nowrap; }
+  canvas { width: min(100vw, calc((100vh - 50px) * 4 / 3)); height: auto; aspect-ratio: 4 / 3; background: #1c2242; box-shadow: 0 0 40px rgba(0, 0, 0, .6); border-radius: 6px; }
+  #keys { color: #9aa0c0; font-size: 12px; height: 40px; line-height: 19px; padding-top: 4px; box-sizing: border-box; letter-spacing: .5px; white-space: nowrap; text-align: center; }
   #keys b { color: #e6b450; font-weight: 600; }
 
   /* ───── 手機觸控按鍵（只有觸控裝置才會加上 body.touch） ───── */
@@ -54,15 +54,15 @@
 </head>
 <body>
 <canvas id="game" tabindex="0"></canvas>
-<div id="keys"><b>←→</b> 移動　<b>↑ / A</b> 跳躍　<b>↓</b> 蹲下・下樓　<b>Z / Space / Enter</b> 確定・調查・上樓　<b>X / Esc</b> 選單・取消　<b>Shift</b> 跑走切換（戰鬥：重複指令）　<b>Ctrl</b> 全回復（戰鬥：燃魂）</div>
+<div id="keys"><b>←→</b> 移動　<b>↑ / A</b> 跳躍　<b>↓</b> 蹲下・下樓　<b>Z / Enter</b> 確定・調查・上樓　<b>X / Esc</b> 選單・取消　<b>Shift</b> 跑走切換　<b>Ctrl</b> 全回復<br>戰鬥中：<b>Shift</b> 點一下重複上回合・長按快轉　<b>Shift＋方向</b> 全員指令　<b>Ctrl</b> 燃魂　<b>A</b> 切換速度</div>
 <div id="touch" hidden>
   <div id="hint">把手機橫放，畫面會更大</div>
   <div id="pad"><i class="u">▲</i><i class="l">◀</i><i class="r">▶</i><i class="d">▼</i></div>
-  <div class="tb tp" id="bs" data-k="shift">Shift　跑走・重複</div>
+  <div class="tb tp" id="bs" data-k="shift">Shift　跑走・重複／快轉</div>
   <div class="tb tp" id="bc" data-k="ctrl">Ctrl　回復・燃魂</div>
   <div id="btns">
     <div class="tb" id="bx" data-k="cancel">X<small>選單</small></div>
-    <div class="tb" id="ba" data-k="a">A<small>跳</small></div>
+    <div class="tb" id="ba" data-k="a">A<small>跳・速度</small></div>
     <div class="tb" id="bz" data-k="ok">Z<small>確定</small></div>
   </div>
 </div>
@@ -72,6 +72,7 @@
 <script src="assets/manifest.js"></script>
 <script src="js/art.js"></script>
 <script src="js/sprites.js"></script>
+<script src="js/battlefx.js"></script>
 <script src="js/battle.js"></script>
 <script src="js/field.js"></script>
 <script src="js/menu.js"></script>
