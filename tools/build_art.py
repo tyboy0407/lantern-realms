@@ -44,6 +44,20 @@ CHARS = {
         # 備戰姿勢壓得很低，用站姿高度對齊會偏大；這個倍率是對照兩張圖的臉部大小量出來的
         'battle': {'file': '戰鬥動作表.png', 'cols': 4, 'rows': 2, 'poses': POSES_BATTLE, 'scale': 1.07},
     },
+    'tico': {
+        'dir': '提可',
+        'bust': {'normal': '紫髮少女與魔法燈籠.png', 'happy': '紫髮魔法少女歡笑立繪.png',
+                 'battle': '紫髮魔法少女的戰鬥吶喊.png', 'hurt': '受傷蹙眉的紫髮魔法少女.png'},
+        'face': {'cx': 0.53, 'cy': 0.43, 'r': 0.26},
+        # 站姿高度含頭頂的大蝴蝶結，稍微放大讓身體和另外兩人差不多
+        'show': 1.08,
+        'sheet': {'file': '紫髮魔法少女八連動作表情精靈.png', 'cols': 4, 'rows': 2, 'poses': POSES8},
+        # 備戰是壓低的弓步，用站姿高度對齊會偏大；倍率是對照兩張圖的臉部大小取的折衷
+        'battle': {'file': '戰鬥動作表.png', 'cols': 4, 'rows': 2, 'poses': POSES_BATTLE, 'scale': 1.08},
+        # 她的「攻擊」格是舉燈放光（施法），揮杖往下砸的是戰鬥表的第 8 格：
+        # 近戰一律用揮杖那格，魔法放出去的瞬間換成舉燈放光
+        'swing': ['attack2'], 'release': 'attack',
+    },
 }
 
 
@@ -171,7 +185,8 @@ def build_sheet(key, cfg, man):
     atlas.save(os.path.join(out, 'sheet.webp'), 'WEBP', quality=92, method=6)
     print(f'  sheet {len(tiles)} 個姿勢 -> sheet.webp {aw}x{ah} ({os.path.getsize(os.path.join(out, "sheet.webp")) // 1024} KB)')
     man['sheet'] = {'file': f'assets/{key}/sheet.webp', 'standH': frames['stand']['h'], 'frames': frames}
-    if cfg.get('show'): man['sheet']['show'] = cfg['show']
+    for k in ('show', 'swing', 'release'):
+        if cfg.get(k): man['sheet'][k] = cfg[k]
 
 
 def main():

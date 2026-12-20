@@ -103,7 +103,7 @@ class BattleScene {
     this.enemies = o.troop.map(id => { seen[id] = (seen[id] || 0) + 1; return new EnemyB(id, enemyRank(o.mapId, id), cnt[id] > 1 ? ' ' + 'ABCD'[seen[id] - 1] : ''); });
     this.bossKind = Math.max(0, ...this.enemies.map(e => e.d.boss || 0)); this.maxRank = Math.max(...this.enemies.map(e => e.rank));
     this.canEscape = !this.bossKind; this.canLose = true; this.escBonus = 0; this.killed = 0; this.last = {}; this.cnt = {}; this.forged = {};
-    this.party.forEach((b, i) => { b.hx = 446 + i * 38; b.hy = 292 + i * 22; b.x = b.hx; b.y = b.hy; b.h = 54; b.idx = i; this.cnt[b.a.id] = { hp: 0, sp: 0, stat: 0 }; this.forged[b.a.id] = { w: 0, b: 0 }; });
+    this.party.forEach((b, i) => { b.hx = 440 + i * 46; b.hy = 292 + i * 22; b.x = b.hx; b.y = b.hy; b.h = 54; b.idx = i; this.cnt[b.a.id] = { hp: 0, sp: 0, stat: 0 }; this.forged[b.a.id] = { w: 0, b: 0 }; });
     const pos = this.bossKind ? [[170, 342]] : [[214, 322], [128, 346], [150, 300], [66, 326]];
     this.enemies.forEach((e, i) => { const p = pos[i % pos.length]; e.hx = p[0]; e.hy = p[1]; e.x = e.hx; e.y = e.hy; e.h = ENEMY_H[e.d.draw] || 30; e.big = !!e.d.boss; });
     this.auto = !!o.auto || !!Game.autoBattle; this.order = [];
@@ -552,7 +552,7 @@ class BattleScene {
         if (kind === 'thrust') fx.bolt(u.x, hy, hx + dir * 80, hy, 5, { el: el || 'phys', size: 8 });
         else if (kind) fx.slash(hx, hy, { dir, kind, el: el || 'phys', r: f.r || (f.heavy && lastHit ? 46 : 34) });
         if (kind) SE.slash();
-        u.pose = i % 2 ? 'attack2' : 'attack';
+        const sw = (u.a && Art.poseCfg(u.a.id, 'swing')) || ['attack', 'attack2']; u.pose = sw[i % sw.length];
         if (f.blur) { u.x = ax + (i % 2 ? 14 : -10) * -dir; u.trailOn = 5; }
         yield wt(2);
         targets.forEach(t => strike(t, i, hitsN));
@@ -584,6 +584,7 @@ class BattleScene {
     u.pose = 'cast'; fx.circle(u.x, u.y + 2, el, ch + 14); fx.gather(u.x, u.y - u.h * 0.6, el, big ? 18 : 10); SE.charge();
     if (big) { fx.dimT = 0.35; fx.camPunch(0.03); }
     yield wt(ch);
+    const rel = u.a && Art.poseCfg(u.a.id, 'release'); if (rel) { u.pose = rel; u.poseT = 0; }
     if (targets.length === 1) { fx.bolt(u.x + dir * 14, u.y - u.h * 0.6, one.x, one.y - one.h * 0.5, 6, { el, size: big ? 10 : 6 }); yield wt(6); strike(one, 0, 1); }
     else { const ord = targets.slice().sort((a, b) => dir * (a.hx - b.hx)); for (let j = 0; j < ord.length; j++) { strike(ord[j], 0, 1); if (j < ord.length - 1) yield wt(3); } }
     if (f.quake) { fx.shock(mx, my + 2, EL_FX.earth[1], 110); fx.shake(8, 16); }

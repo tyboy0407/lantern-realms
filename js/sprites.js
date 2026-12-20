@@ -22,6 +22,8 @@ const Art = {
   bustImg(key, exp) { const m = this.man(key, 'bust'); return m ? (this.get(m.files[exp || 'normal']) || this.get(m.files.normal)) : null; },
   hasBust(key) { return !!this.bustImg(key); },
   hasPose(key, pose) { const m = this.man(key, 'sheet'); return !!(m && m.frames[pose] && this.get(m.file)); },
+  // 角色專屬的姿勢設定（swing：近戰每一下用哪幾格；release：魔法放出去時的姿勢），沒設定就回傳 null
+  poseCfg(key, name) { const m = this.man(key, 'sheet'); return m && this.get(m.file) && m[name] || null; },
 
   // Q 版動作圖。原點在腳底，預設面向右。o 與 drawChibi 相同：{ pose, frame, dir, scale, flash, alpha }
   sprite(ctx, key, x, y, o) {

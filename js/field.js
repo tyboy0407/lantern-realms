@@ -211,12 +211,12 @@ class FieldScene {
   }
   startBoss(s) {
     const id = s.id, d = ENEMIES[id];
-    const lines = id === 'bell' ? ['巨大的銅鐘擋住了通往燈塔的棧道。', '潮鐘守衛「……未持星燈者，不得通行……」', { face: 'noa', exp: 'battle', text: '諾雅「擋路的話，就只好請你讓開了！」' }, { face: 'ali', exp: 'battle', text: '阿栗「這麼大的靶子，閉著眼睛都射得中！」' }] : ['燈塔頂端，潮汐之燈在霧中靜靜燃燒。', `薇菈「想點亮這座港的人，可不只你一個。」\n薇菈「讓我看看，你配不配得上這盞燈。」`, { face: 'noa', exp: 'battle', text: '諾雅「那就請妳看清楚了——！」' }, `（目前紙月港的燈輝 ${Math.floor(G.sys.worth.harbor / 10)}%　→　薇菈的 Rank ${keeperRank('harbor')}）`];
+    const lines = id === 'bell' ? ['巨大的銅鐘擋住了通往燈塔的棧道。', '潮鐘守衛「……未持星燈者，不得通行……」', { face: 'noa', exp: 'battle', text: '諾雅「擋路的話，就只好請你讓開了！」' }, { face: 'ali', exp: 'battle', text: '阿栗「這麼大的靶子，閉著眼睛都射得中！」' }, { face: 'tico', exp: 'battle', text: '緹可「我、我也會努力的……！」' }] : ['燈塔頂端，潮汐之燈在霧中靜靜燃燒。', `薇菈「想點亮這座港的人，可不只你一個。」\n薇菈「讓我看看，你配不配得上這盞燈。」`, { face: 'noa', exp: 'battle', text: '諾雅「那就請妳看清楚了——！」' }, `（目前紙月港的燈輝 ${Math.floor(G.sys.worth.harbor / 10)}%　→　薇菈的 Rank ${keeperRank('harbor')}）`];
     this.busy = 2; Scenes.push(new MessageScene(lines, () => this.startBattle([id], false, id)));
   }
   afterBattle(res, info, boss) {
     const world = this.map.world; this.p.inv = 70; this.busy = 6;
-    if (res === 'lose') { this.goHub(['全員倒下了……', { face: 'noa', exp: 'hurt', text: '諾雅「嗚……還不夠強……」' }, { face: 'ali', exp: 'hurt', text: '阿栗「痛痛痛……下次絕對不會射偏了。」' }, '醒來時，已經被送回了點燈人小屋。\n（生命與精神已回復）']); return; }
+    if (res === 'lose') { this.goHub(['全員倒下了……', { face: 'noa', exp: 'hurt', text: '諾雅「嗚……還不夠強……」' }, { face: 'ali', exp: 'hurt', text: '阿栗「痛痛痛……下次絕對不會射偏了。」' }, { face: 'tico', exp: 'hurt', text: '緹可「對不起……我的魔法還不夠……」' }, '醒來時，已經被送回了點燈人小屋。\n（生命與精神已回復）']); return; }
     this.symbols = this.symbols.filter(s => s.kind === 'boss' && res !== 'win'); this.troop = null;
     if (res !== 'win') return;
     if (!boss) { const n = info.ids.filter(id => !ENEMIES[id].boss).length; G.sys.kills += n; worthDown(world, 20 * n); return; }   // 每擊破一隻雜魚：燈輝 −2%
@@ -224,7 +224,7 @@ class FieldScene {
     if (boss === 'bell') {
       const lanterns = Object.keys(G.sys.priv).filter(k => k !== 'leap').length;
       G.sys.mapRank.pier = mapRank('pier'); G.sys.cleared.pier = true; G.sys.rank++; G.sys.priv.leap = true; worthDown(world, 380 - lanterns * 10);
-      Scenes.push(new MessageScene(['潮鐘守衛沉入了海中，棧道恢復了平靜。', { face: 'noa', exp: 'happy', text: '諾雅「贏了！這樣就能去燈塔了！」' }, { face: 'ali', exp: 'happy', text: '阿栗「看到沒！最後那一箭可是我的功勞！」' }, '獲得特權【躍動的祝福】！\n・空中再按一次 ↑ 可以二段跳\n・空中按 Z 或 ↓ 可以俯衝踢', '用俯衝踢踢中比自己弱的敵人可以直接擊退；\n踢中較強的敵人則能搶得先機。', '戰鬥中也多了【追擊】：普通攻擊命中後，\n看準目標腳下的計時條按 Z，就能再補上一刀（最多兩次）。', `世界的敵人 Rank 上升了（→ ${G.sys.rank}）。\n新地圖【霧笛燈塔】開放了！`, `紙月港的燈輝下降到 ${Math.floor(G.sys.worth.harbor / 10)}%。\n燈輝越低，掌燈人越弱——多擊退一些敵人再去挑戰吧。`]));
+      Scenes.push(new MessageScene(['潮鐘守衛沉入了海中，棧道恢復了平靜。', { face: 'noa', exp: 'happy', text: '諾雅「贏了！這樣就能去燈塔了！」' }, { face: 'ali', exp: 'happy', text: '阿栗「看到沒！最後那一箭可是我的功勞！」' }, { face: 'tico', exp: 'happy', text: '緹可「太好了……大家都沒事！」' }, '獲得特權【躍動的祝福】！\n・空中再按一次 ↑ 可以二段跳\n・空中按 Z 或 ↓ 可以俯衝踢', '用俯衝踢踢中比自己弱的敵人可以直接擊退；\n踢中較強的敵人則能搶得先機。', '戰鬥中也多了【追擊】：普通攻擊命中後，\n看準目標腳下的計時條按 Z，就能再補上一刀（最多兩次）。', `世界的敵人 Rank 上升了（→ ${G.sys.rank}）。\n新地圖【霧笛燈塔】開放了！`, `紙月港的燈輝下降到 ${Math.floor(G.sys.worth.harbor / 10)}%。\n燈輝越低，掌燈人越弱——多擊退一些敵人再去挑戰吧。`]));
     } else if (boss === 'vela') {
       G.sys.mapRank.tower = mapRank('tower'); G.sys.cleared.tower = true; G.sys.priv.tide = true;
       Scenes.push(new MessageScene(['薇菈「……哈，看來這座港有了新的點燈人。」', { face: 'noa', exp: 'happy', text: '諾雅「從今天起，紙月港的燈就交給我吧！」' }, '獲得星燈【潮汐之燈】！\n・戰鬥結束後自動回復全員生命\n・戰鬥中可以預見行動順序與敵人弱點', '——紙月港的故事暫時告一段落——\n感謝遊玩這個雛型！', '你可以繼續在這個世界鍛鍊、收集配方與晶石。']));
