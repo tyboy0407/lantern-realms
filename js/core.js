@@ -20,13 +20,16 @@ const KEYMAP = {
 };
 const KEYS = ['left', 'right', 'up', 'down', 'ok', 'cancel', 'shift', 'ctrl', 'a', 's'];
 const Input = {
-  _down: {}, _tap: {}, t: {},
+  _down: {}, _tap: {}, t: {}, _pt: null, pt: null,       // pt：這一格在畫面上點了哪裡（遊戲座標 640×480），只維持一格
   init() {
     addEventListener('keydown', e => { const k = KEYMAP[e.code]; if (k) { if (!e.repeat && !this._down[k]) this._tap[k] = 1; this._down[k] = true; e.preventDefault(); } SE.unlock(); });   // _tap：就算在兩個畫格之間按下又放開也不會漏掉
     addEventListener('keyup', e => { const k = KEYMAP[e.code]; if (k) { this._down[k] = false; e.preventDefault(); } });
     addEventListener('blur', () => { this._down = {}; });
+    const cv = document.getElementById('game');
+    if (cv) cv.addEventListener('pointerdown', e => { const r = cv.getBoundingClientRect(); if (r.width) this._pt = { x: (e.clientX - r.left) / r.width * W, y: (e.clientY - r.top) / r.height * H }; SE.unlock(); });
   },
   update() {
+    this.pt = this._pt; this._pt = null;
     for (const k of KEYS) {
       if (this._tap[k]) { this.t[k] = 1; this._tap[k] = 0; }
       else this.t[k] = this._down[k] ? (this.t[k] || 0) + 1 : 0;
@@ -35,7 +38,8 @@ const Input = {
   hold(k) { return this.t[k] > 0; },
   press(k) { return this.t[k] === 1; },
   rep(k) { const t = this.t[k]; return t === 1 || (t > 18 && t % 5 === 0); },
-  tap(k) { this._tap[k] = 1; }                // 測試用：模擬按一下
+  tap(k) { this._tap[k] = 1; },               // 測試用：模擬按一下
+  tapAt(x, y) { this._pt = { x, y }; }        // 測試用：模擬點一下畫面
 };
 
 // ───────────────────────── 音效（WebAudio 簡易合成） ─────────────────────────
@@ -234,7 +238,7 @@ const Game = {
         let n = 0; while (this.acc >= 1000 / 60 && n < 5) { this.step(1); this.acc -= 1000 / 60; n++; }
         if (n === 5) this.acc = 0;
       }
-      this.render(); requestAnimationFrame(loop);
+      this.render(); BGM.update(); requestAnimationFrame(loop);
     };
     requestAnimationFrame(loop);
   },

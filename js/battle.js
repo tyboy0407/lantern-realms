@@ -86,7 +86,7 @@ function calcDamage(u, t, sk, o) {
   d *= (95 + Math.random() * 10) / 100;                     // ±5%
   if (t.side === 'p') { const th = Math.max(t.mhp / 3, 100); if (d > th) d = th + (d - th) * 0.2; if (!magic && d < t.mhp / 20) d = t.mhp / 20; }
   else { const th = 4000; if (d > th) d = th + (d - th) * 0.2; }
-  return { dmg: Math.min(65535, Math.max(1, Math.round(d))), crit, magic, el: elr };
+  return { dmg: Math.min(65535, Math.max(1, Math.round(d))), crit, magic, el: elr, elk: sk.el || (magic ? 'none' : 'phys') };
 }
 
 const Battle = { cur: null, tac() { const b = this.cur; if (!b || !b.party[0].alive) return TACTICS.free; return TACTICS[G.sys.tacEquip[G.sys.tac]] || TACTICS.free; } };
@@ -106,10 +106,10 @@ class BattleScene {
     this.party.forEach((b, i) => { b.hx = 440 + i * 46; b.hy = 292 + i * 22; b.x = b.hx; b.y = b.hy; b.h = 54; b.idx = i; this.cnt[b.a.id] = { hp: 0, sp: 0, stat: 0 }; this.forged[b.a.id] = { w: 0, b: 0 }; });
     const pos = this.bossKind ? [[170, 342]] : [[214, 322], [128, 346], [150, 300], [66, 326]];
     this.enemies.forEach((e, i) => { const p = pos[i % pos.length]; e.hx = p[0]; e.hy = p[1]; e.x = e.hx; e.y = e.hy; e.h = ENEMY_H[e.d.draw] || 30; e.big = !!e.d.boss; });
-    this.auto = !!o.auto || !!Game.autoBattle; this.order = [];
+    this.auto = !!o.auto || !!Game.autoBattle; this.plan = []; this.hits = []; this.acting = [];
   }
-  enter() { Battle.cur = this; SE.enc(); this.co = new Co(this.main()); }
-  leave() { if (Battle.cur === this) Battle.cur = null; }
+  enter() { Battle.cur = this; SE.enc(); BGM.play(this.bossKind ? 'boss' : 'battle', 0.35); this.co = new Co(this.main()); }
+  leave() { if (Battle.cur === this) Battle.cur = null; BGM.stop(0.6); }
   all() { return this.party.concat(this.enemies); }
   alive(side) { return (side === 'p' ? this.party : this.enemies).filter(b => b.alive && !b.gone); }
   pop(b, s, color, big, o) { this.fx.num(b.x + (rnd(13) - 6), b.hy - b.h - 2, s, Object.assign({ color: color || '#fff', size: big ? 19 : 15 }, o)); }
@@ -199,7 +199,7 @@ class BattleScene {
   }
 
   startTurn() {
-    for (const b of this.all()) { b.guard = false; b.osActive = false; b.osUsed = false; }
+    for (const b of this.all()) { b.guard = false; b.osActive = false; b.osUsed = false; b.jit = rnd(10); }
     this.escFail = false; this.cmds = new Map();
     // 敵方的行動（招式）在我方輸入之前就決定；目標則等我方輸入完才決定
     this.eActs = []; let allMagic = false;
@@ -211,9 +211,9 @@ class BattleScene {
         const opts = [['attack', e.d.rates.attack || 0]].concat(e.d.skills.filter(([id]) => !used[id] && !(allMagic && SKILLS[id].scope === 'all' && SKILLS[id].magic)));
         if (e.d.rates.flee && this.turn > 1) opts.push(['flee', e.d.rates.flee]);
         let tot = opts.reduce((s, x) => s + x[1], 0), r = rnd(Math.max(1, tot)), sid = 'attack'; for (const [id, w] of opts) { if (r < w) { sid = id; break; } r -= w; }
-        if (sid === 'flee') { this.eActs.push({ user: e, kind: 'flee', sid: 'attack', n }); break; }
+        if (sid === 'flee') { this.eActs.push({ user: e, kind: 'flee', sid: 'attack', n, jit: rnd(10) }); break; }
         const sk = SKILLS[sid]; ap -= sk.ap || 100; if (sid !== 'attack') used[sid] = true; if (sk.scope === 'all' && sk.magic) allMagic = true;
-        this.eActs.push({ user: e, kind: 'skill', sid, target: null, n }); n++;
+        this.eActs.push({ user: e, kind: 'skill', sid, target: null, n, jit: rnd(10) }); n++;
       }
     }
     this.previewOrder();
@@ -221,27 +221,70 @@ class BattleScene {
   decideEnemyTargets() { for (const a of this.eActs) if (a.kind === 'skill') a.target = this.pickTarget(); }
   pickTarget() { const c = this.alive('p'); if (!c.length) return null; let tot = c.reduce((s, b) => s + b.targetRate(), 0), r = rnd(tot); for (const b of c) { if (r < b.targetRate()) return b; r -= b.targetRate(); } return c[0]; }
   speedOf(act) {
-    const u = act.user, sk = SKILLS[act.sid] || {}; let s = u.stat('agi') * 2 + rnd(10) + (sk.speed || 0);
+    const u = act.user, sk = SKILLS[act.sid] || {}; let s = u.stat('agi') * 2 + (act.jit != null ? act.jit : u.jit != null ? u.jit : rnd(10)) + (sk.speed || 0);   // 亂數在回合開頭就骰好，預覽才會跟實際一樣
     if (u.side === 'p') { const tac = Battle.tac(); s += (tac.speed || 0) - (tac.late ? 2000 : 0); if (this.o.pre && this.turn === 1) s += 1000; }
     else s = s * (100 - 20 * (act.n || 0)) / 100;
     return s;
   }
   // 行動順序預覽（需要「潮汐之燈」特權才會顯示）。防禦的人固定排在最後。
+  // hover：正在選指令的人暫時要用的招式／目標 {b, sid, target, guard}；還沒選的人先以「…」佔位
   previewOrder(hover) {
-    const l = this.eActs.map(a => ({ b: a.user, s: this.speedOf(a) }));
-    for (const b of this.alive('p')) { if (!b.canAct()) continue; const c = this.cmds.get(b), g = (c && c.kind === 'guard') || (hover && hover.b === b && hover.guard); l.push({ b, s: g ? -4000 : this.speedOf({ user: b, sid: (hover && hover.b === b && hover.sid) || (c && c.sid) || 'attack' }) }); }
-    this.order = l.sort((a, b) => b.s - a.s).map(x => x.b);
+    const l = this.eActs.map((a, k) => ({ user: a.user, kind: a.kind, sid: a.sid, speed: this.speedOf(a), ord: k }));
+    for (const b of this.alive('p')) {
+      if (!b.canAct()) continue;
+      const c = this.cmds.get(b), hv = hover && hover.b === b ? hover : null, g = hv ? !!hv.guard : !!(c && c.kind === 'guard');
+      const e = { user: b, ord: 100 + b.idx, guard: g, hov: !!hv };
+      if (g) e.kind = 'guard'; else if (hv) { e.kind = hv.sid ? 'skill' : 'pend'; e.sid = hv.sid; e.target = hv.target; } else if (c) { e.kind = c.kind; e.sid = c.sid; e.target = c.target; e.bag = c.bag; } else e.kind = 'pend';
+      e.speed = g ? -4000 : this.speedOf({ user: b, sid: e.kind === 'pend' ? 'attack' : e.sid }); e.lab = this.planLabel(e);
+      l.push(e);
+    }
+    this.plan = l.sort((a, b) => b.speed - a.speed || a.ord - b.ord); this.linkPlan(this.plan);
   }
+  planLabel(e) { return e.guard || e.kind === 'guard' ? '防禦' : e.kind === 'pend' ? '…' : e.kind === 'item' ? ((ITEMS[G.bag[e.bag]] || {}).name || '道具') : e.kind === 'flee' ? '逃走' : SKILLS[e.sid].name; }
+  // 算出我方哪幾招會接成連擊（規則與 perform 相同），接不上的地方記下原因。敵方的招式不公開，所以不算
+  linkPlan(list) {
+    const tac = Battle.tac(), cs = e => e.user.side === 'p' && this.isComboSkill(e), ok = e => this.affordable(e) && e.user.canAct();
+    for (const e of list) { e.link = false; e.cn = 0; e.cEnd = null; e.why = null; e.whyTo = null; e.inChain = false; e.closed = false; }
+    for (let i = 0; i < list.length;) {
+      const a = list[i]; let j = i;
+      if (cs(a) && ok(a) && !tac.noCombo && (SKILLS[a.sid].combo === 1 || SKILLS[a.sid].combo === 2)) {
+        let tg = SKILLS[a.sid].scope === 'one' ? a.target : null;       // target 是 undefined 代表還沒選目標，預覽時先當作接得上
+        while (j + 1 < list.length) {
+          const nx = list[j + 1]; if (!cs(nx) || !ok(nx)) break;
+          const ns = SKILLS[nx.sid]; if (!(ns.combo === 1 || ns.combo === 3)) break;
+          if (ns.scope === 'one' && nx.target !== undefined) { if (tg && nx.target !== tg) break; if (!nx.target || !nx.target.alive) break; tg = nx.target; }
+          list[j].link = true; j++; if (ns.combo === 3) break;
+        }
+      }
+      if (j > i) { a.cn = j - i + 1; a.cEnd = list[j]; for (let k = i; k <= j; k++) list[k].inChain = true; list[j].closed = SKILLS[list[j].sid].combo === 3; }
+      i = j + 1;
+    }
+    const ps = []; list.forEach((e, k) => { if (cs(e)) ps.push(k); });
+    for (let q = 0; q + 1 < ps.length; q++) {
+      const a = list[ps[q]], b = list[ps[q + 1]], mid = list.slice(ps[q] + 1, ps[q + 1]); if (a.link || a.closed) continue;
+      const sa = SKILLS[a.sid], sb = SKILLS[b.sid]; let why;
+      if (tac.noCombo) why = q ? null : '此戰術不能連擊';
+      else if (mid.some(e => e.kind === 'pend')) why = null;
+      else if (mid.some(e => e.user.side === 'e')) why = '敵方插隊';
+      else if (mid.length) why = '中間不是連擊招';
+      else if (!ok(a) || !ok(b)) why = '精神不足';
+      else if (sa.combo === 3) why = '收尾招不能起手';
+      else if (sb.combo === 2) why = '起手招不能接';
+      else why = '目標不同';
+      if (why) { a.why = why; a.whyTo = b; }
+    }
+  }
+  // 選這一招會不會跟目前已經下好的指令接成連擊（招式清單用來打亮）
+  wouldLink(b, sid) { const keep = this.plan; this.previewOrder({ b, sid }); const i = this.plan.findIndex(e => e.user === b), r = i >= 0 && (this.plan[i].link || (i > 0 && this.plan[i - 1].link)); this.plan = keep; return !!r; }
   makeOrders() {
-    const list = this.eActs.slice();
-    if (!this.escFail) for (const [b, c] of this.cmds) { if (c.kind === 'guard') { b.guard = true; continue; } list.push(Object.assign({ user: b }, c)); }
-    list.forEach(a => a.speed = this.speedOf(a));
-    list.sort((a, b) => b.speed - a.speed);
-    this.order = list.map(a => a.user).concat(this.party.filter(b => b.guard));
+    const list = this.eActs.slice(); list.forEach((a, k) => a.ord = k);
+    if (!this.escFail) for (const [b, c] of this.cmds) { if (c.kind === 'guard') { b.guard = true; continue; } const a = Object.assign({ user: b, ord: 100 + b.idx }, c); a.lab = this.planLabel(a); list.push(a); }
+    list.forEach(a => { a.speed = this.speedOf(a); a.st = 0; });
+    list.sort((a, b) => b.speed - a.speed || a.ord - b.ord);
+    this.plan = list.concat(this.party.filter(b => b.guard).map(b => ({ user: b, kind: 'guard', guard: true, lab: '防禦' }))); this.linkPlan(this.plan);
     return list;
   }
 
-  // ───────── 指令輸入 ─────────
   *inputPhase() {
     this.phase = 'input';
     const ps = this.party, nxt = (k, d) => { while (k >= 0 && k < ps.length && !ps[k].canAct()) k += d; return k; };
@@ -311,12 +354,20 @@ class BattleScene {
       set(idx); yield 1;
       if (extra) { const e = extra(idx); if (e !== undefined) return e; }
       if (Input.hold('shift') && this.ui.shiftMenu) continue;
+      // 直接點選（手指或滑鼠）：指令一點就決定；招式與目標點一下移過去，再點一下決定
+      const pt = Input.pt, hit = pt && this.hitAt(pt, this.ui.cmd ? 'cmd' : this.ui.list ? 'list' : this.ui.target ? 'target' : '');
+      if (hit && hit.i < n) { if (hit.go || hit.i === idx) { SE.ok(); return hit.i; } SE.cursor(); idx = hit.i; continue; }
       let m = moveCursor(idx, n);
       if (lr && m === idx) { if (Input.rep('left')) { SE.cursor(); m = (idx + n - 1) % n; } else if (Input.rep('right')) { SE.cursor(); m = (idx + 1) % n; } }
       if (m !== idx) { idx = m; continue; }
       if (Input.press('ok')) { SE.ok(); return idx; }
       if (Input.press('cancel')) { SE.cancel(); return -1; }
     }
+  }
+  hitAt(p, kind) {
+    let best = null, bd = 1e9;
+    for (const q of this.hits) { if (q.kind !== kind || p.x < q.x || p.x >= q.x + q.w || p.y < q.y || p.y >= q.y + q.h) continue; const d = Math.hypot(p.x - q.x - q.w / 2, p.y - q.y - q.h / 2) - (q.pri || 0) * 1000; if (d < bd) { bd = d; best = q; } }
+    return best;
   }
   *cmdFor(b, leader) {
     const a = b.a; let ci = this.last[a.id] ? (this.last[a.id].ci || 0) : 0, shiftWas = false, shiftUsed = false, shiftIgnore = Input.hold('shift');
@@ -357,7 +408,7 @@ class BattleScene {
         const list = c === 'arts' ? arts : magic; let si = Math.max(0, list.indexOf(c === 'arts' ? this.last[a.id + ':arts'] : this.last[a.id + ':magic']));
         this.menuT0 = this.rt;
         for (;;) {
-          const items = list.map(s => { const sk = SKILLS[s], cost = skillCost(a, s), lack = c === 'arts' ? a.sp < cost : G.sys.mana < cost; return { label: sk.name, right: cost, dim: lack, sid: s, lack, tag: ['', '連', '起', '收'][sk.combo || 0], all: sk.scope === 'all' || sk.scope === 'allies' }; });
+          const items = list.map(s => { const sk = SKILLS[s], cost = skillCost(a, s), lack = c === 'arts' ? a.sp < cost : G.sys.mana < cost; const chain = G.sys.priv.tide && !lack && this.wouldLink(b, s); return { label: sk.name, right: cost, dim: lack, sid: s, lack, tag: ['', '連', '起', '收'][sk.combo || 0], all: sk.scope === 'all' || sk.scope === 'allies', chain, color: chain ? '#ffe08a' : null }; });
           let hs = -1;
           const k = yield* this.pick(items.length, si, i => { const sk = SKILLS[items[i].sid]; if (i !== hs) { hs = i; this.previewOrder({ b, sid: items[i].sid }); } this.ui = { actor: b, list: { title: c === 'arts' ? `武技（${WTYPES[actorWType(a)].name}）　消耗精神` : '魔法　消耗魔力', items, idx: i }, help: this.skillHelp(sk) + (items[i].lack ? (c === 'arts' ? '　※精神不足' : '　※魔力不足：效果極低') : '') }; });
           if (k === -1) break; si = k;
@@ -380,16 +431,19 @@ class BattleScene {
     if (scope === 'all' || scope === 'allies' || scope === 'self') {
       // 全體技也給一次確認，同時讓所有目標亮起來
       const list = scope === 'self' ? [b] : scope === 'allies' ? this.alive('p') : this.alive('e');
+      if (sid) this.previewOrder({ b, sid, target: null });
       const k = yield* this.pick(1, 0, () => { this.ui = { actor: b, target: { list, idx: -1, all: true }, help: scope === 'all' ? '目標：敵方全體' : scope === 'allies' ? '目標：我方全體' : '目標：自己' }; });
       return k === -1 ? -1 : null;
     }
     const list = scope === 'ally' ? this.party.filter(q => q.alive) : this.alive('e');
     if (!list.length) return -1;
     let st = 0; const l = this.last[b.a.id]; if (l && l.target) st = Math.max(0, list.indexOf(l.target));
-    const k = yield* this.pick(list.length, st, i => { this.ui = { actor: b, target: { list, idx: i }, help: scope === 'ally' ? '選擇我方目標' : '選擇目標' + (G.sys.priv.tide && list[i].side === 'e' ? this.weakText(list[i]) : '') }; }, null, true);
+    let ht = -1; const k = yield* this.pick(list.length, st, i => { if (i !== ht) { ht = i; if (sid) this.previewOrder({ b, sid, target: list[i] }); } this.ui = { actor: b, target: { list, idx: i }, help: scope === 'ally' ? '選擇我方目標' : '選擇目標' + this.weakText(list[i]) }; }, null, true);
     return k === -1 ? -1 : list[k];
   }
-  weakText(e) { const w = Object.keys(e.d.el || {}).filter(k => e.d.el[k] > 100).map(k => EL_NAMES[k]); return w.length ? `　弱點：${w.join('・')}` : ''; }
+  // 屬性相性：打中過才會記住（存檔保留）；有「潮汐之燈」特權則一開始就全部看得到
+  elKnown(e) { if (e.side !== 'e') return [[], []]; const el = e.d.el || {}, seen = (G.sys.elSeen || {})[e.id] || {}, ks = Object.keys(el).filter(k => EL_NAMES[k] && el[k] !== 100 && (G.sys.priv.tide || seen[k])); return [ks.filter(k => el[k] > 100).map(k => EL_NAMES[k]), ks.filter(k => el[k] < 100).map(k => EL_NAMES[k])]; }
+  weakText(e) { const [w, r] = this.elKnown(e); return (w.length ? `　弱點：${w.join('・')}` : '') + (r.length ? `　抵抗：${r.join('・')}` : ''); }
   escRate() { const ep = Math.max(...this.alive('e').map(e => e.d.power * (0.6 + 0.2 * e.rank))); let r = Math.round(80 * partyPower() / Math.max(1, ep - 10)) + this.escBonus; if (this.o.pre) r = 100; return r >= 100 ? (this.o.pre ? 100 : 95) : r; }
   *tryEscape() {
     this.ui = {};
@@ -403,8 +457,9 @@ class BattleScene {
     for (const b of this.party) if (b.guard) { this.pop(b, '防禦', '#9fd0ff'); this.fx.add('ring', b.x - 14, b.y - 26, { life: 14, size: 8, r1: 26, col: '#9fd0ff', w: 3 }); }
     yield wt(8);
     while (this.queue.length && !this.result) {
-      const act = this.queue.shift();
+      const act = this.queue.shift(); this.acting = [act]; act.st = 1;
       yield* this.perform(act);
+      for (const a of this.acting) a.st = 2; this.acting = [];
       this.checkEnd();
     }
     for (const b of this.all()) if (b.alive && !b.gone) this.goHome(b);
@@ -427,7 +482,7 @@ class BattleScene {
         const nx = this.queue[0]; if (nx.user.side !== u.side || !this.isComboSkill(nx) || !nx.user.canAct() || !this.affordable(nx)) break;
         const ns = SKILLS[nx.sid]; if (!(ns.combo === 1 || ns.combo === 3)) break;
         if (ns.scope === 'one') { if (tg && nx.target !== tg) break; if (!nx.target || !nx.target.alive) break; tg = nx.target; }
-        chain.push(this.queue.shift()); if (ns.combo === 3) break;
+        this.queue.shift(); chain.push(nx); this.acting.push(nx); if (ns.combo === 3) break;
       }
     }
     if (chain.length >= 2) yield* this.combo(chain);
@@ -443,6 +498,7 @@ class BattleScene {
     yield wt(16);
     this.comboHits = new Map(); const totals = new Map(), osMul = (100 - (Math.min(n, 5) - 1) * 10) / 100;
     for (let k = 0; k < n; k++) {
+      if (k) chain[k - 1].st = 2; chain[k].st = 1;
       if (!chain[k].user.canAct()) continue;
       this.comboBanner.names.push({ s: SKILLS[chain[k].sid].name, who: chain[k].user.name, t: this.t });
       const before = new Map(totals);
@@ -612,6 +668,7 @@ class BattleScene {
     // 傷害：多段攻擊把總傷害分成幾段扣；任何一段把生命打到 0 就當場結算
     const part = last ? r.left : Math.min(r.left, Math.max(1, Math.floor(r.dmg / n))); r.left -= part;
     t.hp = Math.max(0, t.hp - part); st.anyHit = true;
+    if (t.side === 'e' && r.el !== 100 && EL_NAMES[r.elk]) { const seen = G.sys.elSeen || (G.sys.elSeen = {}); (seen[t.id] || (seen[t.id] = {}))[r.elk] = 1; }   // 記住打出來的弱點／抵抗
     const strong = (r.crit || st.heavy) && (last || t.hp <= 0);
     t.flash = 5; t.kb = dir * (strong ? 22 : 12); t.sq = 0.55; t.pShake = 9;
     if (st.magic) { fx.burst(px, py, f.el || sk.el || 'dark', st.heavy); const se = SE[f.el || sk.el]; if (typeof se === 'function' && (f.el || sk.el) !== 'heal') se.call(SE); else SE.magic(); }
@@ -701,12 +758,12 @@ class BattleScene {
       G.gold = Math.min(9999999, G.gold + gold); for (const k in drops) addMat(k, drops[k]);
       if (recipe) G.recipes.push(recipe); if (tactic) G.sys.tactics.push(tactic);
       // 勝利：活著的人依序跳起來，結果視窗不等動作結束就滑進來
-      SE.win(); if (this.bossKind) fx.confetti();
+      SE.win(); BGM.play('victory', 0.55); if (this.bossKind) fx.confetti();
       this.party.forEach((b, i) => { if (b.alive) { b.pose = 'jump'; b.vic = true; this.move(b, b.hx, b.hy, 16 + i * 3, { arc: 26, end: 'stand' }); } });
       this.ui = { result: { gold, drops, recipe, tactic, t0: this.rt } };
-      let t = 0; for (;;) { yield 1; t++; if (t === 22) this.party.forEach(b => { if (b.alive) { b.pose = 'jump'; this.move(b, b.hx, b.hy, 14, { arc: 16, end: 'stand' }); } }); if (t > 10 && (Input.press('ok') || Input.press('cancel') || Input.hold('shift') || this.auto || (this.mode && t > 46))) break; }
+      let t = 0; for (;;) { yield 1; t++; if (t === 22) this.party.forEach(b => { if (b.alive) { b.pose = 'jump'; this.move(b, b.hx, b.hy, 14, { arc: 16, end: 'stand' }); } }); if (t > 10 && (Input.press('ok') || Input.press('cancel') || Input.pt || Input.hold('shift') || this.auto || (this.mode && t > 46))) break; }
       this.ui = {};
-    } else if (this.result === 'lose') { fx.dimT = 0.55; this.say('全員倒下了…', 110); yield wt(100); }
+    } else if (this.result === 'lose') { BGM.stop(1.5); fx.dimT = 0.55; this.say('全員倒下了…', 110); yield wt(100); }
     else { this.say('成功喝退了敵人！', 50); for (const e of this.alive('e')) { e.kb = -14; this.move(e, e.hx - 40, e.hy, 14); e.appear = false; e.gone = true; } SE.dash(); yield wt(30); }
     // 戰後處理：清除狀態；倒下者生命 1；生命不會自動回復（有「潮汐之燈」特權才會）
     for (const b of this.party) { if (b.a.hp <= 0) b.a.hp = 1; if (b.a.sp <= 0) b.a.sp = 1; }
@@ -716,13 +773,14 @@ class BattleScene {
 
   // ───────── 繪製 ─────────
   draw(ctx) {
-    const fx = this.fx, u = this.ui;
+    const fx = this.fx, u = this.ui; this.hits = [];
     ctx.fillStyle = COL.navy; ctx.fillRect(0, 0, W, H);
     ctx.save(); fx.applyCam(ctx);
     drawBackdrop(ctx, this.o.bg, this.o.camX || 0, this.o.seed);
     if (fx.dim > 0.01) { ctx.fillStyle = `rgba(14,10,30,${fx.dim})`; ctx.fillRect(-60, -60, W + 120, H + 120); }
     fx.draw(ctx, 0);
     const tgt = u.target ? (u.target.all ? u.target.list : [u.target.list[u.target.idx]]) : [];
+    if (u.target) u.target.list.forEach((t, i) => { const [sx, sy] = this.scr(t.x, t.y), z = fx.cam.z, hw = (t.big ? 62 : 30) * z, up = (t.h + 16) * z; this.hits.push({ kind: 'target', i: u.target.all ? 0 : i, x: sx - hw, y: sy - up, w: hw * 2, h: up + 14 * z }); });
     for (const t of tgt) { ctx.strokeStyle = COL.gold; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.ellipse(t.x, t.y + 2, (t.big ? 52 : 26) + Math.sin(this.rt * 0.2) * 2, t.big ? 13 : 8, 0, 0, 7); ctx.stroke(); }
     for (const b of this.all().slice().sort((a, c) => a.y - c.y)) this.drawBattler(ctx, b, tgt.includes(b));
     fx.draw(ctx, 1);
@@ -780,18 +838,20 @@ class BattleScene {
     const u = this.ui, fx = this.fx;
     drawManaOrb(ctx, 38, 38, G.sys.mana, Math.min(9, MAPS[this.o.mapId].manaPlus || 1));
     panel(ctx, 76, 8, 554, 34, { r: 14 }); text(ctx, u.help || '', 92, 25, { size: 13 });
-    if (u.tacHint) { rr(ctx, 470, 46, 160, 20, 10); ctx.fillStyle = 'rgba(28,34,66,0.85)'; ctx.fill(); text(ctx, `◀ 戰術：${Battle.tac().name} ▶`, 550, 56, { size: 11, align: 'center', color: COL.gold }); }
-    if (G.sys.priv.tide && this.order.length && !u.result) { let ox = 86; text(ctx, '順序', ox, 56, { size: 10, color: COL.gold, outline: COL.navy }); ox += 28; this.order.slice(0, 10).forEach(b => { if (!b.alive) return; rr(ctx, ox, 48, 16, 16, 8); ctx.fillStyle = b.side === 'p' ? COL.teal : COL.coral; ctx.fill(); if (b === u.actor) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke(); } text(ctx, b.name[0], ox + 8, 56, { size: 10, align: 'center', color: COL.navy, bold: true }); ox += 19; }); }
+    const bar = G.sys.priv.tide && this.plan.length && !this.result, ty = bar ? 88 : 46, ly = bar ? 86 : 70, by = bar ? 12 : 0;
+    if (u.tacHint) { rr(ctx, 470, ty, 160, 20, 10); ctx.fillStyle = 'rgba(28,34,66,0.85)'; ctx.fill(); text(ctx, `◀ 戰術：${Battle.tac().name} ▶`, 550, ty + 10, { size: 11, align: 'center', color: COL.gold }); }
+    if (bar) this.drawOrder(ctx);
     // 技能名橫幅：從上方滑入，自動淡出，不擋流程
-    if (this.banner) { const q = this.banner, s = q.s, a = Math.min(1, q.t / 5, (q.life - q.t) / 8), dy = (1 - Ease.out(Math.min(1, q.t / 6))) * -12; ctx.save(); ctx.globalAlpha = Math.max(0, a); ctx.font = 'bold 17px ' + FONT; const w = ctx.measureText(s).width + 48; panel(ctx, 320 - w / 2, 74 + dy, w, 32, { r: 16, fill: '#3a2c5a' }); text(ctx, s, 320, 90 + dy, { size: 17, bold: true, align: 'center', color: '#fff3c4' }); ctx.restore(); }
+    if (this.banner) { const q = this.banner, s = q.s, a = Math.min(1, q.t / 5, (q.life - q.t) / 8), dy = (1 - Ease.out(Math.min(1, q.t / 6))) * -12; ctx.save(); ctx.globalAlpha = Math.max(0, a); ctx.font = 'bold 17px ' + FONT; const w = ctx.measureText(s).width + 48; panel(ctx, 320 - w / 2, 74 + by + dy, w, 32, { r: 16, fill: '#3a2c5a' }); text(ctx, s, 320, 90 + by + dy, { size: 17, bold: true, align: 'center', color: '#fff3c4' }); ctx.restore(); }
     if (this.comboBanner) this.drawCombo(ctx);
     if (this.mode && !this.result) { const s = (this.mode === 'repeat' ? '重複指令中' : '自動戰鬥中') + '　X 停止'; rr(ctx, 482, 70, 148, 20, 10); ctx.fillStyle = 'rgba(240,128,111,0.92)'; ctx.fill(); text(ctx, s, 556, 80, { size: 11, bold: true, align: 'center', color: '#fff' }); }
     const sp = G.sys.bspd || 0, ffw = this.phase === 'act' && Input.hold('shift'); if (ffw) { rr(ctx, 540, 330, 90, 18, 9); ctx.fillStyle = 'rgba(240,128,111,0.92)'; ctx.fill(); text(ctx, '▶▶▶ 快轉中', 585, 339, { size: 10, bold: true, align: 'center', color: '#fff' }); }
     if (sp || this.spdT > 0) { rr(ctx, 540, 352, 90, 18, 9); ctx.fillStyle = 'rgba(28,34,66,0.85)'; ctx.fill(); text(ctx, `${'▶'.repeat(sp + 1)} ${BSPEED_NAME[sp]}（A）`, 585, 361, { size: 10, align: 'center', color: COL.gold }); }
     // 指令 / 清單 / 目標
     if (u.cmd) this.drawCmd(ctx);
-    if (u.list) { const n = Math.min(8, u.list.items.length), h = n * 24 + 52, e = Ease.out(Math.min(1, (this.rt - this.menuT0) / 6)); ctx.save(); ctx.globalAlpha = e; ctx.translate(0, (1 - e) * 10); panel(ctx, 150, 70, 330, h); text(ctx, u.list.title, 168, 88, { size: 12, color: COL.gold, bold: true }); drawList(ctx, 176, 104, 290, u.list.items.map(it => it.tag ? Object.assign({}, it, { label: it.label + '　' + (it.all ? '〔全〕' : '') + (it.tag ? '〔' + it.tag + '〕' : '') }) : it), u.list.idx, { max: 8 }); ctx.restore(); }
-    if (u.target && !u.target.all) { const l = u.target.list, n = l.length; panel(ctx, 14, 94, 176, n * 24 + 38); text(ctx, '目標選擇', 30, 110, { size: 12, color: COL.gold, bold: true }); drawList(ctx, 36, 122, 144, l.map(t => ({ label: t.name, right: t.side === 'p' ? `${t.hp}/${t.mhp}` : null })), u.target.idx, { size: 14 }); }
+    if (u.list) { const its = u.list.items, n = Math.min(8, its.length), h = n * 24 + 52, e = Ease.out(Math.min(1, (this.rt - this.menuT0) / 6)), top = clamp(u.list.idx - 4, 0, Math.max(0, its.length - 8)); ctx.save(); ctx.globalAlpha = e; ctx.translate(0, (1 - e) * 10); panel(ctx, 150, ly, 330, h); text(ctx, u.list.title, 168, ly + 18, { size: 12, color: COL.gold, bold: true }); drawList(ctx, 176, ly + 34, 290, its.map(it => it.tag || it.chain ? Object.assign({}, it, { label: it.label + '　' + (it.all ? '〔全〕' : '') + (it.tag ? '〔' + it.tag + '〕' : '') + (it.chain ? '　★可連擊' : '') }) : it), u.list.idx, { max: 8 }); ctx.restore(); for (let i = top; i < Math.min(its.length, top + 8); i++) this.hits.push({ kind: 'list', i, x: 158, y: ly + 34 + (i - top) * 24, w: 314, h: 24 }); }
+    if (u.target && !u.target.all) { const l = u.target.list, n = l.length; panel(ctx, 14, 94, 176, n * 24 + 38); text(ctx, '目標選擇', 30, 110, { size: 12, color: COL.gold, bold: true }); drawList(ctx, 36, 122, 144, l.map(t => { const w = this.elKnown(t)[0]; return { label: t.name, right: t.side === 'p' ? `${t.hp}/${t.mhp}` : w.length ? '弱' + w.join('') : null, rcolor: t.side === 'p' ? null : '#ffd678' }; }), u.target.idx, { size: 14 }); l.forEach((t, i) => this.hits.push({ kind: 'target', i, pri: 1, x: 22, y: 122 + i * 24, w: 160, h: 24 })); }
+    if (u.target && u.target.list[0] && u.target.list[0].side === 'p') this.party.forEach((b, i) => { const k = u.target.list.indexOf(b); if (k >= 0) this.hits.push({ kind: 'target', i: u.target.all ? 0 : k, x: 12 + i * 208, y: 376, w: 200, h: 98 }); });
     if (u.shiftMenu) { const cx = 320, cy = 250; panel(ctx, cx - 120, cy - 62, 240, 124, { r: 16 }); text(ctx, '全員指令', cx, cy, { size: 12, bold: true, align: 'center', color: COL.gold }); text(ctx, '↑ 全員燃魂', cx, cy - 40, { size: 13, align: 'center' }); text(ctx, '↓ 重複上回合', cx, cy + 40, { size: 13, align: 'center' }); text(ctx, '← 自動', cx - 74, cy, { size: 13, align: 'center' }); text(ctx, '全員防禦 →', cx + 70, cy, { size: 13, align: 'center' }); }
     // 狀態面板
     this.party.forEach((b, i) => { const sh = b.pShake > 0 ? (b.pShake % 2 ? 1 : -1) * Math.min(4, b.pShake * 0.5) : 0; drawStatusPanel(ctx, 12 + i * 208 + sh, 376, b.a, { active: u.actor === b, osActive: b.osActive, states: b.states, ghost: b.gHp, hurt: b.pShake > 0, exp: u.result && this.result === 'win' && b.alive ? 'happy' : b.pShake > 0 ? 'hurt' : null }); });
@@ -800,6 +860,44 @@ class BattleScene {
     if (this.splash) { const q = this.splash, a = q.t < 6 ? q.t / 6 : q.t > 30 ? (46 - q.t) / 16 : 1, sc = 1 + Math.max(0, 1 - q.t / 7) * 0.5; ctx.save(); ctx.globalAlpha = Math.max(0, a) * 0.92; ctx.translate(320, 200); ctx.scale(sc, sc); text(ctx, q.s, 0, 0, { size: 50, bold: true, align: 'center', color: '#fff3c4', outline: COL.coral, ow: 9 }); ctx.restore(); }
     if (u.result) this.drawResult(ctx);
   }
+  // 行動順序條：依出手順序排開。我方顯示招式名，敵方只顯示順序；會接成連擊的招式用金色箭頭連起來，接不上的標出原因
+  drawOrder(ctx) {
+    const u = this.ui, y = 45, h = 20, G0 = 14, x0 = 118, its = [];       // 字級配合手機直向畫面，不能再小
+    ctx.font = 'bold 12px ' + FONT; let x = x0;
+    for (const e of this.plan) {
+      const b = e.user; if (!b.alive || b.gone) continue;
+      const p = b.side === 'p', m = p ? null : / ([A-D])$/.exec(b.name), lab = p ? e.lab : b.name[0] + (m ? m[1] : ''), w = p ? 24 + ctx.measureText(lab).width + 8 : ctx.measureText(lab).width + 12;
+      its.push({ e, x, w, lab, p }); x += w + G0;
+    }
+    if (!its.length) return;
+    const sc = Math.min(1, (630 - x0) / (x - G0 - x0)), at = e => its.find(q => q.e === e), pulse = 0.6 + Math.sin(this.rt * 0.18) * 0.4;
+    text(ctx, '順序', 86, y + h / 2, { size: 12, bold: true, color: COL.gold, outline: COL.navy });
+    ctx.save(); ctx.translate(x0, y); ctx.scale(sc, sc); ctx.translate(-x0, -y);
+    // 連擊的連結與括號
+    its.forEach((q, i) => {
+      const e = q.e, nx = its[i + 1];
+      if (e.link && nx) { const xa = q.x + q.w, xb = nx.x, cy = y + h / 2; ctx.strokeStyle = `rgba(255,224,138,${0.55 + pulse * 0.45})`; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(xa, cy); ctx.lineTo(xb - 4, cy); ctx.stroke(); ctx.fillStyle = '#ffe08a'; ctx.beginPath(); ctx.moveTo(xb, cy); ctx.lineTo(xb - 7, cy - 6); ctx.lineTo(xb - 7, cy + 6); ctx.fill(); }
+      const end = e.cn ? at(e.cEnd) : null;
+      if (end) { const xa = q.x + 3, xb = end.x + end.w - 3, by = y + h + 3, cx = (xa + xb) / 2, s = `${e.cn} 連擊`; ctx.strokeStyle = COL.gold; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(xa, by - 2); ctx.lineTo(xa, by + 2); ctx.lineTo(xb, by + 2); ctx.lineTo(xb, by - 2); ctx.stroke(); ctx.font = 'bold 10px ' + FONT; const tw = ctx.measureText(s).width + 12; rr(ctx, cx - tw / 2, by - 3, tw, 14, 7); ctx.fillStyle = COL.gold; ctx.fill(); text(ctx, s, cx, by + 4, { size: 10, bold: true, align: 'center', color: COL.navy }); }
+      const to = e.why ? at(e.whyTo) : null;
+      if (to) { const xa = q.x + q.w, xb = to.x, cx = (xa + xb) / 2, cy = y + h / 2; ctx.strokeStyle = '#ff9a8a'; ctx.lineWidth = 2; const mx = xa + G0 / 2; ctx.beginPath(); ctx.moveTo(mx - 4, cy - 4); ctx.lineTo(mx + 4, cy + 4); ctx.moveTo(mx + 4, cy - 4); ctx.lineTo(mx - 4, cy + 4); ctx.stroke(); text(ctx, e.why, cx, y + h + 8, { size: 10, bold: true, align: 'center', color: '#ffb3a6', outline: COL.navy, ow: 3 }); }
+    });
+    // 每一個行動
+    for (const q of its) {
+      const e = q.e, b = e.user, now = e.st === 1 || (this.phase === 'input' && b === u.actor), yy = y - (now ? 2 : 0);
+      ctx.save(); ctx.globalAlpha = e.st === 2 ? 0.3 : e.kind === 'pend' ? 0.6 : 1;
+      rr(ctx, q.x, yy, q.w, h, 10); ctx.fillStyle = !q.p ? COL.coral : e.inChain ? '#5a4410' : 'rgba(28,34,66,0.95)'; ctx.fill();
+      ctx.lineWidth = now ? 2 : 1.3; ctx.strokeStyle = now ? '#fff' : !q.p ? '#b0473a' : e.inChain ? '#ffe08a' : COL.teal; ctx.stroke();
+      if (q.p) {
+        const fx = q.x + 11, fy = yy + h / 2; ctx.save(); ctx.beginPath(); ctx.arc(fx, fy, 9, 0, 7); ctx.clip(); ctx.fillStyle = '#4a4f8a'; ctx.fillRect(fx - 9, fy - 9, 18, 18);
+        if (!(b.look.art && Art.face(ctx, b.look.art, 'normal', fx, fy, 9))) text(ctx, b.name[0], fx, fy, { size: 11, bold: true, align: 'center', color: COL.cream });
+        ctx.restore();
+        text(ctx, q.lab, q.x + 23, yy + h / 2, { size: 12, bold: true, color: e.inChain ? '#ffe9a8' : COL.cream });
+      } else text(ctx, q.lab, q.x + q.w / 2, yy + h / 2, { size: 12, bold: true, align: 'center', color: COL.navy });
+      ctx.restore();
+    }
+    ctx.restore();
+  }
   // 指令選單：一顆顆膠囊貼在行動者旁邊依序滑出
   drawCmd(ctx) {
     const u = this.ui, b = u.actor, it = u.cmd.items, n = it.length, rh = 28, w = 108, [sx, sy] = this.scr(b.x, b.y);
@@ -807,7 +905,7 @@ class BattleScene {
     for (let i = 0; i < n; i++) {
       const sel = i === u.cmd.idx, e = Ease.out(clamp((this.rt - this.menuT0 - i * 1.2) / 6, 0, 1)), xx = x + (1 - e) * 26 - (sel ? 10 : 0), yy = y0 + i * rh;
       ctx.save(); ctx.globalAlpha = e;
-      rr(ctx, xx, yy, w + (sel ? 10 : 0), rh - 4, 12);
+      rr(ctx, xx, yy, w + (sel ? 10 : 0), rh - 4, 12); this.hits.push({ kind: 'cmd', i, go: true, x: x - 18, y: yy - 2, w: w + 26, h: rh });
       if (sel) { const g = ctx.createLinearGradient(xx, yy, xx, yy + rh); g.addColorStop(0, '#fff3c4'); g.addColorStop(1, COL.gold); ctx.fillStyle = g; } else ctx.fillStyle = 'rgba(28,34,66,0.92)';
       ctx.fill(); ctx.lineWidth = sel ? 2.5 : 1.5; ctx.strokeStyle = sel ? '#fff' : COL.gold; ctx.stroke();
       text(ctx, it[i].label, xx + (w + (sel ? 10 : 0)) / 2, yy + rh / 2 - 2, { size: sel ? 16 : 15, bold: sel, align: 'center', color: sel ? COL.ink : COL.cream });
@@ -835,7 +933,7 @@ class BattleScene {
     ctx.globalAlpha = 1; if (t > 30 && Math.floor(this.rt / 20) % 2) text(ctx, '▼', 436, y + h - 14, { size: 11, color: COL.gold, align: 'center' });
     ctx.restore();
   }
-  drawStates(ctx, b, x, y) { const ks = Object.keys(b.states); ks.forEach((k, i) => { const st = STATES[k], xx = x - (ks.length - 1) * 9 + i * 18; ell(ctx, xx, y, 8, 8, st.color); text(ctx, st.icon, xx, y, { size: 10, align: 'center', bold: true, color: COL.navy }); }); }
+  drawStates(ctx, b, x, y) { const ks = Object.keys(b.states); ks.forEach((k, i) => { const st = STATES[k], xx = x - (ks.length - 1) * 9 + i * 18; ell(ctx, xx, y, 8, 8, st.color); text(ctx, st.icon, xx, y, { size: 10, align: 'center', bold: true, color: COL.navy }); text(ctx, String(b.states[k].turns), xx + 7, y + 7, { size: 9, align: 'center', bold: true, color: '#fff', outline: COL.navy, ow: 3 }); }); }
 }
 
 // 角色狀態面板（戰鬥與選單共用）。戰鬥中會多傳 ghost（生命條殘影）與 hurt（受傷閃紅）
@@ -851,5 +949,5 @@ function drawStatusPanel(ctx, x, y, a, o) {
   text(ctx, '戰鬥力', x + 88, y + 78, { size: 10, color: COL.dim }); text(ctx, String(actorPower(a)), x + 188, y + 78, { size: 12, align: 'right' });
   gauge(ctx, x + 14, y + 86, 172, 6, a.os / 100, a.os >= 100 ? (Math.floor(Game.frame / 8) % 2 ? '#fff3c4' : COL.os) : COL.os);
   text(ctx, a.os >= 100 ? '燃魂 OK（Ctrl）' : '燃魂', x + 100, y + 89, { size: 8, align: 'center', bold: true, color: a.os >= 100 ? COL.navy : 'rgba(255,255,255,0.75)' });
-  if (o.states) { const ks = Object.keys(o.states); ks.forEach((k, i) => { const st = STATES[k]; ell(ctx, x + 96 + (a.name.length * 14) + i * 18, y + 18, 8, 8, st.color); text(ctx, st.icon, x + 96 + a.name.length * 14 + i * 18, y + 18, { size: 10, align: 'center', bold: true, color: COL.navy }); }); }
+  if (o.states) { const ks = Object.keys(o.states); ks.forEach((k, i) => { const st = STATES[k]; ell(ctx, x + 96 + (a.name.length * 14) + i * 18, y + 18, 8, 8, st.color); text(ctx, st.icon, x + 96 + a.name.length * 14 + i * 18, y + 18, { size: 10, align: 'center', bold: true, color: COL.navy }); if (o.states[k].turns) text(ctx, String(o.states[k].turns), x + 103 + a.name.length * 14 + i * 18, y + 25, { size: 9, align: 'center', bold: true, color: '#fff', outline: COL.navy, ow: 3 }); }); }
 }
