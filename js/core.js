@@ -194,7 +194,7 @@ class MessageScene {
     const pg = this.pages[Math.min(this.i, this.pages.length - 1)], obj = pg && typeof pg === 'object', lines = String(obj ? pg.text : pg).split('\n');
     const h = 34 + lines.length * 24, y = this.o.top ? 60 : H - h - 14;      // 對話框貼在畫面底部
     let named = false;
-    if (obj && pg.face) { const e = Math.min(1, (this.ft || 0) / 9), k = 1 - (1 - e) * (1 - e); named = Art.bust(ctx, pg.face, pg.exp, 114 - (1 - k) * 26, y + h - 4, 336, { alpha: k }); }   // 立繪靠左邊緣
+    if (obj && pg.face) { const e = Math.min(1, (this.ft || 0) / 9), k = 1 - (1 - e) * (1 - e); named = Art.bust(ctx, pg.face, pg.exp, 114 - (1 - k) * 26, this.o.top ? y + h - 4 : H + 8, this.o.top ? 336 : 352, { alpha: k }); }   // 立繪靠左邊緣，下緣超出畫面底部，身體才不會像斷在畫面裡
     panel(ctx, 60, y, 520, h);
     if (named) { const nm = ACTORS[pg.face].name; panel(ctx, 232, y - 15, 30 + nm.length * 16, 26, { r: 13, fill: COL.navy2 }); text(ctx, nm, 247, y - 2, { size: 14, bold: true, color: '#fff3c4' }); }
     lines.forEach((l, k) => text(ctx, l, 84, y + 28 + k * 24, { size: 16 }));
