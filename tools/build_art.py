@@ -135,8 +135,8 @@ def cut_sheet(key, d, sc):
         if cell not in boxes: sys.exit(f"{key}: {sc['file']} 第 {idx + 1} 格是空的")
         x0, y0, x1, y1 = boxes[cell]; sub = arr[y0:y1, x0:x1]; sa = sub[..., 3] > 40
         h = y1 - y0
-        # 錨點：腳底。站/走/蹲/攻擊取最下面一段的重心當腳的位置；跳、踢、倒地用整體重心
-        if pose in ('jump', 'kick', 'down'): ax = ndi.center_of_mass(sa)[1]
+        # 錨點：腳底。站/走/蹲/攻擊取最下面一段的重心當腳的位置；跳、踢、倒地、衝刺、單腳舉劍用整體重心
+        if pose in ('jump', 'kick', 'down', 'dash', 'cast'): ax = ndi.center_of_mass(sa)[1]
         else:
             band = sa[int(h * 0.88):]; ax = ndi.center_of_mass(band)[1] if band.any() else sa.shape[1] / 2
         t = Image.fromarray(sub, 'RGBA'); tw, th = max(1, round(t.size[0] * SPRITE_SCALE)), max(1, round(t.size[1] * SPRITE_SCALE))

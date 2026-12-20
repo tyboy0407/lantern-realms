@@ -146,6 +146,7 @@ class BattleScene {
       if (b.trailOn > 0) { b.trailOn--; b.trail.push({ x: b.x, y: b.y - b.z, pose: b.pose }); if (b.trail.length > 4) b.trail.shift(); } else if (b.trail.length) b.trail.shift();
       b.kb *= 0.72; if (Math.abs(b.kb) < 0.3) b.kb = 0; b.sq *= 0.72; if (b.flash > 0) b.flash--; if (b.pShake > 0) b.pShake--;
       if (b.homeT > 0 && --b.homeT === 0) this.goHome(b, 10, 0);
+      if (b.poseT > 0 && --b.poseT === 0 && b.alive && !b.mv && b.pose === 'cast') b.pose = 'stand';
       if (b.appear) { b.fade = Math.min(1, b.fade + 0.09); if (b.fade >= 1) b.appear = false; }
       if (b.dying > 0 && --b.dying === 0) this.shatter(b);
       if (b.gone && b.fade > 0) { b.fade = Math.max(0, b.fade - 0.07); b.x -= 6; }
@@ -280,7 +281,7 @@ class BattleScene {
   }
   // 燃魂：生命全滿，發動後的第一次行動傷害 ×1.5，效果持續到回合結束
   doOS(b, quiet) {
-    b.os = 0; b.osActive = true; b.osUsed = false; b.hp = b.mhp; SE.os(); this.pop(b, '燃魂！', COL.os, true); b.flash = 10; b.sq = -0.5;
+    b.os = 0; b.osActive = true; b.osUsed = false; b.hp = b.mhp; SE.os(); this.pop(b, '燃魂！', COL.os, true); b.flash = 10; b.sq = -0.5; b.pose = 'cast'; b.poseT = 40;
     this.fx.lines(b.x, b.y - 26, '#f4c542', 16); this.fx.shock(b.x, b.y, '#f4c542', 70); this.fx.shake(4, 12);
     for (let i = 0; i < 14; i++) this.fx.aura(b.x, b.y, 'gold', 1);
     if (!quiet && !Game.fast && Art.hasBust(b.a.id)) this.cutin = { key: b.a.id, t: 0 };
@@ -480,13 +481,14 @@ class BattleScene {
   *exec(act, cx) {
     const u = act.user, fx = this.fx; let sid = act.sid, sk = SKILLS[sid], sparked = false, weak = false;
     if (!u.canAct()) return;
+    u.poseT = 0;
     let targets = this.targetsOf(u, sk, act.target); if (!targets.length) return;
     // 靈光：普攻或武技時判定，學到後當場改用新技
     if (u.side === 'p' && !cx.counter && (sk.type === 'normal' || sk.type === 'arts')) {
       const ns = tryFlash(u.a, this.maxRank, this.bossKind, sid);
       if (ns) {
         sparked = true; sid = ns; sk = SKILLS[ns]; targets = this.targetsOf(u, sk, act.target);
-        u.flash = 12; u.pose = 'stand'; SE.bulb(); this.sparkFx = { b: u, t: 0 }; fx.dimT = 0.45; fx.lines(u.x, u.y - 60, '#fff3b0', 20); fx.camFocus(u.x, u.y - 20, 1.16, 0.25);
+        u.flash = 12; u.pose = 'cast'; SE.bulb(); this.sparkFx = { b: u, t: 0 }; fx.dimT = 0.45; fx.lines(u.x, u.y - 60, '#fff3b0', 20); fx.camFocus(u.x, u.y - 20, 1.16, 0.25);
         this.say(`靈光一閃！　${sk.name}`, 80); this.stop(6); yield wt(34); this.sparkFx = null; fx.dimT = 0; if (!cx.chain) fx.camReset(0.2);
       }
     }
