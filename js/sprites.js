@@ -5,7 +5,9 @@
 const SPRITE_H = 64;          // 站姿在畫面上的高度（邏輯像素）
 // 戰鬥專用姿勢（第二張動作表）。該角色還沒有這張圖時，依序退回基本八姿勢。
 // 連續動作格（第三張動作表）：atk1 預備 → atk2 揮到一半 → atk3 揮到底 → atk4 收招。沒有這張圖就退回單張姿勢。
-const POSE_FALLBACK = { ready: 'stand', dash: 'walk', windup: 'attack', cast: 'attack', hurt: 'stand', guard: 'crouch', victory: 'stand', attack2: 'attack', atk1: 'windup', atk2: 'windup', atk3: 'attack2', atk4: 'ready' };
+const POSE_FALLBACK = { ready: 'stand', dash: 'walk', windup: 'attack', cast: 'attack', hurt: 'stand', guard: 'crouch', victory: 'stand', attack2: 'attack', atk1: 'windup', atk2: 'windup', atk3: 'attack2', atk4: 'ready', run: 'walk' };
+// 走路／跑步循環播完一輪要多久（單位和 o.frame 相同；地圖上步行模式的 frame 走得比較慢）
+const CYCLE_LEN = { walk: 17, run: 18 };
 const WALK_OLD = ['walk1', 'stand', 'walk2', 'stand'], WALK_SEQ = ['walkA', 'walkB', 'walkC', 'walkD'];
 const Art = {
   img: {},
@@ -30,9 +32,14 @@ const Art = {
   // Q 版動作圖。原點在腳底，預設面向右。o 與 drawChibi 相同：{ pose, frame, dir, scale, flash, alpha }
   sprite(ctx, key, x, y, o) {
     const m = this.man(key, 'sheet'), im = m && this.get(m.file); if (!im) return false;
-    let pose = o.pose || 'stand'; const f = o.frame || 0; while (!m.frames[pose] && POSE_FALLBACK[pose]) pose = POSE_FALLBACK[pose];
+    let pose = o.pose || 'stand'; const f = o.frame || 0; const moving = pose === 'walk' || pose === 'run';
+    while (!moving && !m.frames[pose] && POSE_FALLBACK[pose]) pose = POSE_FALLBACK[pose];
     let name = pose, sy = 1;
-    if (pose === 'walk') { const cyc = m.frames.walkB ? (m.walk || WALK_SEQ) : WALK_OLD; name = cyc[Math.floor(f / 5) % cyc.length]; }
+    if (moving) {
+      // 跑步沒有專屬的圖就用走路的循環，但照跑步的節奏播
+      const cyc = (pose === 'run' && m.run) || m.walk || (m.frames.walkB ? WALK_SEQ : WALK_OLD);
+      name = cyc[Math.floor(f / (CYCLE_LEN[pose] / cyc.length)) % cyc.length];
+    }
     else if (pose === 'stand' || pose === 'ready') sy = 1 + Math.sin(f * 0.07) * 0.012;   // 待機時輕微呼吸
     const fr = m.frames[name] || m.frames.stand, k = SPRITE_H / m.standH * (m.show || 1) * (o.scale || 1);
     ctx.save(); ctx.translate(x, y); ctx.scale((o.dir || 1) * k, k * sy);

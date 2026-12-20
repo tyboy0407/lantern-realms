@@ -90,7 +90,7 @@ class FieldScene {
     G.sys.mana -= 10; partyActors().forEach(a => a.hp = a.mhp); SE.heal(); this.popAt(this.p.px, this.p.alt + 70, '全員回復！（魔力 −10）', '#8ff0a0');
   }
   popAt(px, alt, s, color) { this.pops.push({ px, alt, s, color: color || '#fff', t: 0 }); }
-  pose() { const p = this.p; return p.kick ? 'kick' : (p.jt >= 0 || p.fall) ? 'jump' : p.crouch ? 'crouch' : p.moving ? 'walk' : 'stand'; }
+  pose() { const p = this.p; return p.kick ? 'kick' : (p.jt >= 0 || p.fall) ? 'jump' : p.crouch ? 'crouch' : p.moving ? (G.sys.dash ? 'run' : 'walk') : 'stand'; }
   curTile() { return clamp(Math.round((this.p.px - 16) / TILE), 0, ROOM_TILES - 1); }
 
   updatePlayer() {
@@ -259,7 +259,7 @@ class FieldScene {
     }
     // 同伴（純顯示，跟著隊長的移動軌跡）
     const others = G.party.slice(1);
-    others.slice().reverse().forEach((id, k) => { const i = others.length - 1 - k, h = this.hist[this.hist.length - 1 - 13 * (i + 1)]; if (!h) return; shadow(ctx, h.px - cam, sy(this.g[clamp(Math.round((h.px - 16) / TILE), 0, 29)]) + 2, 12, 0.2); drawChibi(ctx, h.px - cam, sy(h.alt), ACTORS[id].look, { dir: h.dir, frame: this.t + i * 7, pose: h.pose === 'kick' ? 'jump' : h.pose }); });
+    others.slice().reverse().forEach((id, k) => { const i = others.length - 1 - k, h = this.hist[this.hist.length - 1 - 13 * (i + 1)]; if (!h) return; shadow(ctx, h.px - cam, sy(this.g[clamp(Math.round((h.px - 16) / TILE), 0, 29)]) + 2, 12, 0.2); drawChibi(ctx, h.px - cam, sy(h.alt), ACTORS[id].look, { dir: h.dir, frame: (this.t + i * 7) * (G.sys.dash ? 1 : 0.6), pose: h.pose === 'kick' ? 'jump' : h.pose }); });
     const px = p.px - cam; shadow(ctx, px, sy(this.g[this.curTile()]) + 2, 13);
     if (!(p.inv > 0 && Math.floor(this.t / 3) % 2)) drawChibi(ctx, px, sy(p.alt), ACTORS[G.party[0]].look, { dir: p.dir, frame: p.frame * (G.sys.dash ? 1 : 0.6), pose: this.pose() });
     // 互動提示

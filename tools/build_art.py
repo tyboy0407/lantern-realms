@@ -25,7 +25,12 @@ POSES_BATTLE = ['ready', 'dash', 'windup', 'cast', 'hurt', 'guard', 'victory', '
 # 第三張「連續動作表」（可有可無）：上排是一次攻擊拆成四格，下排是走路四格
 POSES_SEQ = ['atk1', 'atk2', 'atk3', 'atk4', 'walkA', 'walkB', 'walkC', 'walkD']
 SEQ_WALK = POSES_SEQ[4:]
-SEQ = {'file': '連續動作表.png', 'cols': 4, 'rows': 2, 'poses': POSES_SEQ}
+SEQ = {'file': '連續動作表.png', 'cols': 4, 'rows': 2, 'poses': POSES_SEQ, 'steady': SEQ_WALK}
+# 第四、五張：走路與跑步的 8 格循環（可有可無）。檔名每個角色不同，寫在各自的設定裡
+WK8 = ['wk%d' % i for i in range(1, 9)]; RUN8 = ['run%d' % i for i in range(1, 9)]
+def cycle(file, poses): return {'file': file, 'cols': 4, 'rows': 2, 'poses': poses, 'steady': poses}
+RUN_AIR = ('run4', 'run8')   # 跑步的騰空格：腳要離地，不能像其他格一樣貼著地面畫
+ATLAS_W = 2048         # 圖集超過這個寬度就換行
 
 CHARS = {
     'noa': {
@@ -36,8 +41,8 @@ CHARS = {
         'face': {'cx': 0.45, 'cy': 0.362, 'r': 0.255},
         'sheet': {'file': '八姿態Q版劍士精靈圖組.png', 'cols': 4, 'rows': 2, 'poses': POSES8},
         'battle': {'file': '戰鬥動作表.png', 'cols': 4, 'rows': 2, 'poses': POSES_BATTLE},
-        # 走路第 1 格（walkA）畫成閉眼，放進循環會變成每走一步眨一次眼，所以跳過
-        'seq': SEQ, 'walk': ['walkB', 'walkC', 'walkD', 'walkC'],
+        'seq': SEQ,
+        'walk8': cycle('行走動畫圖.png', WK8), 'run8': cycle('奔跑動畫表.png', RUN8),
         # 連段：第一下用連續格的揮砍，第二下接戰鬥表的上挑
         'swing': ['seq', 'attack2'],
     },
@@ -52,6 +57,9 @@ CHARS = {
         # 備戰姿勢壓得很低，用站姿高度對齊會偏大；這個倍率是對照兩張圖的臉部大小量出來的
         'battle': {'file': '戰鬥動作表.png', 'cols': 4, 'rows': 2, 'poses': POSES_BATTLE, 'scale': 1.07},
         'seq': SEQ,
+        'walk8': cycle('行走動畫.png', WK8), 'run8': cycle('奔跑動畫圖.png', RUN8),
+        # 走路的第 4、8 格畫成抬膝跳起來（像在小跳步），放進循環會每一步都彈一下，所以跳過
+        'walk': ['wk1', 'wk2', 'wk3', 'wk5', 'wk6', 'wk7'],
     },
     'tico': {
         'dir': '提可',
@@ -66,8 +74,10 @@ CHARS = {
         # 她的「攻擊」格是舉燈放光（施法），揮杖往下砸的是戰鬥表的第 8 格：
         # 近戰一律用揮杖那格，魔法放出去的瞬間換成舉燈放光
         'swing': ['seq'], 'release': 'attack',
-        # 走路第 1 格（walkA）畫成閉眼，跳過
-        'seq': SEQ, 'walk': ['walkB', 'walkC', 'walkD', 'walkC'],
+        'seq': SEQ,
+        'walk8': cycle('行走動畫表.png', WK8),
+        # 走路的第 5、6 格眼睛半閉，改用姿勢相同的第 1、2 格代替
+        'walk': ['wk1', 'wk2', 'wk3', 'wk4', 'wk1', 'wk2', 'wk7', 'wk8'],
     },
 }
 
@@ -158,7 +168,7 @@ def cut_sheet(key, d, sc):
     arr = np.array(im); arr[..., 3] = clean_alpha(arr[..., 3]); a = arr[..., 3]
     lab, n = ndi.label(a > 40)
     cw, ch = W / sc['cols'], H / sc['rows']
-    boxes = {}; tops = {}
+    boxes = {}; tops = {}; steady = set(sc.get('steady', ()))
     objs = ndi.find_objects(lab); coms = ndi.center_of_mass(a > 40, lab, range(1, n + 1))
     for i, (sl, com) in enumerate(zip(objs, coms)):
         if (lab[sl] == i + 1).sum() < 30: continue                    # 雜點
@@ -177,7 +187,7 @@ def cut_sheet(key, d, sc):
             band = sa[int(h * 0.88):]; ax = ndi.center_of_mass(band)[1] if band.any() else sa.shape[1] / 2
         t = Image.fromarray(sub, 'RGBA'); tw, th = max(1, round(t.size[0] * SPRITE_SCALE)), max(1, round(t.size[1] * SPRITE_SCALE))
         tiles.append((pose, t.resize((tw, th), Image.LANCZOS), round(ax * SPRITE_SCALE, 1)))
-        if pose in SEQ_WALK: tops[pose] = ndi.center_of_mass(sa[:int(h * 0.5)])[1] * SPRITE_SCALE
+        if pose in steady: tops[pose] = ndi.center_of_mass(sa[:int(h * 0.5)])[1] * SPRITE_SCALE
     if tops:
         # 走路連續格：每格的腳位置都不同，用腳對位的話頭會左右晃。改成讓上半身不動，
         # 再整體平移到「平均起來和用腳對位一樣」的位置，這樣和站姿切換時也不會跳一下
@@ -202,14 +212,35 @@ def build_sheet(key, cfg, man):
         h0 = (hh['walk1'] + hh['walk2']) / 2; h1 = sum(t.size[1] for p, t, _ in extra if p in SEQ_WALK) / len(SEQ_WALK); k = cfg.get('seq_scale') or h0 / h1
         tiles += [(p, t.resize((max(1, round(t.size[0] * k)), max(1, round(t.size[1] * k))), Image.LANCZOS), round(ax * k, 1)) for p, t, ax in extra]
         print(f'  seq {len(extra)} 個連續格（縮放 {k:.2f}）')
-    pad = 2; aw = sum(t.size[0] + pad for _, t, _ in tiles) + pad; ah = max(t.size[1] for _, t, _ in tiles) + pad * 2
-    atlas = Image.new('RGBA', (aw, ah), (0, 0, 0, 0)); x = pad
+    # 走路／跑步循環表：走路用「走路對走路」的高度對齊；跑步身體前傾、高度不能比，所以沿用走路那張的倍率
+    kw = None; lift = {}
+    for name, label in (('walk8', '走路'), ('run8', '跑步')):
+        sc = cfg.get(name)
+        if not sc or not os.path.exists(os.path.join(d, sc['file'])): continue
+        extra = cut_sheet(key, d, sc); hh = dict((p, t.size[1]) for p, t, _ in tiles)
+        if name == 'walk8': kw = (hh['walk1'] + hh['walk2']) / 2 / (sum(t.size[1] for _, t, _ in extra) / len(extra))
+        k = sc.get('scale') or kw or 1.0
+        tiles += [(p, t.resize((max(1, round(t.size[0] * k)), max(1, round(t.size[1] * k))), Image.LANCZOS), round(ax * k, 1)) for p, t, ax in extra]
+        cfg.setdefault(name[:-1], sc['poses'])                     # 沒有另外指定就照順序播 8 格
+        if name == 'run8':
+            # 騰空格的腿是縮起來的，圖比較矮；照腳底對齊的話頭反而會往下掉。改成和著地格差不多高，讓腳離地
+            hs = sorted(round(t.size[1] * k) for p, t, _ in extra if p not in RUN_AIR); med = hs[len(hs) // 2]
+            for p, t, _ in extra:
+                if p in RUN_AIR: lift[p] = round(max(med * 0.05, med - t.size[1] * k))
+        print(f'  {name} {len(extra)} 格{label}循環（縮放 {k:.2f}）')
+    # 排進圖集：一列排滿就換行
+    pad = 2; x = y = pad; rowh = 0; aw = 0; pos = []
     for pose, t, ax in tiles:
-        atlas.paste(t, (x, pad)); frames[pose] = {'x': x, 'y': pad, 'w': t.size[0], 'h': t.size[1], 'ax': ax, 'ay': t.size[1]}; x += t.size[0] + pad
+        if x + t.size[0] + pad > ATLAS_W and x > pad: x = pad; y += rowh + pad; rowh = 0
+        pos.append((x, y)); x += t.size[0] + pad; rowh = max(rowh, t.size[1]); aw = max(aw, x)
+    ah = y + rowh + pad
+    atlas = Image.new('RGBA', (aw, ah), (0, 0, 0, 0))
+    for (pose, t, ax), (x, y) in zip(tiles, pos):
+        atlas.paste(t, (x, y)); frames[pose] = {'x': x, 'y': y, 'w': t.size[0], 'h': t.size[1], 'ax': ax, 'ay': t.size[1] + lift.get(pose, 0)}
     atlas.save(os.path.join(out, 'sheet.webp'), 'WEBP', quality=92, method=6)
     print(f'  sheet {len(tiles)} 個姿勢 -> sheet.webp {aw}x{ah} ({os.path.getsize(os.path.join(out, "sheet.webp")) // 1024} KB)')
     man['sheet'] = {'file': f'assets/{key}/sheet.webp', 'standH': frames['stand']['h'], 'frames': frames}
-    for k in ('show', 'swing', 'release', 'walk'):
+    for k in ('show', 'swing', 'release', 'walk', 'run'):
         if cfg.get(k): man['sheet'][k] = cfg[k]
 
 
