@@ -33,6 +33,17 @@ CHARS = {
         'sheet': {'file': '八姿態Q版劍士精靈圖組.png', 'cols': 4, 'rows': 2, 'poses': POSES8},
         'battle': {'file': '戰鬥動作表.png', 'cols': 4, 'rows': 2, 'poses': POSES_BATTLE},
     },
+    'ali': {
+        'dir': '阿栗',
+        'bust': {'normal': '森林斗篷的俏皮弓箭手.png', 'happy': '開心大笑的綠斗篷女弓手.png',
+                 'battle': '綠袍弓手的戰吼.png', 'hurt': '綠色斗篷弓手的疼痛瞬間.png'},
+        'face': {'cx': 0.49, 'cy': 0.49, 'r': 0.30},
+        # 站姿的高度含高馬尾，直接對齊到和諾雅一樣高的話身體會顯得小一號，所以整體放大一點
+        'show': 1.15,
+        'sheet': {'file': '奇幻精靈弓手動作表情精靈圖.png', 'cols': 4, 'rows': 2, 'poses': POSES8},
+        # 備戰姿勢壓得很低，用站姿高度對齊會偏大；這個倍率是對照兩張圖的臉部大小量出來的
+        'battle': {'file': '戰鬥動作表.png', 'cols': 4, 'rows': 2, 'poses': POSES_BATTLE, 'scale': 1.07},
+    },
 }
 
 
@@ -150,7 +161,7 @@ def build_sheet(key, cfg, man):
     bt = cfg.get('battle')
     if bt and os.path.exists(os.path.join(d, bt['file'])):
         # 戰鬥動作表的角色大小可能和第一張不同：用兩張的站姿高度對齊（ready 對 stand）
-        extra = cut_sheet(key, d, bt); h0 = dict((p, t) for p, t, _ in tiles)['stand'].size[1]; h1 = dict((p, t) for p, t, _ in extra)['ready'].size[1]; k = h0 / h1
+        extra = cut_sheet(key, d, bt); h0 = dict((p, t) for p, t, _ in tiles)['stand'].size[1]; h1 = dict((p, t) for p, t, _ in extra)['ready'].size[1]; k = bt.get('scale') or h0 / h1
         tiles += [(p, t.resize((max(1, round(t.size[0] * k)), max(1, round(t.size[1] * k))), Image.LANCZOS), round(ax * k, 1)) for p, t, ax in extra]
         print(f'  battle {len(extra)} 個戰鬥姿勢（縮放 {k:.2f}）')
     pad = 2; aw = sum(t.size[0] + pad for _, t, _ in tiles) + pad; ah = max(t.size[1] for _, t, _ in tiles) + pad * 2
@@ -160,6 +171,7 @@ def build_sheet(key, cfg, man):
     atlas.save(os.path.join(out, 'sheet.webp'), 'WEBP', quality=92, method=6)
     print(f'  sheet {len(tiles)} 個姿勢 -> sheet.webp {aw}x{ah} ({os.path.getsize(os.path.join(out, "sheet.webp")) // 1024} KB)')
     man['sheet'] = {'file': f'assets/{key}/sheet.webp', 'standH': frames['stand']['h'], 'frames': frames}
+    if cfg.get('show'): man['sheet']['show'] = cfg['show']
 
 
 def main():

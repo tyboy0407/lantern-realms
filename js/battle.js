@@ -562,12 +562,12 @@ class BattleScene {
       yield wt(cx.chain ? 4 : 10); return;
     }
     if (m === 'shot' || m === 'rain') {
-      this.move(u, u.hx + dir * 14, u.hy, 4); u.pose = 'windup';
+      this.move(u, u.hx + dir * 14, u.hy, 4); u.pose = m === 'rain' ? 'cast' : 'windup';
       if (f.charge) { fx.gather(u.x + dir * 12, u.y - 30, el || 'gold', 16); fx.circle(u.x, u.y + 2, el || 'gold', f.charge + 8); SE.charge(); yield wt(f.charge); } else yield wt(4);
       for (let i = 0; i < hitsN; i++) {
         const life = f.big ? 5 : 6;
         targets.forEach((t, j) => { const ty = t.y - t.h * 0.5; if (m === 'rain') fx.bolt(t.x - dir * (60 + rnd(50)), ty - 260, t.x, ty, life + 2, { el: el || 'phys', arrow: true, size: 4 }).delay = j; else fx.bolt(u.x + dir * 16, u.y - 30, t.x, ty, life, { el: el || 'phys', arrow: !f.big, size: f.big ? 10 : 4 }); });
-        u.pose = 'attack'; SE.arrow(); yield wt(life + (m === 'rain' ? 2 : 0));
+        u.pose = m === 'rain' ? 'cast' : 'attack2'; SE.arrow(); yield wt(life + (m === 'rain' ? 2 : 0));
         targets.forEach(t => strike(t, i, hitsN));
         if (i < hitsN - 1) yield wt(5);
       }

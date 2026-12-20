@@ -30,7 +30,7 @@ const Art = {
     let name = pose, sy = 1;
     if (pose === 'walk') name = ['walk1', 'stand', 'walk2', 'stand'][Math.floor(f / 5) % 4];
     else if (pose === 'stand' || pose === 'ready') sy = 1 + Math.sin(f * 0.07) * 0.012;   // 待機時輕微呼吸
-    const fr = m.frames[name] || m.frames.stand, k = SPRITE_H / m.standH * (o.scale || 1);
+    const fr = m.frames[name] || m.frames.stand, k = SPRITE_H / m.standH * (m.show || 1) * (o.scale || 1);
     ctx.save(); ctx.translate(x, y); ctx.scale((o.dir || 1) * k, k * sy);
     if (o.alpha != null) ctx.globalAlpha = o.alpha;
     if (o.flash) ctx.filter = 'brightness(2.2)';

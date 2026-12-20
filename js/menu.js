@@ -8,7 +8,7 @@ function goldBox(ctx, x, y) { panel(ctx, x, y, 130, 30, { r: 15 }); drawDust(ctx
 const instName = i => (WEAPONS[i.id] || ARMORS[i.id]).name + (i.plus ? ` +${i.plus}` : '');
 const itemData = id => WEAPONS[id] || ARMORS[id] || ITEMS[id];
 function lrActor(cur) { const n = G.party.length; if (Input.rep('left')) { SE.cursor(); return (cur + n - 1) % n; } if (Input.rep('right')) { SE.cursor(); return (cur + 1) % n; } return cur; }
-const INTRO = ['紙月港——靠「星燈」維繫燈火的港都。', { face: 'noa', exp: 'normal', text: '你是見習點燈人諾雅。\n掌燈人薇菈把自己關在燈塔頂端，港口的燈一盞盞暗了下去。' }, { face: 'noa', exp: 'battle', text: '諾雅「不能再等了。我去燈塔找她問清楚！」' }, '從左邊的門出發，穿過【紙月棧橋】，去燈塔找她吧。', '操作：←→ 移動　↑/A 跳躍　↓ 蹲下　Z 調查　X 選單\nShift 切換奔跑/步行　Ctrl 花 10 魔力讓全員回復'];
+const INTRO = ['紙月港——靠「星燈」維繫燈火的港都。', { face: 'noa', exp: 'normal', text: '你是見習點燈人諾雅。\n掌燈人薇菈把自己關在燈塔頂端，港口的燈一盞盞暗了下去。' }, { face: 'noa', exp: 'battle', text: '諾雅「不能再等了。我去燈塔找她問清楚！」' }, { face: 'ali', exp: 'happy', text: '阿栗「棧橋那一帶我最熟啦！帶路就交給我！」' }, '從左邊的門出發，穿過【紙月棧橋】，去燈塔找她吧。', '操作：←→ 移動　↑/A 跳躍　↓ 蹲下　Z 調查　X 選單\nShift 切換奔跑/步行　Ctrl 花 10 魔力讓全員回復'];
 
 class TitleScene {
   constructor() { this.i = 0; this.t = 0; }
