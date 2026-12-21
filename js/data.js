@@ -64,6 +64,9 @@ const SKILLS = {
   e_horn: { name: '霧笛', type: 'enemy', magic: true, pow: 0, scope: 'all', combo: 0, ap: 150, state: { id: 'sleep', bonus: -10 } },
   e_chain: { name: '錨鏈斬', type: 'enemy', ev: 30, pow: 175, scope: 'one', combo: 3, ap: 150, cn: ['錨鏈', '鏈斬'] }
 };
+// 屬性與光：火魔法命中會濺出火星（kindle：燈油 +1）；水與霧會打濕燈芯（damp：額外熄燈）
+for (const id in SKILLS) { const s = SKILLS[id]; if (s.type !== 'magic') continue; if (s.el === 'fire' && s.pow > 0 && !s.heal) { s.kindle = 1; s.desc += '　命中時燈油 +1'; } if (s.el === 'water') { s.damp = 1; s.desc += '　多耗 1 燈油'; } }
+SKILLS.e_chill.damp = 2; SKILLS.e_tide.damp = 2; SKILLS.e_horn.damp = 2; SKILLS.e_lull.damp = 1;
 const ARTS_BY_W = { sword: ['sw1', 'sw2', 'sw3', 'sw4', 'sw5', 'sw6'], bow: ['bw1', 'bw2', 'bw3', 'bw4', 'bw5', 'bw6'], staff: ['st1', 'st2', 'st3', 'st4', 'st5', 'st6'] };
 const MAGIC_BY_EL = { fire: ['fi1', 'fi2', 'fi3'], water: ['wa1', 'wa2', 'wa3'], wind: ['wi1', 'wi2', 'wi3'], earth: ['ea1', 'ea2', 'ea3'] };
 // 靈光機率表（萬分比）：難度 → 基礎值

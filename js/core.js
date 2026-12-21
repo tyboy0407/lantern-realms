@@ -196,6 +196,13 @@ class MessageScene {
   }
   draw(ctx) {
     const pg = this.pages[Math.min(this.i, this.pages.length - 1)], obj = pg && typeof pg === 'object', lines = String(obj ? pg.text : pg).split('\n');
+    if (obj && pg.dark) {      // 序章旁白：全黑底、置中的字，一頁一頁淡入
+      const a = Math.min(1, this.t / 14), y0 = H / 2 - lines.length * 17; ctx.fillStyle = '#0a0818'; ctx.fillRect(0, 0, W, H);
+      const g = ctx.createRadialGradient(W / 2, H / 2, 20, W / 2, H / 2, 300); g.addColorStop(0, 'rgba(255,200,110,0.10)'); g.addColorStop(1, 'rgba(255,200,110,0)'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+      ctx.save(); ctx.globalAlpha = a; lines.forEach((l, k) => text(ctx, l, W / 2, y0 + k * 34 + (1 - a) * 6, { size: 19, align: 'center', color: '#f4ead0' })); ctx.restore();
+      if (this.t > 20 && Math.floor(Game.frame / 20) % 2) text(ctx, '▼', W / 2, H - 46, { size: 12, color: COL.gold, align: 'center' });
+      return;
+    }
     const h = 34 + lines.length * 24, y = this.o.top ? 60 : H - h - 14;      // 對話框貼在畫面底部
     let named = false;
     if (obj && pg.face) { const e = Math.min(1, (this.ft || 0) / 9), k = 1 - (1 - e) * (1 - e); named = Art.bust(ctx, pg.face, pg.exp, 114 - (1 - k) * 26, this.o.top ? y + h - 4 : H + 8, this.o.top ? 336 : 352, { alpha: k }); }   // 立繪靠左邊緣，下緣超出畫面底部，身體才不會像斷在畫面裡

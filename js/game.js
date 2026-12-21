@@ -3,6 +3,12 @@
 let G = null;
 const SAVE_PREFIX = 'lanternRealms.v1.';
 const MAX_BAG = 8, MAX_MANA = 99, GEM_SLOTS = 4;
+// ───────── 燈火明暗 ─────────
+// 全隊共用的魔力就是燈油。亮度分四段（0 明亮、1 微光、2 昏暗、3 漆黑），戰鬥中每回合開始判定一次、整回合不變。
+// miss：物理單體攻擊的落空率（雙方）；os、flash：我方燃魂累積與靈光機率的倍率；dark：畫面暗角的濃度
+const LIGHT = { names: ['明亮', '微光', '昏暗', '漆黑'], min: [30, 15, 5, 0], miss: [0, 0, 15, 30], os: [1, 1, 1.25, 1.5], flash: [1, 1, 1.2, 1.5], dark: [0, 0.26, 0.58, 0.88], col: ['#ffe08a', '#f0b860', '#b98fd0', '#8a86b8'] };
+function lightTier(mana) { return mana >= LIGHT.min[0] ? 0 : mana >= LIGHT.min[1] ? 1 : mana >= LIGHT.min[2] ? 2 : 3; }
+function addMana(n) { G.sys.mana = clamp(G.sys.mana + n, 0, MAX_MANA); }
 
 const mkWeapon = id => ({ id, plus: 0, flv: 0, fpts: 0 });
 const mkArmor = id => ({ id, plus: 0, flv: 0, fpts: 0 });
@@ -50,7 +56,7 @@ function partyPower() { const p = partyActors(); return Math.round(p.reduce((t, 
 function usableArts(a) { if (!artsGemLv(a)) return []; const w = actorWType(a); return ARTS_BY_W[w].filter(s => a.skills.includes(s)); }
 function usableMagic(a) { const out = []; for (const el in MAGIC_BY_EL) { const lv = magicGemLv(a, el); if (lv) MAGIC_BY_EL[el].forEach(s => { if (SKILLS[s].lv <= lv) out.push(s); }); } return out; }
 function skillCost(a, sid) { const s = SKILLS[sid]; if (s.type === 'magic') return Math.max(1, s.cost - (magicGemLv(a, s.el) - 1)); return s.cost; }
-function recoverAll() { partyActors().forEach(a => { a.hp = a.mhp; a.sp = a.msp; }); }
+function recoverAll() { partyActors().forEach(a => { a.hp = a.mhp; a.sp = a.msp; a.pale = 0; }); }   // 回小屋休息：燃魂褪掉的顏色也一起回來
 function addMat(k, n) { G.mats[k] = Math.min(99999, (G.mats[k] || 0) + n); }
 function matText(n) { const hi = Math.floor(n / 4), lo = n % 4; return hi ? `${hi}組+${lo}` : String(lo); }
 function gemHolder(gid) { for (const a of partyActors()) if (a.gems.includes(gid)) return a; return null; }
@@ -125,7 +131,7 @@ function gainForge(inst, isWeapon) {
 function forgeCost(inst, isWeapon) { if (isWeapon) { const a = weaponAtk(inst); return Math.ceil(a * a / 5); } const d = armorDef(inst); return Math.ceil((d[0] + d[1]) * (d[0] + d[1]) / 10); }
 
 // 靈光（對應閃き）：回傳學到的技能 id 或 null
-function tryFlash(a, enemyRank, bossKind, usedSkill) {
+function tryFlash(a, enemyRank, bossKind, usedSkill, mul) {
   const glv = artsGemLv(a); if (!glv) return null;
   const s = SKILLS[usedSkill]; if (s.type === 'magic') return null;
   const w = actorWType(a), bonus = bossKind === 3 ? 3 : bossKind ? 2 : 1;
@@ -134,7 +140,7 @@ function tryFlash(a, enemyRank, bossKind, usedSkill) {
     if (a.skills.includes(sid)) continue;
     const diff = clamp(SKILLS[sid].fl * 2 + 3 - enemyRank - bonus, 0, 17);
     const rate = diff >= FLASH_TABLE.length ? 1 : FLASH_TABLE[diff];
-    if (rnd(10000) + 1 <= rate * flashRate / 10) { a.miss = 0; a.skills.push(sid); return sid; }
+    if (rnd(10000) + 1 <= rate * flashRate / 10 * (mul || 1)) { a.miss = 0; a.skills.push(sid); return sid; }
   }
   a.miss++; return null;
 }

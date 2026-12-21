@@ -23,7 +23,21 @@ const Art = {
   load(src) { const im = new Image(); im.src = src; this.img[src] = im; },
   get(src) { const im = this.img[src]; return im && im.complete && im.naturalWidth ? im : null; },
   man(key, part) { return typeof ART_MANIFEST !== 'undefined' && ART_MANIFEST[key] && ART_MANIFEST[key][part] || null; },
-  bustImg(key, exp) { const m = this.man(key, 'bust'); return m ? (this.get(m.files[exp || 'normal']) || this.get(m.files.normal)) : null; },
+  bustImg(key, exp) { const m = this.man(key, 'bust'), im = m ? (this.get(m.files[exp || 'normal']) || this.get(m.files.normal)) : null; return im ? this.paled(key, im) : null; },
+  // 燃魂的代價：角色每燃魂一次，立繪和頭像的顏色褪掉一點（actor.pale 0–5，回小屋休息歸零）。
+  // 褪色版畫在離屏畫布上快取，每張圖只留目前這一級，不會越存越多
+  paleCache: {},
+  paled(key, im) {
+    const a = typeof G !== 'undefined' && G && G.actors && G.actors[key], lv = a ? Math.min(5, a.pale || 0) : 0; if (!lv) return im;
+    const hit = this.paleCache[im.src]; if (hit && hit.lv === lv) return hit.cv;
+    try {
+      const cv = document.createElement('canvas'); cv.width = im.naturalWidth; cv.height = im.naturalHeight; const c = cv.getContext('2d');
+      c.drawImage(im, 0, 0); c.globalCompositeOperation = 'saturation'; c.globalAlpha = lv * 0.16; c.fillStyle = '#808080'; c.fillRect(0, 0, cv.width, cv.height);
+      c.globalCompositeOperation = 'source-atop'; c.globalAlpha = lv * 0.035; c.fillStyle = '#ffffff'; c.fillRect(0, 0, cv.width, cv.height);
+      c.globalCompositeOperation = 'destination-in'; c.globalAlpha = 1; c.drawImage(im, 0, 0);
+      this.paleCache[im.src] = { lv, cv }; return cv;
+    } catch (e) { return im; }
+  },
   hasBust(key) { return !!this.bustImg(key); },
   hasPose(key, pose) { const m = this.man(key, 'sheet'); return !!(m && m.frames[pose] && this.get(m.file)); },
   // 角色專屬的姿勢設定（swing：近戰每一下用哪幾格；release：魔法放出去時的姿勢），沒設定就回傳 null

@@ -8,7 +8,7 @@ function goldBox(ctx, x, y) { panel(ctx, x, y, 130, 30, { r: 15 }); drawDust(ctx
 const instName = i => (WEAPONS[i.id] || ARMORS[i.id]).name + (i.plus ? ` +${i.plus}` : '');
 const itemData = id => WEAPONS[id] || ARMORS[id] || ITEMS[id];
 function lrActor(cur) { const n = G.party.length; if (Input.rep('left')) { SE.cursor(); return (cur + n - 1) % n; } if (Input.rep('right')) { SE.cursor(); return (cur + 1) % n; } return cur; }
-const INTRO = ['紙月港——靠「星燈」維繫燈火的港都。', { face: 'noa', exp: 'normal', text: '你是見習點燈人諾雅。\n掌燈人薇菈把自己關在燈塔頂端，港口的燈一盞盞暗了下去。' }, { face: 'noa', exp: 'battle', text: '諾雅「不能再等了。我去燈塔找她問清楚！」' }, { face: 'ali', exp: 'happy', text: '阿栗「棧橋那一帶我最熟啦！帶路就交給我！」' }, { face: 'tico', exp: 'normal', text: '緹可「燈油和藥水都準備好了……請、請讓我也一起去。」' }, '從左邊的門出發，穿過【紙月棧橋】，去燈塔找她吧。', '操作：←→ 移動　↑/A 跳躍　↓ 蹲下　Z 調查　X 選單\nShift 切換奔跑/步行　Ctrl 花 10 魔力讓全員回復'];
+// 開場文字 INTRO 在 story.js
 
 class TitleScene {
   constructor() { this.i = 0; this.t = 0; }
@@ -38,7 +38,7 @@ class TitleScene {
 
 class MainMenu {
   constructor() { this.i = 0; this.overlay = true; }
-  items() { return [{ label: '地圖移動', help: '前往已開放的地圖或回到小屋（會回復全員）', go: () => new MapSelectScene() }, { label: '晶石', help: '裝備或升級晶石。晶石決定能用的武技、魔法與被動效果', go: () => new GemScene() }, { label: '道具', help: '查看消耗品、素材、配方與庫存裝備', go: () => new ItemScene() }, { label: '裝備', help: '更換武器、防具、飾品', go: () => new EquipScene() }, { label: '戰術', help: '設定最多 3 個戰術。戰鬥中輪到隊長時可用 ←→ 切換', go: () => new TacticsScene() }, { label: '狀態', help: '查看能力值、熟練度與已學會的技能', go: () => new StatusScene() }, { label: '存檔', help: '把目前進度寫入存檔格', go: () => new SaveScene('save') }, { label: '讀檔', help: '讀取存檔', go: () => new SaveScene('load') }, { label: '回標題', help: '回到標題畫面（未存檔的進度會保留在自動存檔）', go: null }]; }
+  items() { return [{ label: '地圖移動', help: '前往已開放的地圖或回到小屋（會回復全員）', go: () => new MapSelectScene() }, { label: '晶石', help: '裝備或升級晶石。晶石決定能用的武技、魔法與被動效果', go: () => new GemScene() }, { label: '道具', help: '查看消耗品、素材、配方與庫存裝備', go: () => new ItemScene() }, { label: '裝備', help: '更換武器、防具、飾品', go: () => new EquipScene() }, { label: '戰術', help: '設定最多 3 個戰術。戰鬥中輪到隊長時可用 ←→ 切換', go: () => new TacticsScene() }, { label: '狀態', help: '查看能力值、熟練度與已學會的技能', go: () => new StatusScene() }, { label: '手記', help: '點燈人手記：這個世界、戰鬥的要點，還有遇過的怪物', go: () => new JournalScene() }, { label: '存檔', help: '把目前進度寫入存檔格', go: () => new SaveScene('save') }, { label: '讀檔', help: '讀取存檔', go: () => new SaveScene('load') }, { label: '回標題', help: '回到標題畫面（未存檔的進度會保留在自動存檔）', go: null }]; }
   update() {
     const it = this.items(); this.i = moveCursor(this.i, it.length);
     if (Input.press('cancel')) { SE.cancel(); Scenes.pop(); return; }
@@ -60,7 +60,7 @@ class MapSelectScene {
     if (Input.press('ok')) { SE.ok(); const id = this.list[this.i], m = MAPS[id]; recoverAll(); if (!m.hub) G.sys.mana = Math.min(MAX_MANA, m.manaBase + rnd(9)); Scenes.stack = [Field]; Field.mapId = null; Field.loadRoom(id, m.entrance, m.hub ? 20 : 26, -1); }
   }
   draw(ctx) {
-    dim(ctx); helpBar(ctx, '選擇目的地。出發時全員回復，魔力會重設為該地圖的基礎值。');
+    dim(ctx); helpBar(ctx, '選擇目的地。出發時全員回復，魔力（燈油）會重設為該地圖的基礎值。');
     const w = WORLDS.harbor; panel(ctx, 14, 48, 612, 92);
     text(ctx, w.name, 36, 76, { size: 24, bold: true, color: COL.coral }); text(ctx, `掌燈人：${w.keeper}　星燈：${w.lantern}`, 36, 108, { size: 12, color: COL.dim });
     text(ctx, '燈輝（世界的價值）', 300, 70, { size: 11, color: COL.gold }); gauge(ctx, 300, 82, 200, 10, G.sys.worth.harbor / 999, COL.gold); text(ctx, Math.floor(G.sys.worth.harbor / 10) + '%', 610, 86, { size: 18, bold: true, align: 'right' });
@@ -71,7 +71,7 @@ class MapSelectScene {
     const m = MAPS[this.list[this.i]]; panel(ctx, 326, 150, 300, 200);
     text(ctx, m.name, 346, 176, { size: 17, bold: true, color: '#fff3c4' });
     if (m.hub) { ['可以使用工作台製作、強化裝備，', '並查看已獲得的星燈特權。', '回到小屋時全員回復。'].forEach((l, k) => text(ctx, l, 346, 210 + k * 22, { size: 13 })); }
-    else { [['魔力基礎值', `${m.manaBase}〜${m.manaBase + 8}`], ['魔力回復量', `+${m.manaPlus} / 回合`], ['探索率', exploreRate(this.list[this.i]) + '%'], ['出沒', m.enemies.map(e => ENEMIES[e[0]].name).join('・')]].forEach((r, k) => { text(ctx, r[0], 346, 210 + k * 26, { size: 12, color: COL.gold }); text(ctx, r[1], 612, 210 + k * 26, { size: 13, align: 'right' }); }); }
+    else { [['魔力基礎值', `${m.manaBase}〜${m.manaBase + 8}`], ['起始亮度', [...new Set([lightTier(m.manaBase), lightTier(m.manaBase + 8)])].map(t => LIGHT.names[t]).join('〜')], ['魔力回復量', `+${m.manaPlus} / 回合`], ['探索率', exploreRate(this.list[this.i]) + '%'], ['出沒', m.enemies.map(e => ENEMIES[e[0]].name).join('・')]].forEach((r, k) => { text(ctx, r[0], 346, 206 + k * 25, { size: 12, color: COL.gold }); text(ctx, r[1], 612, 206 + k * 25, { size: 13, align: 'right' }); }); }
     goldBox(ctx, 496, 360);
   }
 }
@@ -280,5 +280,30 @@ class LanternScene {
     const p = PRIVS[ks[this.i]]; panel(ctx, 276, 48, 350, 200); text(ctx, p.name, 296, 78, { size: 19, bold: true, color: '#fff3c4' }); text(ctx, `來源：${p.owner}`, 296, 104, { size: 12, color: COL.dim }); wrapText(ctx, p.desc, 296, 136, 310, 22, 14);
     panel(ctx, 14, 258, 612, 110); text(ctx, '紀錄', 34, 278, { size: 11, bold: true, color: COL.gold });
     [['戰鬥次數', G.sys.battles], ['擊退的敵人', G.sys.kills], ['世界敵 Rank', G.sys.rank], ['紙月港燈輝', Math.floor(G.sys.worth.harbor / 10) + '%']].forEach((r, k) => { text(ctx, r[0], 40 + (k % 2) * 300, 304 + Math.floor(k / 2) * 28, { size: 13 }); text(ctx, String(r[1]), 300 + (k % 2) * 300, 304 + Math.floor(k / 2) * 28, { size: 15, align: 'right', bold: true }); });
+  }
+}
+
+// 點燈人手記：左邊條目、右邊內文。怪物要打倒過才會出現
+class JournalScene {
+  constructor() { this.overlay = true; this.i = 0; }
+  update() { this.i = moveCursor(this.i, JOURNAL.length); if (Input.press('cancel') || Input.press('ok')) { SE.cancel(); Scenes.pop(); } }
+  draw(ctx) {
+    dim(ctx); const known = JOURNAL.map(e => e.cat !== 'foe' || foeKnown(e.id)), foes = JOURNAL.filter(e => e.cat === 'foe');
+    helpBar(ctx, `點燈人手記　遭遇紀錄 ${foes.filter(e => foeKnown(e.id)).length} / ${foes.length}　↑↓ 選擇　X 返回`);
+    panel(ctx, 14, 48, 214, 420);
+    drawList(ctx, 26, 58, 192, JOURNAL.map((e, k) => ({ label: known[k] ? (e.name || ENEMIES[e.id].name) : '？？？', right: JOURNAL_CAT[known[k] && e.tag || e.cat].name, rcolor: JOURNAL_CAT[known[k] && e.tag || e.cat].color, dim: !known[k] })), this.i, { rh: 25, size: 14, max: 16 });
+    const e = JOURNAL[this.i], ok = known[this.i], cat = JOURNAL_CAT[ok && e.tag || e.cat]; panel(ctx, 238, 48, 388, 420);
+    text(ctx, cat.name, 258, 70, { size: 11, bold: true, color: cat.color });
+    text(ctx, ok ? (e.name || ENEMIES[e.id].name) : '？？？', 258, 96, { size: 20, bold: true, color: '#fff3c4' });
+    if (!ok) { text(ctx, '還沒有遇過。', 258, 136, { size: 14, color: COL.dim }); return; }
+    let y = 132; for (const para of e.text.split('\n')) y = wrapText(ctx, para, 258, y, 348, 22, 14) + 30;
+    if (e.cat === 'foe') {
+      const d = ENEMIES[e.id], el = d.el || {}, seen = (G.sys.elSeen || {})[e.id] || {}, ks = Object.keys(el).filter(k => EL_NAMES[k] && el[k] !== 100 && (G.sys.priv.tide || seen[k]));
+      const w = ks.filter(k => el[k] > 100).map(k => EL_NAMES[k]), r = ks.filter(k => el[k] < 100).map(k => EL_NAMES[k]);
+      text(ctx, '弱點', 258, 424, { size: 11, color: COL.gold }); text(ctx, w.length ? w.join('・') : '還不清楚', 292, 424, { size: 13 });
+      text(ctx, '抵抗', 258, 446, { size: 11, color: COL.gold }); text(ctx, r.length ? r.join('・') : '還不清楚', 292, 446, { size: 13 });
+      text(ctx, `擊退 ${(G.sys.slain || {})[e.id] || (d.boss ? 1 : 0)} 次`, 420, 446, { size: 11, color: COL.dim });
+      const k = d.boss ? 0.5 : 1.3; ctx.save(); ctx.translate(556, 448); ctx.scale(k, k); shadow(ctx, 0, 2, d.boss ? 40 : 16, 0.25); drawEnemy(ctx, d.draw, 0, 0, { t: Game.frame, dir: 1 }); ctx.restore();
+    }
   }
 }

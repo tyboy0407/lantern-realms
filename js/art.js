@@ -205,12 +205,24 @@ function drawBlocks(ctx, g, camX, theme) {
   }
 }
 // 魔力燈球（左上角 HUD）
-function drawManaOrb(ctx, x, y, mana, plus) {
-  ell(ctx, x, y, 29, 29, COL.navy); ctx.lineWidth = 3; ctx.strokeStyle = COL.gold; ctx.beginPath(); ctx.arc(x, y, 28, 0, 7); ctx.stroke();
-  ctx.save(); ctx.beginPath(); ctx.arc(x, y, 24, 0, 7); ctx.clip(); const lv = 24 - 48 * mana / MAX_MANA; const g = ctx.createLinearGradient(0, y - 24, 0, y + 24); g.addColorStop(0, '#7fd6ff'); g.addColorStop(1, '#3f6fd8'); ctx.fillStyle = g;
-  ctx.beginPath(); ctx.moveTo(x - 26, y + 26); for (let i = -26; i <= 26; i += 4) ctx.lineTo(x + i, y + lv + Math.sin(Game.frame * 0.08 + i * 0.3) * 1.5); ctx.lineTo(x + 26, y + 26); ctx.fill(); ctx.restore();
-  text(ctx, 'MANA', x, y - 16, { size: 8, align: 'center', bold: true, color: '#fff', outline: COL.navy });
-  text(ctx, String(mana), x, y + 3, { size: 21, align: 'center', bold: true, outline: COL.navy, ow: 4 });
-  if (plus != null) { rr(ctx, x - 16, y + 20, 32, 14, 7); ctx.fillStyle = COL.gold; ctx.fill(); text(ctx, '+' + plus, x, y + 27, { size: 10, align: 'center', bold: true, color: COL.navy }); }
+// 燈油（全隊共用的魔力）：畫成一盞燈籠，火焰大小跟著亮度分四段。
+// o: { light 這回合的亮度（沒給就照燈油算）, next 預估下回合的亮度, jump 亮度剛改變後經過的格數 }
+function drawManaOrb(ctx, x, y, mana, plus, o) {
+  o = o || {}; const L = o.light != null ? o.light : lightTier(mana), f = Game.frame, jp = o.jump != null && o.jump >= 0 && o.jump < 26 ? Math.sin(o.jump / 26 * Math.PI) : 0;
+  ctx.fillStyle = '#b98b3a'; rr(ctx, x - 9, y - 35, 18, 7, 3); ctx.fill(); rr(ctx, x - 11, y + 26, 22, 6, 3); ctx.fill();          // 燈籠的蓋子與底座
+  ell(ctx, x, y, 29, 29, COL.navy);
+  ctx.save(); ctx.beginPath(); ctx.arc(x, y, 26, 0, 7); ctx.clip();
+  const g = ctx.createRadialGradient(x, y - 6, 0, x, y - 6, 34); g.addColorStop(0, `rgba(255,214,120,${[0.9, 0.62, 0.34, 0.1][L] + jp * 0.1})`); g.addColorStop(0.6, `rgba(240,140,70,${[0.42, 0.26, 0.12, 0.03][L]})`); g.addColorStop(1, 'rgba(40,30,80,0)'); ctx.fillStyle = g; ctx.fillRect(x - 30, y - 30, 60, 60);
+  const fh = [31, 23, 14, 6][L] * (1 + jp * 0.4), fw = [12, 10, 7, 3.5][L], fy = y + 5, sway = Math.sin(f * 0.23) * 1.6 + Math.sin(f * 0.41) * 1.1;
+  const flame = (k, col) => { ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(x - fw * k, fy); ctx.quadraticCurveTo(x - fw * 1.15 * k, fy - fh * 0.5 * k, x + sway * k, fy - fh * k); ctx.quadraticCurveTo(x + fw * 1.15 * k, fy - fh * 0.5 * k, x + fw * k, fy); ctx.quadraticCurveTo(x, fy + 5 * k, x - fw * k, fy); ctx.fill(); };
+  flame(1, L === 3 ? '#b0623a' : '#ff9d3c'); flame(0.58, L === 3 ? '#e09a5a' : '#fff3c4');
+  ctx.restore();
+  ctx.lineWidth = 3; ctx.strokeStyle = COL.gold; ctx.beginPath(); ctx.arc(x, y, 28, 0, 7); ctx.stroke();
+  text(ctx, String(mana), x, y + 13, { size: 16, align: 'center', bold: true, outline: COL.navy, ow: 4 });
+  if (plus != null) { rr(ctx, x - 16, y + 22, 32, 13, 6); ctx.fillStyle = COL.gold; ctx.fill(); text(ctx, '+' + plus, x, y + 28.5, { size: 10, align: 'center', bold: true, color: COL.navy }); }
+  // 亮度名稱；下回合會改變時寫成「明亮→微光」
+  const chg = o.next != null && o.next !== L, s = LIGHT.names[L] + (chg ? '→' + LIGHT.names[o.next] : ''), w = chg ? 68 : 40, px = Math.max(3, x - w / 2);
+  rr(ctx, px, y + 38, w, 16, 8); ctx.fillStyle = 'rgba(20,16,40,0.9)'; ctx.fill(); ctx.lineWidth = 1.2; ctx.strokeStyle = LIGHT.col[chg ? o.next : L]; ctx.stroke();
+  text(ctx, s, px + w / 2, y + 46, { size: 10, align: 'center', bold: true, color: LIGHT.col[chg ? o.next : L] });
 }
 function drawDust(ctx, x, y, r) { ctx.save(); ctx.translate(x, y); ctx.rotate(Game.frame * 0.03); ctx.fillStyle = '#9fe8ff'; ctx.beginPath(); for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, rr2 = i % 2 ? r * 0.45 : r; ctx.lineTo(Math.cos(a) * rr2, Math.sin(a) * rr2); } ctx.fill(); ell(ctx, 0, 0, r * 0.3, r * 0.3, '#fff'); ctx.restore(); }

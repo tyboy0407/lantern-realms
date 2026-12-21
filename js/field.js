@@ -213,7 +213,7 @@ class FieldScene {
   }
   startBoss(s) {
     const id = s.id, d = ENEMIES[id];
-    const lines = id === 'bell' ? ['巨大的銅鐘擋住了通往燈塔的棧道。', '潮鐘守衛「……未持星燈者，不得通行……」', { face: 'noa', exp: 'battle', text: '諾雅「擋路的話，就只好請你讓開了！」' }, { face: 'ali', exp: 'battle', text: '阿栗「這麼大的靶子，閉著眼睛都射得中！」' }, { face: 'tico', exp: 'battle', text: '緹可「我、我也會努力的……！」' }] : ['燈塔頂端，潮汐之燈在霧中靜靜燃燒。', `薇菈「想點亮這座港的人，可不只你一個。」\n薇菈「讓我看看，你配不配得上這盞燈。」`, { face: 'noa', exp: 'battle', text: '諾雅「那就請妳看清楚了——！」' }, `（目前紙月港的燈輝 ${Math.floor(G.sys.worth.harbor / 10)}%　→　薇菈的 Rank ${keeperRank('harbor')}）`];
+    const lines = id === 'bell' ? STORY.bellBefore() : STORY.velaBefore().concat([`（目前紙月港的燈輝 ${Math.floor(G.sys.worth.harbor / 10)}%　→　薇菈的 Rank ${keeperRank('harbor')}）`]);
     this.busy = 2; Scenes.push(new MessageScene(lines, () => this.startBattle([id], false, id)));
   }
   afterBattle(res, info, boss) {
@@ -221,15 +221,16 @@ class FieldScene {
     if (res === 'lose') { this.goHub(['全員倒下了……', { face: 'noa', exp: 'hurt', text: '諾雅「嗚……還不夠強……」' }, { face: 'ali', exp: 'hurt', text: '阿栗「痛痛痛……下次絕對不會射偏了。」' }, { face: 'tico', exp: 'hurt', text: '緹可「對不起……我的魔法還不夠……」' }, '醒來時，已經被送回了點燈人小屋。\n（生命與精神已回復）']); return; }
     this.symbols = this.symbols.filter(s => s.kind === 'boss' && res !== 'win'); this.troop = null;
     if (res !== 'win') return;
+    { const sl = G.sys.slain || (G.sys.slain = {}); info.ids.forEach(id => { sl[id] = (sl[id] || 0) + 1; }); }      // 手記：打倒過的怪物才會有條目
     if (!boss) { const n = info.ids.filter(id => !ENEMIES[id].boss).length; G.sys.kills += n; worthDown(world, 20 * n); return; }   // 每擊破一隻雜魚：燈輝 −2%
     G.sys.flags['boss_' + boss] = true;
     if (boss === 'bell') {
       const lanterns = Object.keys(G.sys.priv).filter(k => k !== 'leap').length;
       G.sys.mapRank.pier = mapRank('pier'); G.sys.cleared.pier = true; G.sys.rank++; G.sys.priv.leap = true; worthDown(world, 380 - lanterns * 10);
-      Scenes.push(new MessageScene(['潮鐘守衛沉入了海中，棧道恢復了平靜。', { face: 'noa', exp: 'happy', text: '諾雅「贏了！這樣就能去燈塔了！」' }, { face: 'ali', exp: 'happy', text: '阿栗「看到沒！最後那一箭可是我的功勞！」' }, { face: 'tico', exp: 'happy', text: '緹可「太好了……大家都沒事！」' }, '獲得特權【躍動的祝福】！\n・空中再按一次 ↑ 可以二段跳\n・空中按 Z 或 ↓ 可以俯衝踢', '用俯衝踢踢中比自己弱的敵人可以直接擊退；\n踢中較強的敵人則能搶得先機。', '戰鬥中也多了【追擊】：普通攻擊命中後，\n看準目標腳下的計時條按 Z，就能再補上一刀（最多兩次）。', `世界的敵人 Rank 上升了（→ ${G.sys.rank}）。\n新地圖【霧笛燈塔】開放了！`, `紙月港的燈輝下降到 ${Math.floor(G.sys.worth.harbor / 10)}%。\n燈輝越低，掌燈人越弱——多擊退一些敵人再去挑戰吧。`]));
+      Scenes.push(new MessageScene(STORY.bellAfter().concat(['獲得特權【躍動的祝福】！\n・空中再按一次 ↑ 可以二段跳\n・空中按 Z 或 ↓ 可以俯衝踢', '用俯衝踢踢中比自己弱的敵人可以直接擊退；\n踢中較強的敵人則能搶得先機。', '戰鬥中也多了【追擊】：普通攻擊命中後，\n看準目標腳下的計時條按 Z，就能再補上一刀（最多兩次）。', `世界的敵人 Rank 上升了（→ ${G.sys.rank}）。\n新地圖【霧笛燈塔】開放了！`, `紙月港的燈輝下降到 ${Math.floor(G.sys.worth.harbor / 10)}%。\n燈輝越低，掌燈人越弱——多擊退一些敵人再去挑戰吧。`])));
     } else if (boss === 'vela') {
       G.sys.mapRank.tower = mapRank('tower'); G.sys.cleared.tower = true; G.sys.priv.tide = true;
-      Scenes.push(new MessageScene(['薇菈「……哈，看來這座港有了新的點燈人。」', { face: 'noa', exp: 'happy', text: '諾雅「從今天起，紙月港的燈就交給我吧！」' }, '獲得星燈【潮汐之燈】！\n・戰鬥結束後自動回復全員生命\n・戰鬥中可以預見行動順序與敵人弱點', '——紙月港的故事暫時告一段落——\n感謝遊玩這個雛型！', '你可以繼續在這個世界鍛鍊、收集配方與晶石。']));
+      Scenes.push(new MessageScene(STORY.velaAfter().concat(['獲得星燈【潮汐之燈】！\n・戰鬥結束後自動回復全員生命\n・戰鬥中可以預見行動順序與敵人弱點', '——紙月港的故事暫時告一段落——\n感謝遊玩這個雛型！', '你可以繼續在這個世界鍛鍊、收集配方與晶石。'])));
     }
     Save.auto();
   }
@@ -270,6 +271,9 @@ class FieldScene {
     else { if (this.stairUp()) hint = 'Z：上樓'; if (this.stairDown()) hint = (hint ? hint + '　' : '') + '↓：下樓'; if ((this.room.chest && !G.sys.chests[this.room.chest] && Math.abs(p.px - (14 * TILE + 16)) < 44) || (this.chestSym && Math.abs(p.px - this.chestSym.px) < 44)) hint = 'Z：打開寶箱'; }
     if (hint) { ctx.font = 'bold 12px ' + FONT; const w = ctx.measureText(hint).width + 20; rr(ctx, px - w / 2, sy(p.alt) - 82, w, 20, 10); ctx.fillStyle = 'rgba(28,34,66,0.9)'; ctx.fill(); text(ctx, hint, px, sy(p.alt) - 72, { size: 12, bold: true, align: 'center', color: COL.gold }); }
     for (const q of this.pops) { ctx.globalAlpha = q.t < 44 ? 1 : 1 - (q.t - 44) / 16; text(ctx, q.s, q.px - cam, sy(q.alt) - q.t * 0.6, { size: 13, bold: true, align: 'center', color: q.color, outline: COL.ink, ow: 3 }); ctx.globalAlpha = 1; }
+    // 燈油少的時候，跑地圖也會跟著暗下來（以隊長為中心留一圈光）
+    { const ta = hub ? 0 : LIGHT.dark[lightTier(G.sys.mana)] * 0.85; this.darkA = this.darkA == null ? ta : this.darkA + (ta - this.darkA) * 0.05;
+      if (this.darkA > 0.01) { const cy = sy(p.alt) - 30, g = ctx.createRadialGradient(px, cy, 60, px, cy, 430); g.addColorStop(0, 'rgba(10,8,26,0)'); g.addColorStop(1, `rgba(10,8,26,${this.darkA})`); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); } }
     this.drawHUD(ctx, hub);
     if (this.fade > 0) { ctx.fillStyle = `rgba(16,12,30,${this.fade / 12})`; ctx.fillRect(0, 0, W, H); }
   }
