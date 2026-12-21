@@ -89,7 +89,7 @@ function calcDamage(u, t, sk, o) {
   return { dmg: Math.min(65535, Math.max(1, Math.round(d))), crit, magic, el: elr, elk: sk.el || (magic ? 'none' : 'phys') };
 }
 
-const Battle = { cur: null, tac() { const b = this.cur; if (!b || !b.party[0].alive) return TACTICS.free; return TACTICS[G.sys.tacEquip[G.sys.tac]] || TACTICS.free; } };
+const Battle = { cur: null, tac() { const b = this.cur; if (!TACTICS_ON || !b || !b.party[0].alive) return TACTICS.free; return TACTICS[G.sys.tacEquip[G.sys.tac]] || TACTICS.free; } };
 
 const BSPEED = [1, 1.5, 2.4], BSPEED_NAME = ['普通', '快速', '極速'];   // 戰鬥速度（A 鍵切換，只影響行動演出）
 
@@ -206,7 +206,7 @@ class BattleScene {
     // 燈火：這回合的亮度現在定下來，之後不管燒掉多少燈油都等下回合才變
     { const nl = lightTier(G.sys.mana), old = this.light; this.light = nl;
       if (this.turn > 1 && nl !== old) { this.say(`燈火轉${nl > old ? '暗' : '亮'}——${LIGHT.names[nl]}`, 70); this.lightT = this.rt; SE.tone(nl > old ? 330 : 392, 0.3, 'sine', 0.07, nl > old ? -150 : 200); }
-      else if (this.turn === 1 && nl >= 2) { this.say(`燈火${LIGHT.names[nl]}——看不清敵人的動作`, 80); this.lightT = this.rt; } }
+      else if (this.turn === 1 && nl >= 2) { this.say(`燈火${LIGHT.names[nl]}——${G.sys.priv.sight ? '看不清敵人的動作' : '攻擊容易落空'}`, 80); this.lightT = this.rt; } }
     // 敵方的行動（招式）在我方輸入之前就決定；目標則等我方輸入完才決定
     this.eActs = []; let allMagic = false;
     for (const e of this.alive('e')) {
@@ -394,7 +394,7 @@ class BattleScene {
       ci = Math.min(ci, cmds.length - 1); let hov = -1;
       const r = yield* this.pick(cmds.length, ci, i => {
         if (i !== hov) { hov = i; this.previewOrder({ b, guard: cmds[i].id === 'guard' }); }
-        this.ui = { actor: b, cmd: { items: cmds, idx: i }, help: cmds[i].help + (b.os >= 100 ? '　【Ctrl：燃魂】' : ''), tacHint: leader, shiftMenu: Input.hold('shift') && !shiftIgnore };
+        this.ui = { actor: b, cmd: { items: cmds, idx: i }, help: cmds[i].help + (b.os >= 100 ? '　【Ctrl：燃魂】' : ''), tacHint: TACTICS_ON && leader, shiftMenu: Input.hold('shift') && !shiftIgnore };
       }, () => {
         // Shift：放開＝重複上回合；按住再按方向＝全員指令
         if (shiftIgnore) { if (!Input.hold('shift')) shiftIgnore = false; }
@@ -406,7 +406,7 @@ class BattleScene {
           if (Input.press('up')) { shiftUsed = true; const l = this.party.filter(q => q.alive && q.os >= 100); if (l.length) l.forEach((q, k) => this.doOS(q, k > 0)); else SE.buzz(); }
         } else if (shiftWas) { shiftWas = false; if (!shiftUsed) return 'repeat'; shiftUsed = false; }
         if (Input.press('ctrl')) { if (b.os >= 100) this.doOS(b); else SE.buzz(); }
-        if (leader && !Input.hold('shift') && !shiftIgnore && (Input.press('left') || Input.press('right'))) { const n = G.sys.tacEquip.length; G.sys.tac = (G.sys.tac + (Input.press('right') ? 1 : n - 1)) % n; SE.cursor(); this.previewOrder(); this.say('戰術：' + Battle.tac().name, 50); }
+        if (TACTICS_ON && leader && !Input.hold('shift') && !shiftIgnore && (Input.press('left') || Input.press('right'))) { const n = G.sys.tacEquip.length; G.sys.tac = (G.sys.tac + (Input.press('right') ? 1 : n - 1)) % n; SE.cursor(); this.previewOrder(); this.say('戰術：' + Battle.tac().name, 50); }
       });
       if (r === 'repeat' || r === 'auto' || r === 'allguard') return r;
       if (r === -1) return 'back';
@@ -776,7 +776,7 @@ class BattleScene {
         if (e.fled) continue;
         gold += Math.max(1, Math.round(e.rank * 3 * e.d.coef / 10 * (100 + gem + rnd(20)) / 100));
         for (const d of e.d.drops) if (rnd(1000) < d.rate) drops[d.mat] = (drops[d.mat] || 0) + e.rank;
-        if (e.d.tactic && !G.sys.tactics.includes(e.d.tactic)) tactic = e.d.tactic;
+        if (TACTICS_ON && e.d.tactic && !G.sys.tactics.includes(e.d.tactic)) tactic = e.d.tactic;
       }
       if (chance(6 + this.maxRank)) { const pool = Object.keys(RECIPES).filter(r => !G.recipes.includes(r) && (WEAPONS[r] || ARMORS[r] || ITEMS[r]).rank <= Math.floor(this.maxRank / 2) + 1); if (pool.length) recipe = pick(pool); }
       G.gold = Math.min(9999999, G.gold + gold); for (const k in drops) addMat(k, drops[k]);
@@ -847,14 +847,15 @@ class BattleScene {
     ctx.fillStyle = g; ctx.fillRect(-90, -90, W + 180, H + 180);
     ctx.save(); ctx.globalCompositeOperation = 'lighter'; const w = ctx.createRadialGradient(cx, cy + 40, 0, cx, cy + 40, 130); w.addColorStop(0, `rgba(255,200,110,${a * 0.16})`); w.addColorStop(1, 'rgba(255,200,110,0)'); ctx.fillStyle = w; ctx.fillRect(cx - 140, cy - 100, 280, 280); ctx.restore();
   }
-  // 敵人的生命條、狀態與意圖。亮度決定看得到多少：明亮＝招式名、微光＝只有類型、昏暗以下＝「？」；生命條在昏暗時只剩約略，漆黑時看不到
+  // 敵人的生命條、狀態與意圖。生命條在昏暗時只剩約略，漆黑時看不到。
+  // 意圖要有特權「見心之燈」（G.sys.priv.sight）才看得到，再照亮度分級：明亮＝招式名、微光＝只有類型、昏暗以下＝「？」
   drawEnemyInfo(ctx, b) {
     if (!b.alive || b.gone || b.fade <= 0) return;
     const L = this.light, bx = b.hx - 22, by = b.hy + 8;
     if (L <= 1) { if (b.gHp != null) gauge(ctx, bx, by, 44, 5, b.gHp / b.mhp, '#fff'); gauge(ctx, bx, by, 44, 5, b.hp / b.mhp, COL.hp, b.gHp != null ? 'rgba(0,0,0,0)' : null); }
     else if (L === 2) { const r = b.hp / b.mhp; text(ctx, r > 0.6 ? '充足' : r > 0.25 ? '一半' : '危險', b.hx, by + 3, { size: 10, bold: true, align: 'center', color: r > 0.6 ? '#8ff0a0' : r > 0.25 ? '#ffd678' : '#ff9a8a', outline: COL.navy, ow: 3 }); }
     this.drawStates(ctx, b, b.x, b.y - b.h - 10); if (b.osActive) text(ctx, '燃魂', b.hx, b.hy + 22, { size: 10, align: 'center', color: COL.os, outline: COL.navy });
-    if (this.result || (this.phase !== 'input' && this.phase !== 'act')) return;
+    if (!G.sys.priv.sight || this.result || (this.phase !== 'input' && this.phase !== 'act')) return;
     const acts = this.plan.filter(e => e.user === b && e.st !== 2 && (e.kind === 'skill' || e.kind === 'flee')); if (!acts.length) return;
     const chips = L >= 2 ? [{ s: '？', c: '#8a86b8' }] : acts.map(e => { const sk = SKILLS[e.sid], mg = sk.type === 'magic' || !!sk.magic, c = e.kind === 'flee' ? '#c8c8e8' : mg ? '#8ab4ff' : '#ffb08a'; return { s: e.kind === 'flee' ? (L ? '？' : '逃走') : L ? (mg ? '魔法' : '物理') + '・' + (sk.scope === 'all' ? '全體' : '單體') : sk.name, c, now: e.st === 1 }; });
     ctx.font = 'bold 11px ' + FONT; const bob = this.phase === 'input' ? Math.sin(this.rt * 0.12 + b.hx) * 1.5 : 0;
@@ -913,8 +914,8 @@ class BattleScene {
     ctx.font = 'bold 12px ' + FONT; let x = x0;
     for (const e of this.plan) {
       const b = e.user; if (!b.alive || b.gone) continue;
-      if (b.side === 'e' && this.light >= 3) continue;                   // 漆黑：看不見敵人排在哪裡；明亮：連敵人的招式都看得到
-      const p = b.side === 'p', m = p ? null : / ([A-D])$/.exec(b.name), lab = p ? e.lab : b.name[0] + (m ? m[1] : '') + (this.light === 0 ? ' ' + (e.kind === 'flee' ? '逃走' : SKILLS[e.sid].name) : ''), w = p ? 24 + ctx.measureText(lab).width + 8 : ctx.measureText(lab).width + 12;
+      if (b.side === 'e' && this.light >= 3) continue;                   // 漆黑：看不見敵人排在哪裡；有見心之燈且明亮：連敵人的招式都看得到
+      const p = b.side === 'p', m = p ? null : / ([A-D])$/.exec(b.name), lab = p ? e.lab : b.name[0] + (m ? m[1] : '') + (this.light === 0 && G.sys.priv.sight ? ' ' + (e.kind === 'flee' ? '逃走' : SKILLS[e.sid].name) : ''), w = p ? 24 + ctx.measureText(lab).width + 8 : ctx.measureText(lab).width + 12;
       its.push({ e, x, w, lab, p }); x += w + G0;
     }
     if (!its.length) return;

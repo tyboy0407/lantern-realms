@@ -38,7 +38,8 @@ class TitleScene {
 
 class MainMenu {
   constructor() { this.i = 0; this.overlay = true; }
-  items() { return [{ label: '地圖移動', help: '前往已開放的地圖或回到小屋（會回復全員）', go: () => new MapSelectScene() }, { label: '晶石', help: '裝備或升級晶石。晶石決定能用的武技、魔法與被動效果', go: () => new GemScene() }, { label: '道具', help: '查看消耗品、素材、配方與庫存裝備', go: () => new ItemScene() }, { label: '裝備', help: '更換武器、防具、飾品', go: () => new EquipScene() }, { label: '戰術', help: '設定最多 3 個戰術。戰鬥中輪到隊長時可用 ←→ 切換', go: () => new TacticsScene() }, { label: '狀態', help: '查看能力值、熟練度與已學會的技能', go: () => new StatusScene() }, { label: '手記', help: '點燈人手記：這個世界、戰鬥的要點，還有遇過的怪物', go: () => new JournalScene() }, { label: '存檔', help: '把目前進度寫入存檔格', go: () => new SaveScene('save') }, { label: '讀檔', help: '讀取存檔', go: () => new SaveScene('load') }, { label: '回標題', help: '回到標題畫面（未存檔的進度會保留在自動存檔）', go: null }]; }
+  items() { return this.allItems().filter(Boolean); }
+  allItems() { return [{ label: '地圖移動', help: '前往已開放的地圖或回到小屋（會回復全員）', go: () => new MapSelectScene() }, { label: '晶石', help: '裝備或升級晶石。晶石決定能用的武技、魔法與被動效果', go: () => new GemScene() }, { label: '道具', help: '查看消耗品、素材、配方與庫存裝備', go: () => new ItemScene() }, { label: '裝備', help: '更換武器、防具、飾品', go: () => new EquipScene() }, TACTICS_ON && { label: '戰術', help: '設定最多 3 個戰術。戰鬥中輪到隊長時可用 ←→ 切換', go: () => new TacticsScene() }, { label: '狀態', help: '查看能力值、熟練度與已學會的技能', go: () => new StatusScene() }, { label: '手記', help: '點燈人手記：這個世界、戰鬥的要點，還有遇過的怪物', go: () => new JournalScene() }, { label: '存檔', help: '把目前進度寫入存檔格', go: () => new SaveScene('save') }, { label: '讀檔', help: '讀取存檔', go: () => new SaveScene('load') }, { label: '回標題', help: '回到標題畫面（未存檔的進度會保留在自動存檔）', go: null }]; }
   update() {
     const it = this.items(); this.i = moveCursor(this.i, it.length);
     if (Input.press('cancel')) { SE.cancel(); Scenes.pop(); return; }
@@ -296,7 +297,7 @@ class JournalScene {
     text(ctx, cat.name, 258, 70, { size: 11, bold: true, color: cat.color });
     text(ctx, ok ? (e.name || ENEMIES[e.id].name) : '？？？', 258, 96, { size: 20, bold: true, color: '#fff3c4' });
     if (!ok) { text(ctx, '還沒有遇過。', 258, 136, { size: 14, color: COL.dim }); return; }
-    let y = 132; for (const para of e.text.split('\n')) y = wrapText(ctx, para, 258, y, 348, 22, 14) + 30;
+    let y = 132; for (const para of (typeof e.text === 'function' ? e.text() : e.text).split('\n')) y = wrapText(ctx, para, 258, y, 348, 22, 14) + 30;
     if (e.cat === 'foe') {
       const d = ENEMIES[e.id], el = d.el || {}, seen = (G.sys.elSeen || {})[e.id] || {}, ks = Object.keys(el).filter(k => EL_NAMES[k] && el[k] !== 100 && (G.sys.priv.tide || seen[k]));
       const w = ks.filter(k => el[k] > 100).map(k => EL_NAMES[k]), r = ks.filter(k => el[k] < 100).map(k => EL_NAMES[k]);
