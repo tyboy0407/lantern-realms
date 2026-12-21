@@ -26,6 +26,9 @@ class FieldScene {
       if (this.room.boss && !G.sys.flags['boss_' + this.room.boss]) this.symbols.push({ kind: 'boss', id: this.room.boss, px: this.room.bossX * TILE + 16, alt: 0, dir: 1, t: 0 });
     }
     if (newMap) { this.placeT = 150; if (this.map.hub) recoverAll(); }
+    // 夥伴加入事件：房間有 join 而且那個人還不在隊上，進房後先播對話再加入
+    this.npc = null; this.pendJoin = null;
+    if (this.room.join && !G.party.includes(this.room.join) && STORY.join[this.room.join]) { const nx = clamp(p.px + (p.px > 300 ? -84 : 84), 40, ROOM_TILES * TILE - 40); this.pendJoin = this.room.join; this.npc = { id: this.room.join, px: nx, alt: this.g[clamp(Math.round((nx - 16) / TILE), 0, ROOM_TILES - 1)], dir: nx < p.px ? 1 : -1 }; this.symbols = []; this.troop = null; this.busy = 26; }
     if (!silent) { this.fade = 12; Save.auto(); }
     this.camX = this.camTarget();
   }
@@ -68,6 +71,7 @@ class FieldScene {
     if (this.placeT > 0) this.placeT--;
     this.pops.forEach(q => q.t++); this.pops = this.pops.filter(q => q.t < 60);
     if (this.busy > 0) { this.busy--; return; }
+    if (this.pendJoin) { const id = this.pendJoin; this.pendJoin = null; this.busy = 2; Scenes.push(new MessageScene(STORY.join[id](), () => { this.npc = null; joinParty(id); SE.get(); this.popAt(clamp(this.p.px, 110, ROOM_TILES * TILE - 110), this.p.alt + 70, ACTORS[id].name + ' 加入了隊伍！', COL.gold); Save.auto(); })); return; }
     const p = this.p, hub = !!this.map.hub, ground = p.jt < 0 && p.fall === 0 && !p.kick;
     if (p.inv > 0) p.inv--;
     // 選單 / 模式切換 / 全回復
@@ -218,7 +222,7 @@ class FieldScene {
   }
   afterBattle(res, info, boss) {
     const world = this.map.world; this.p.inv = 70; this.busy = 6;
-    if (res === 'lose') { this.goHub(['全員倒下了……', { face: 'noa', exp: 'hurt', text: '諾雅「嗚……還不夠強……」' }, { face: 'ali', exp: 'hurt', text: '阿栗「痛痛痛……下次絕對不會射偏了。」' }, { face: 'tico', exp: 'hurt', text: '緹可「對不起……我的魔法還不夠……」' }, '醒來時，已經被送回了點燈人小屋。\n（生命與精神已回復）']); return; }
+    if (res === 'lose') { this.goHub(STORY.lose()); return; }
     this.symbols = this.symbols.filter(s => s.kind === 'boss' && res !== 'win'); this.troop = null;
     if (res !== 'win') return;
     { const sl = G.sys.slain || (G.sys.slain = {}); info.ids.forEach(id => { sl[id] = (sl[id] || 0) + 1; }); }      // 手記：打倒過的怪物才會有條目
@@ -260,6 +264,7 @@ class FieldScene {
         if (!d.boss) { text(ctx, d.name, x, y + 12, { size: 10, align: 'center', color: s.fast ? '#ffb0a0' : '#fff', outline: COL.ink, ow: 3 }); }
       }
     }
+    if (this.npc) { const n = this.npc; shadow(ctx, n.px - cam, sy(n.alt) + 2, 12, 0.2); drawChibi(ctx, n.px - cam, sy(n.alt), ACTORS[n.id].look, { dir: n.dir, frame: this.t * 0.6, pose: 'stand' }); }
     // 同伴（純顯示，跟著隊長的移動軌跡）
     const others = G.party.slice(1);
     others.slice().reverse().forEach((id, k) => { const i = others.length - 1 - k, h = this.hist[this.hist.length - 1 - 13 * (i + 1)]; if (!h) return; shadow(ctx, h.px - cam, sy(this.g[clamp(Math.round((h.px - 16) / TILE), 0, 29)]) + 2, 12, 0.2); drawChibi(ctx, h.px - cam, sy(h.alt), ACTORS[id].look, { dir: h.dir, frame: (this.t + i * 7) * (G.sys.dash ? 1 : 0.6), pose: h.pose === 'kick' ? 'jump' : h.pose }); });

@@ -172,7 +172,12 @@ const ACTORS = {
   tico: { name: '緹可', title: '燈油店的學徒', base: [105, 45, 5, 6, 7, 6, 9, 7], grow: [0, 0, 1, 0, 2, 0], weapon: 'w_st1', gems: ['g_staff', 'g_fire', 'g_water'], skills: ['st1'],
     look: { hair: '#c58fd6', hair2: '#a06dbb', style: 'long', cloth: '#f4f0e6', cloth2: '#7c5aa6', boots: '#6a4a6a', skin: '#ffe6d6', acc: 'ribbon', eye: '#8a4fb0' } }
 };
-const PARTY_INIT = ['noa', 'ali', 'tico'];
+// 開場只有諾雅。阿栗在第一章的紙月棧橋加入（MAPS.pier 的 join），緹可要到第二章才加入。
+// 三個人的資料在新遊戲時都會建立，加入時用 joinParty(id) 放進隊伍。
+const PARTY_INIT = ['noa'];
+// 頭目原本是照三人隊伍調的：隊伍不滿三人時，頭目的生命與傷害乘上這裡的倍率（索引 = 隊伍人數）
+const BOSS_PARTY = [null, { hp: 0.5, dmg: 0.7 }, { hp: 0.8, dmg: 0.85 }, { hp: 1, dmg: 1 }];
+const bossParty = () => BOSS_PARTY[clamp(G.party.length, 1, 3)];
 
 // ───────── 敵人 ─────────
 // 數值為「基礎值 v」，實際值隨 rank 成長（與原作公式相同）：
@@ -216,7 +221,7 @@ const MAPS = {
     rooms: {
       '3,0': { type: 'entrance', g: [[6, 8, 16]] },
       '2,0': { g: [[9, 11, 48], [17, 18, 16], [19, 21, 32]] },
-      '1,0': { stairs: { down: 'L' }, g: [[12, 14, 48], [15, 16, 96]] },
+      '1,0': { stairs: { down: 'L' }, g: [[12, 14, 48], [15, 16, 96]], join: 'ali' },      // 第一次走到這裡，阿栗加入
       '0,0': { type: 'treasure', chest: 'pier_a', g: [[18, 20, 16], [8, 9, 32]] },
       '0,1': { g: [[5, 7, 64], [8, 10, 16], [20, 22, 48]], rich: true },
       '1,1': { stairs: { up: 'L' }, g: [[13, 15, 48]] },

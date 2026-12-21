@@ -26,7 +26,7 @@ function newGame() {
   };
   MAT_KEYS.forEach(k => G.mats[k] = 0);
   GEM_INIT.forEach(g => G.gems[g] = 1);
-  for (const id of PARTY_INIT) {
+  for (const id in ACTORS) {      // 還沒加入的夥伴也先建好資料
     const d = ACTORS[id], b = d.base;
     G.actors[id] = {
       id, name: d.name, hp: b[0], mhp: b[0], sp: b[1], msp: b[1],
@@ -36,6 +36,13 @@ function newGame() {
       weapon: mkWeapon(d.weapon), body: mkArmor('a_b1'), acc: mkArmor('a_a1'), os: 0, miss: 0, seen: []
     };
   }
+}
+
+// 夥伴加入隊伍。已經被隊上其他人裝著的晶石不會重複裝（還沒加入的人，晶石算在庫存裡，隊上的人可以先拿去用）
+function joinParty(id) {
+  if (G.party.includes(id) || !G.actors[id]) return false;
+  const a = G.actors[id]; a.gems = a.gems.map(g => (g && gemHolder(g)) ? null : g); a.hp = a.mhp; a.sp = a.msp; a.pale = 0;
+  G.party.push(id); if (typeof Voice !== 'undefined') Voice.preload([id]); return true;
 }
 
 // ───────── 取值 ─────────

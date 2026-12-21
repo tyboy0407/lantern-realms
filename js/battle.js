@@ -37,7 +37,7 @@ class ActorB extends Battler {
 class EnemyB extends Battler {
   constructor(id, rank, label) {
     super('e'); this.id = id; this.d = ENEMIES[id]; this.rank = rank; this.name = this.d.name + (label || '');
-    this.mhp = Math.max(1, Math.round(this.d.hp * (rank - 1) * (rank >= 11 ? 1 : 0.75))); this.hp = this.mhp; this.os = 0; this.sp = 99;
+    this.mhp = Math.max(1, Math.round(this.d.hp * (rank - 1) * (rank >= 11 ? 1 : 0.75) * (this.d.boss ? bossParty().hp : 1))); this.hp = this.mhp; this.os = 0; this.sp = 99;
   }
   base(k) { const v = this.d.stats[k]; return Math.round(v / 3 + v / 30 * this.rank); }
   wtype() { return 'sword'; } wAtk() { return this.d.weapon / 5 + this.d.weapon / 25 * this.rank; }
@@ -75,6 +75,7 @@ function calcDamage(u, t, sk, o) {
   if (u.osActive && !u.osUsed) d *= 1.5;                    // 燃魂：只有發動後的第一次行動
   if (t.side === 'p') d *= 0.5;                             // 目標是我方 ×1/2
   if (u.side === 'e' && !magic && u.rank < 12) d *= 1.25;   // 敵物理 ×5/4
+  if (u.side === 'e' && u.d.boss) d *= bossParty().dmg;     // 隊伍不滿三人時頭目打得輕一點
   let fl = 0; const tac = Battle.tac();
   if (u.side === 'p') fl += (tac.atk || 0) + gemVal(u.a, 'g_power');
   if (t.side === 'p') fl -= (tac.def || 0) + gemVal(t.a, 'g_ward');
