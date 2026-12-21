@@ -292,9 +292,9 @@ class JournalScene {
     dim(ctx); const known = JOURNAL.map(e => e.cat !== 'foe' || foeKnown(e.id)), foes = JOURNAL.filter(e => e.cat === 'foe');
     helpBar(ctx, `點燈人手記　遭遇紀錄 ${foes.filter(e => foeKnown(e.id)).length} / ${foes.length}　↑↓ 選擇　X 返回`);
     panel(ctx, 14, 48, 214, 420);
-    drawList(ctx, 26, 58, 192, JOURNAL.map((e, k) => ({ label: known[k] ? (e.name || ENEMIES[e.id].name) : '？？？', right: JOURNAL_CAT[known[k] && e.tag || e.cat].name, rcolor: JOURNAL_CAT[known[k] && e.tag || e.cat].color, dim: !known[k] })), this.i, { rh: 25, size: 14, max: 16 });
+    drawList(ctx, 26, 58, 192, JOURNAL.map((e, k) => ({ label: journalPage(k) + '　' + (known[k] ? (e.name || ENEMIES[e.id].name) : '？？？'), right: JOURNAL_CAT[known[k] && e.tag || e.cat].name, rcolor: JOURNAL_CAT[known[k] && e.tag || e.cat].color, dim: !known[k] })), this.i, { rh: 25, size: 14, max: 16 });
     const e = JOURNAL[this.i], ok = known[this.i], cat = JOURNAL_CAT[ok && e.tag || e.cat]; panel(ctx, 238, 48, 388, 420);
-    text(ctx, cat.name, 258, 70, { size: 11, bold: true, color: cat.color });
+    text(ctx, cat.name, 258, 70, { size: 11, bold: true, color: cat.color }); text(ctx, `第 ${+journalPage(this.i)} 頁`, 608, 70, { size: 11, align: 'right', color: COL.dim });
     text(ctx, ok ? (e.name || ENEMIES[e.id].name) : '？？？', 258, 96, { size: 20, bold: true, color: '#fff3c4' });
     if (!ok) { text(ctx, '還沒有遇過。', 258, 136, { size: 14, color: COL.dim }); return; }
     let y = 132; for (const para of (typeof e.text === 'function' ? e.text() : e.text).split('\n')) y = wrapText(ctx, para, 258, y, 348, 22, 14) + 30;

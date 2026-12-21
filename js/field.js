@@ -230,11 +230,11 @@ class FieldScene {
     G.sys.flags['boss_' + boss] = true;
     if (boss === 'bell') {
       const lanterns = Object.keys(G.sys.priv).filter(k => k !== 'leap').length;
-      G.sys.mapRank.pier = mapRank('pier'); G.sys.cleared.pier = true; G.sys.rank++; G.sys.priv.leap = true; worthDown(world, 380 - lanterns * 10);
+      G.sys.mapRank.pier = mapRank('pier'); G.sys.cleared.pier = true; G.sys.rank++; G.sys.priv.leap = true; G.sys.flags.badge = true; worthDown(world, 380 - lanterns * 10);
       Scenes.push(new MessageScene(STORY.bellAfter().concat(['獲得特權【躍動的祝福】！\n・空中再按一次 ↑ 可以二段跳\n・空中按 Z 或 ↓ 可以俯衝踢', '用俯衝踢踢中比自己弱的敵人可以直接擊退；\n踢中較強的敵人則能搶得先機。', '戰鬥中也多了【追擊】：普通攻擊命中後，\n看準目標腳下的計時條按 Z，就能再補上一刀（最多兩次）。', `世界的敵人 Rank 上升了（→ ${G.sys.rank}）。\n新地圖【霧笛燈塔】開放了！`, `紙月港的燈輝下降到 ${Math.floor(G.sys.worth.harbor / 10)}%。\n燈輝越低，掌燈人越弱——多擊退一些敵人再去挑戰吧。`])));
     } else if (boss === 'vela') {
       G.sys.mapRank.tower = mapRank('tower'); G.sys.cleared.tower = true; G.sys.priv.tide = true;
-      Scenes.push(new MessageScene(STORY.velaAfter().concat(['獲得星燈【潮汐之燈】！\n・戰鬥結束後自動回復全員生命\n・戰鬥中可以預見行動順序與敵人弱點', '——紙月港的故事暫時告一段落——\n感謝遊玩這個雛型！', '你可以繼續在這個世界鍛鍊、收集配方與晶石。'])));
+      Scenes.push(new MessageScene(STORY.velaAfter().concat(['獲得星燈【潮汐之燈】！\n・戰鬥結束後自動回復全員生命\n・戰鬥中可以預見行動順序與敵人弱點'], STORY.harborEnd(), ['——紙月港的故事暫時告一段落——\n感謝遊玩這個雛型！', '你可以繼續在這個世界鍛鍊、收集配方與晶石。'])));
     }
     Save.auto();
   }
