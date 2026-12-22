@@ -92,7 +92,6 @@ function calcDamage(u, t, sk, o) {
 
 const Battle = { cur: null, tac() { const b = this.cur; if (!TACTICS_ON || !b || !b.party[0].alive) return TACTICS.free; return TACTICS[G.sys.tacEquip[G.sys.tac]] || TACTICS.free; } };
 
-const BSPEED = [1, 1.5, 2.4], BSPEED_NAME = ['普通', '快速', '極速'];   // 戰鬥速度（A 鍵切換，只影響行動演出）
 
 class BattleScene {
   // o: {troop:[id], mapId, pre(先制), bg, camX, seed, onEnd(result, info), auto}
@@ -127,7 +126,7 @@ class BattleScene {
   // 行動演出階段才套用速度倍率、停格與慢動作；輸入階段固定每幀一格，按鍵判定才不會重複。
   update() {
     this.rt++; G.sys.frames++;
-    if (Input.press('a')) { G.sys.bspd = ((G.sys.bspd || 0) + 1) % BSPEED.length; SE.cursor(); this.spdT = 70; }
+    if (Input.press('a')) { G.sys.bspd = (battleSpeed() + 1) % BSPEED.length; SE.cursor(); this.spdT = 70; }
     if (this.spdT > 0) this.spdT--;
     if (this.mode && !this.result && Input.press('cancel')) { this.mode = null; SE.cancel(); this.say('已停止自動指令', 50); }
     let n = 1;
@@ -135,7 +134,7 @@ class BattleScene {
       const ff = Input.hold('shift') && !this.timing;                     // 長按 Shift 快轉：跳過停格與慢動作
       if (ff) { this.hitStop = 0; this.slowT = 0; }
       if (this.hitStop > 0) { this.hitStop--; n = 0; }
-      else { let sc = BSPEED[G.sys.bspd || 0] * (ff ? 2.5 : 1); if (this.slowT > 0) { this.slowT--; sc = 0.3; } this.acc += sc; n = Math.floor(this.acc); this.acc -= n; }
+      else { let sc = BSPEED[battleSpeed()] * (ff ? 2.5 : 1); if (this.slowT > 0) { this.slowT--; sc = 0.3; } this.acc += sc; n = Math.floor(this.acc); this.acc -= n; }
     }
     for (let i = 0; i < n; i++) this.tick();
     if (this.co.done) { const r = this.result, info = { killed: this.killed, ids: this.enemies.filter(e => !e.alive).map(e => e.id) }; Scenes.pop(); if (this.o.onEnd) this.o.onEnd(r, info); }
@@ -894,13 +893,13 @@ class BattleScene {
     panel(ctx, 76, 8, 554, 34, { r: 14 }); text(ctx, u.help || '', 92, 25, { size: 13 });
     const bar = G.sys.priv.tide && this.plan.length && !this.result, ty = bar ? 88 : 46, ly = bar ? 86 : 70, by = bar ? 12 : 0;
     if (u.tacHint) { rr(ctx, 470, ty, 160, 20, 10); ctx.fillStyle = 'rgba(28,34,66,0.85)'; ctx.fill(); text(ctx, `◀ 戰術：${Battle.tac().name} ▶`, 550, ty + 10, { size: 11, align: 'center', color: COL.gold }); }
-    if (u.stance && u.actor) { const st = stanceOf(u.actor.a), x0 = 366, w = 264; rr(ctx, x0, ty, w, 22, 11); ctx.fillStyle = 'rgba(28,34,66,0.92)'; ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = st.color; ctx.stroke(); text(ctx, '◀', x0 + 12, ty + 11, { size: 10, align: 'center', color: COL.gold }); text(ctx, '▶', x0 + w - 12, ty + 11, { size: 10, align: 'center', color: COL.gold }); text(ctx, st.name, x0 + 42, ty + 11, { size: 13, bold: true, align: 'center', color: st.color }); text(ctx, st.desc, x0 + 66, ty + 11, { size: 11 }); this.hits.push({ kind: 'stance', i: 0, x: x0, y: ty - 5, w, h: 32 }); }
+    if (u.stance && u.actor) { const st = stanceOf(u.actor.a), x0 = 342, w = 288; rr(ctx, x0, ty, w, 22, 11); ctx.fillStyle = 'rgba(28,34,66,0.92)'; ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = st.color; ctx.stroke(); text(ctx, '◀', x0 + 12, ty + 11, { size: 10, align: 'center', color: COL.gold }); text(ctx, '▶', x0 + w - 12, ty + 11, { size: 10, align: 'center', color: COL.gold }); text(ctx, st.name, x0 + 42, ty + 11, { size: 13, bold: true, align: 'center', color: st.color }); text(ctx, st.desc, x0 + 66, ty + 11, { size: 11 }); this.hits.push({ kind: 'stance', i: 0, x: x0, y: ty - 5, w, h: 32 }); }
     if (bar) this.drawOrder(ctx);
     // 技能名橫幅：從上方滑入，自動淡出，不擋流程
     if (this.banner) { const q = this.banner, s = q.s, a = Math.min(1, q.t / 5, (q.life - q.t) / 8), dy = (1 - Ease.out(Math.min(1, q.t / 6))) * -12; ctx.save(); ctx.globalAlpha = Math.max(0, a); ctx.font = 'bold 17px ' + FONT; const w = ctx.measureText(s).width + 48; panel(ctx, 320 - w / 2, 74 + by + dy, w, 32, { r: 16, fill: '#3a2c5a' }); text(ctx, s, 320, 90 + by + dy, { size: 17, bold: true, align: 'center', color: '#fff3c4' }); ctx.restore(); }
     if (this.comboBanner) this.drawCombo(ctx);
     if (this.mode && !this.result) { const s = (this.mode === 'repeat' ? '重複指令中' : '自動戰鬥中') + '　X 停止'; rr(ctx, 482, 70, 148, 20, 10); ctx.fillStyle = 'rgba(240,128,111,0.92)'; ctx.fill(); text(ctx, s, 556, 80, { size: 11, bold: true, align: 'center', color: '#fff' }); }
-    const sp = G.sys.bspd || 0, ffw = this.phase === 'act' && Input.hold('shift'); if (ffw) { rr(ctx, 540, 330, 90, 18, 9); ctx.fillStyle = 'rgba(240,128,111,0.92)'; ctx.fill(); text(ctx, '▶▶▶ 快轉中', 585, 339, { size: 10, bold: true, align: 'center', color: '#fff' }); }
+    const sp = battleSpeed(), ffw = this.phase === 'act' && Input.hold('shift'); if (ffw) { rr(ctx, 540, 330, 90, 18, 9); ctx.fillStyle = 'rgba(240,128,111,0.92)'; ctx.fill(); text(ctx, '▶▶▶ 快轉中', 585, 339, { size: 10, bold: true, align: 'center', color: '#fff' }); }
     if (sp || this.spdT > 0) { rr(ctx, 540, 352, 90, 18, 9); ctx.fillStyle = 'rgba(28,34,66,0.85)'; ctx.fill(); text(ctx, `${'▶'.repeat(sp + 1)} ${BSPEED_NAME[sp]}（A）`, 585, 361, { size: 10, align: 'center', color: COL.gold }); }
     // 指令 / 清單 / 目標
     if (u.cmd) this.drawCmd(ctx);

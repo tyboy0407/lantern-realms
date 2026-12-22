@@ -39,7 +39,7 @@ class TitleScene {
 class MainMenu {
   constructor() { this.i = 0; this.overlay = true; }
   items() { return this.allItems().filter(Boolean); }
-  allItems() { return [{ label: '地圖移動', help: '前往已開放的地圖或回到小屋（會回復全員）', go: () => new MapSelectScene() }, { label: '晶石', help: '裝備或升級晶石。晶石決定能用的武技、魔法與被動效果', go: () => new GemScene() }, { label: '道具', help: '查看消耗品、素材、配方與庫存裝備', go: () => new ItemScene() }, { label: '裝備', help: '更換武器、防具、飾品', go: () => new EquipScene() }, TACTICS_ON && { label: '戰術', help: '設定最多 3 個戰術。戰鬥中輪到隊長時可用 ←→ 切換', go: () => new TacticsScene() }, { label: '狀態', help: '查看能力值、熟練度與已學會的技能', go: () => new StatusScene() }, { label: '手記', help: '點燈人手記：這個世界、戰鬥的要點，還有遇過的怪物', go: () => new JournalScene() }, { label: '存檔', help: '把目前進度寫入存檔格', go: () => new SaveScene('save') }, { label: '讀檔', help: '讀取存檔', go: () => new SaveScene('load') }, { label: '回標題', help: '回到標題畫面（未存檔的進度會保留在自動存檔）', go: null }]; }
+  allItems() { return [{ label: '地圖移動', help: '前往已開放的地圖或回到小屋（會回復全員）', go: () => new MapSelectScene() }, { label: '晶石', help: '裝備或升級晶石。晶石決定能用的武技、魔法與被動效果', go: () => new GemScene() }, { label: '道具', help: '查看消耗品、素材、配方與庫存裝備', go: () => new ItemScene() }, { label: '裝備', help: '更換武器、防具、飾品', go: () => new EquipScene() }, TACTICS_ON && { label: '戰術', help: '設定最多 3 個戰術。戰鬥中輪到隊長時可用 ←→ 切換', go: () => new TacticsScene() }, { label: '狀態', help: '查看能力值、熟練度與已學會的技能', go: () => new StatusScene() }, { label: '手記', help: '點燈人手記：這個世界、戰鬥的要點，還有遇過的怪物', go: () => new JournalScene() }, { label: '存檔', help: '把目前進度寫入存檔格', go: () => new SaveScene('save') }, { label: '讀檔', help: '讀取存檔', go: () => new SaveScene('load') }, { label: '設定', help: '調整戰鬥演出的速度', go: () => new SettingsScene() }, { label: '回標題', help: '回到標題畫面（未存檔的進度會保留在自動存檔）', go: null }]; }
   update() {
     const it = this.items(); this.i = moveCursor(this.i, it.length);
     if (Input.press('cancel')) { SE.cancel(); Scenes.pop(); return; }
@@ -77,6 +77,29 @@ class MapSelectScene {
   }
 }
 
+// 設定：每一列是一個選項，←→ 切換。之後要加新的設定，在 rows() 多加一列就好
+class SettingsScene {
+  constructor() { this.overlay = true; this.i = 0; }
+  rows() {
+    return [{ label: '戰鬥演出速度', opts: BSPEED_NAME, get: () => battleSpeed(), set: v => { G.sys.bspd = v; }, help: ['角色和敵人行動時，照原本的速度演出。', '行動演出加快到大約 2 倍。下指令的時候不受影響。'] }];
+  }
+  update() {
+    const rows = this.rows(); this.i = moveCursor(this.i, rows.length); const r = rows[this.i], n = r.opts.length, v = r.get();
+    if (Input.press('cancel')) { SE.cancel(); Scenes.pop(); return; }
+    const d = Input.rep('left') ? -1 : (Input.rep('right') || Input.press('ok')) ? 1 : 0;
+    if (d) { r.set((v + d + n) % n); SE.cursor(); }
+  }
+  draw(ctx) {
+    dim(ctx); const rows = this.rows(), cur = rows[this.i]; helpBar(ctx, cur.help[cur.get()] + '　←→ 切換　X 返回');
+    const h = 62 + rows.length * 44; panel(ctx, 90, 140, 460, h); text(ctx, '設定', 114, 166, { size: 17, bold: true, color: '#fff3c4' });
+    rows.forEach((r, k) => {
+      const y = 208 + k * 44, sel = k === this.i, v = r.get();
+      if (sel) text(ctx, '▶', 112, y, { size: 12, color: COL.gold });
+      text(ctx, r.label, 130, y, { size: 15, bold: sel });
+      r.opts.forEach((o, j) => { const x = 300 + j * 116, on = j === v; rr(ctx, x, y - 15, 104, 30, 15); ctx.fillStyle = on ? COL.gold : COL.navy2; ctx.fill(); if (sel && on) { ctx.lineWidth = 2; ctx.strokeStyle = '#fff3c4'; ctx.stroke(); } text(ctx, o, x + 52, y, { size: 15, bold: on, align: 'center', color: on ? COL.navy : COL.dim }); });
+    });
+  }
+}
 class GemScene {
   constructor() { this.overlay = true; this.mode = 'top'; this.i = 0; this.ai = 0; this.si = 0; this.ki = 0; this.ui = 0; this.msg = ''; }
   stock() { return Object.keys(G.gems).filter(g => !gemHolder(g)); }
