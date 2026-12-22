@@ -62,11 +62,17 @@ const SKILLS = {
   e_drop: { name: '重錨落', type: 'enemy', ev: 40, pow: 160, scope: 'one', combo: 0, ap: 150 },
   e_tide: { name: '潮湧', type: 'enemy', magic: true, el: 'water', pow: 95, scope: 'all', combo: 1, ap: 150, cn: ['潮湧', '潮'] },
   e_horn: { name: '霧笛', type: 'enemy', magic: true, pow: 0, scope: 'all', combo: 0, ap: 150, state: { id: 'sleep', bonus: -10 } },
-  e_chain: { name: '錨鏈斬', type: 'enemy', ev: 30, pow: 175, scope: 'one', combo: 3, ap: 150, cn: ['錨鏈', '鏈斬'] }
+  e_chain: { name: '錨鏈斬', type: 'enemy', ev: 30, pow: 175, scope: 'one', combo: 3, ap: 150, cn: ['錨鏈', '鏈斬'] },
+  // 潮巷
+  e_net: { name: '拋網', type: 'enemy', ev: 50, pow: 115, scope: 'one', combo: 1, ap: 100, state: { id: 'stun', bonus: -25 }, cn: ['網', '拋網'] },
+  e_swing: { name: '燈籠揮擊', type: 'enemy', ev: 40, pow: 150, scope: 'one', combo: 1, ap: 100, cn: ['揮', '揮擊'] },
+  e_borrow: { name: '借火', type: 'enemy', magic: true, pow: 80, scope: 'one', combo: 0, ap: 100 },      // 把你燈裡的火借走：燈油大減
+  e_call: { name: '呼喚', type: 'enemy', magic: true, pow: 75, scope: 'all', combo: 0, ap: 150 },
+  e_snuff: { name: '吹熄', type: 'enemy', magic: true, pow: 45, scope: 'all', combo: 0, ap: 150, snuffTo: 10 }   // 熄燈招：燈油直接掉到 10（昏暗）
 };
 // 屬性與光：火魔法命中會濺出火星（kindle：燈油 +1）；水與霧會打濕燈芯（damp：額外熄燈）
 for (const id in SKILLS) { const s = SKILLS[id]; if (s.type !== 'magic') continue; if (s.el === 'fire' && s.pow > 0 && !s.heal) { s.kindle = 1; s.desc += '　命中時燈油 +1'; } if (s.el === 'water') { s.damp = 1; s.desc += '　多耗 1 燈油'; } }
-SKILLS.e_chill.damp = 2; SKILLS.e_tide.damp = 2; SKILLS.e_horn.damp = 2; SKILLS.e_lull.damp = 1;
+SKILLS.e_chill.damp = 2; SKILLS.e_tide.damp = 2; SKILLS.e_horn.damp = 2; SKILLS.e_lull.damp = 1; SKILLS.e_borrow.damp = 7;
 const ARTS_BY_W = { sword: ['sw1', 'sw2', 'sw3', 'sw4', 'sw5', 'sw6'], bow: ['bw1', 'bw2', 'bw3', 'bw4', 'bw5', 'bw6'], staff: ['st1', 'st2', 'st3', 'st4', 'st5', 'st6'] };
 const MAGIC_BY_EL = { fire: ['fi1', 'fi2', 'fi3'], water: ['wa1', 'wa2', 'wa3'], wind: ['wi1', 'wi2', 'wi3'], earth: ['ea1', 'ea2', 'ea3'] };
 // 靈光機率表（萬分比）：難度 → 基礎值
@@ -198,19 +204,41 @@ const ENEMIES = {
     drops: [{ mat: 'thread', rate: 600 }, { mat: 'oil', rate: 400 }], map: { spd: 1.1, hit: [48, 64], route: 'approach', fly: true }, draw: 'mist' },
   crab: { name: '鐵殼蟹', hp: 150, weapon: 30, armor: [48, 10], stats: E_STATS({ vit: 24, agi: 11, str: 20 }), el: { fire: 120, water: 50 }, skills: [['e_pinch', 45]], rates: { attack: 55 }, ap: 100, coef: 16, power: 110,
     drops: [{ mat: 'hide', rate: 700 }, { mat: 'ore', rate: 500 }], map: { spd: 1.2, hit: [32, 32], route: 'flee' }, draw: 'crab' },
+  netman: { name: '網中人', hp: 140, weapon: 27, armor: [26, 16], stats: E_STATS({ str: 19, vit: 18, agi: 12 }), el: { fire: 140, water: 70 }, skills: [['e_net', 40]], rates: { attack: 60 }, ap: 100, coef: 14, power: 106,
+    drops: [{ mat: 'thread', rate: 800 }, { mat: 'hide', rate: 250 }], map: { spd: 0.7, hit: [32, 48], route: 'approach' }, draw: 'netman' },
   lucky: { name: '流金魚', hp: 60, weapon: 10, armor: [30, 30], stats: E_STATS({ agi: 40, luk: 30 }), el: {}, skills: [], rates: { attack: 60, flee: 40 }, ap: 100, coef: 150, power: 60,
     drops: [{ mat: 'ore', rate: 1000 }, { mat: 'thread', rate: 1000 }, { mat: 'powder', rate: 1000 }], map: { spd: 2.2, hit: [32, 32], route: 'flee', fly: true }, draw: 'lucky', rare: true },
   // 中頭目（boss:1）與掌燈人（boss:3）
   bell: { name: '潮鐘守衛', hp: 440, weapon: 28, armor: [30, 24], stats: E_STATS({ str: 21, vit: 21, agi: 14, mag: 18, luk: 20 }), el: { wind: 130 }, resist: { stun: 80, sleep: 80, poison: 70 },
     skills: [['e_toll', 35], ['e_drop', 40]], rates: { attack: 25 }, ap: 150, coef: 300, power: 999, boss: 1, tactic: 'first',
     drops: [{ mat: 'ore', rate: 1000 }, { mat: 'oil', rate: 1000 }], map: { spd: 0, hit: [96, 200], route: 'wait' }, draw: 'bell' },
+  // 潮巷的區域頭目。手上的燈籠是熄的，會搶我方的燈火（借火），把戰場拖進暗處
+  lampgran: { name: '提燈婆', hp: 520, weapon: 30, armor: [26, 32], stats: E_STATS({ str: 19, vit: 19, agi: 17, mag: 23, luk: 20 }), el: { water: 130, fire: 60 }, resist: { stun: 80, sleep: 85, poison: 60 },
+    skills: [['e_swing', 30], ['e_borrow', 40], ['e_call', 18]], rates: { attack: 12 }, ap: 150, coef: 400, power: 999, boss: 1,
+    snuff: { at: 0.5, sid: 'e_snuff' },      // 生命剩一半時，下一回合一定先用一次熄燈招
+    drops: [{ mat: 'oil', rate: 1000 }, { mat: 'thread', rate: 1000 }], map: { spd: 0, hit: [96, 200], route: 'wait' }, draw: 'lampgran' },
   vela: { name: '掌燈人 薇菈', hp: 680, weapon: 38, armor: [34, 34], stats: E_STATS({ str: 24, dex: 24, agi: 21, vit: 22, mag: 24, luk: 24 }), el: { earth: 125, water: 50 }, resist: { stun: 85, sleep: 90, poison: 70 },
     skills: [['e_tide', 30], ['e_horn', 12], ['e_chain', 35]], rates: { attack: 23 }, ap: 250, coef: 800, power: 999, boss: 3, tactic: 'train',
     drops: [{ mat: 'thread', rate: 1000 }, { mat: 'powder', rate: 1000 }, { mat: 'hide', rate: 1000 }], map: { spd: 0, hit: [96, 200], route: 'wait' }, draw: 'vela' }
 };
 
 // ───────── 世界與地圖 ─────────
-const WORLDS = { harbor: { name: '紙月港', keeper: '薇菈', lantern: '潮汐之燈', maps: ['pier', 'tower'], color: '#f0806f' } };
+const WORLDS = { harbor: { name: '紙月港', keeper: '薇菈', lantern: '潮汐之燈', maps: ['pier', 'alley', 'tower'], color: '#f0806f' } };
+// 戰鬥方式：每個角色各自選。輪到他下指令時用 ←→ 切換，當回合就生效，不花行動。
+// agi = 敏捷倍率 %（只影響行動順序）, atk = 造成的傷害 ±%, def = 受到的傷害減少 %
+const STANCES = {
+  attack: { name: '進攻', icon: '攻', color: '#f0806f', agi: 150, atk: 15, def: -15, desc: '敏捷 +50%・傷害 +15%・受傷 +15%' },
+  even: { name: '平衡', icon: '衡', color: '#e6b450', agi: 100, atk: 0, def: 0, desc: '維持原本的敏捷與攻防' },
+  guard: { name: '防守', icon: '守', color: '#56bdb5', agi: 50, atk: -15, def: 15, desc: '敏捷 −50%・傷害 −15%・受傷 −15%' }
+};
+const STANCE_LIST = ['attack', 'even', 'guard'];
+function stanceOf(a) { return STANCES[a && a.stance] || STANCES.even; }      // 舊存檔沒有這個欄位，當成平衡
+// 地圖開放條件：needFlag 成立，或 orFlag 成立（給已經過關的舊存檔用）
+function mapOpen(id) { const m = MAPS[id]; return !m.needFlag || !!G.sys.flags[m.needFlag] || !!(m.orFlag && G.sys.flags[m.orFlag]); }
+// 劇情用的路人外觀
+const NPC_LOOK = { xiaoyu: { hair: '#3b2f2a', hair2: '#55443a', style: 'short', cloth: '#5f8fb0', cloth2: '#f4efe2', boots: '#3a2a22', skin: '#f6dcc6', eye: '#3b2f2a' } };
+// 潮巷的燈油店
+const OIL_SHOP = { first: 50, add: 15, cost: 30, cap: 60 };
 // 地面輪廓：[[起始格, 結束格, 高度px], …]，其餘為 0。高低差 <25px 可直接走過，否則要用跳的
 function groundOf(def) { const g = new Array(ROOM_TILES).fill(0); (def || []).forEach(([a, b, h]) => { for (let i = a; i <= b; i++) g[i] = h; }); return g; }
 const MAPS = {
@@ -229,8 +257,21 @@ const MAPS = {
       '3,1': { type: 'boss', boss: 'bell', bossX: 21, g: [] }
     }
   },
+  // 潮巷：港邊的窄巷和市場。燈暗著，起始亮度只有微光；屋頂很高，要用二段跳才過得去
+  alley: {
+    name: '潮巷', world: 'harbor', bgm: 'pier', baseRank: 2, manaBase: 20, manaPlus: 2, cols: 3, rows: 2, bg: 'alley', entrance: '2,0', needFlag: 'boss_bell',
+    enemies: [['netman', 35], ['moth', 25], ['mist', 20], ['crab', 20]], matBias: ['thread', 'oil', 'hide', 'powder', 'ore', 'branch'],
+    rooms: {
+      '2,0': { type: 'entrance', g: [[8, 11, 48], [14, 17, 96]] },
+      '1,0': { g: [[4, 7, 64], [19, 22, 48]], event: 'xiaoyu' },                      // 市場角落：小漁
+      '0,0': { stairs: { down: 'L' }, chest: 'alley_a', g: [[12, 16, 152], [21, 23, 48]] },   // 屋頂上的寶箱
+      '0,1': { stairs: { up: 'L' }, g: [[10, 12, 64], [13, 17, 144], [18, 19, 64]], rich: true },
+      '1,1': { type: 'shop', g: [] },                                                 // 燈油店（沒有敵人）
+      '2,1': { type: 'boss', boss: 'lampgran', bossX: 20, lamp: 'boss_lampgran', g: [] }
+    }
+  },
   tower: {
-    name: '霧笛燈塔', world: 'harbor', bgm: 'tower', baseRank: 2, manaBase: 34, manaPlus: 3, cols: 3, rows: 3, bg: 'tower', entrance: '2,2', needFlag: 'boss_bell',
+    name: '霧笛燈塔', world: 'harbor', bgm: 'tower', baseRank: 2, manaBase: 34, manaPlus: 3, cols: 3, rows: 3, bg: 'tower', entrance: '2,2', needFlag: 'boss_lampgran', orFlag: 'boss_vela',
     enemies: [['mist', 30], ['crab', 30], ['moth', 15], ['anchor', 15], ['crane', 10]], matBias: ['ore', 'hide', 'thread', 'powder', 'branch', 'oil'],
     rooms: {
       '2,2': { type: 'entrance', g: [[10, 12, 16]] },
@@ -247,6 +288,7 @@ const MAPS = {
 };
 const CHESTS = {
   pier_a: { gold: 120, recipes: ['w_sw2', 'w_bw2', 'w_st2', 'a_b2'], text: '找到了一卷防潮的配方紙！' },
+  alley_a: { gold: 200, recipes: ['a_a2', 'i_hp2'], text: '屋頂上的舊木箱裡，有一本市場的帳簿！' },
   tower_a: { gold: 300, recipes: ['w_sw3', 'w_bw3', 'w_st3', 'a_b3', 'a_a2', 'a_a3', 'i_hp2'], text: '找到了燈塔守的工藝筆記！' }
 };
 // 星燈特權（對應帽子特權）
@@ -254,7 +296,7 @@ const PRIVS = {
   forge: { name: '鍛火之燈', owner: '諾雅', desc: '可在工作台依鍛鍊度強化裝備（+N）。' },
   leap: { name: '躍動的祝福', owner: '潮鐘守衛', desc: '解鎖二段跳與俯衝踢。踢中較弱的敵人可直接擊退，否則取得先制。' },
   tide: { name: '潮汐之燈', owner: '薇菈', desc: '戰鬥結束後自動回復全員生命，並可預見行動順序。' },
-  // 看得見敵人意圖的特權。來源是潮巷的頭目「提燈婆」（還沒做）：打倒時設 G.sys.priv.sight = true 就會生效
+  // 看得見敵人意圖的特權：打倒潮巷的頭目「提燈婆」後得到
   sight: { name: '見心之燈', owner: '提燈婆', desc: '看得見敵人接下來的意圖。燈火明亮時看得到招式名，微光時只看得出類型，昏暗以下什麼都看不出來。' }
 };
 const COMBO_WORDS = ['月光下', '乘著海風', '燈火搖曳', '潮聲之中', '星屑飛散', '紙鳶般', '默契十足', '一氣呵成', '目不暇給', '漂亮'];

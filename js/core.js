@@ -197,8 +197,9 @@ class MessageScene {
   draw(ctx) {
     const pg = this.pages[Math.min(this.i, this.pages.length - 1)], obj = pg && typeof pg === 'object', lines = String(obj ? pg.text : pg).split('\n');
     if (obj && pg.dark) {      // 序章旁白：全黑底、置中的字，一頁一頁淡入
-      const a = Math.min(1, this.t / 14), y0 = H / 2 - lines.length * 17; ctx.fillStyle = '#0a0818'; ctx.fillRect(0, 0, W, H);
+      const a = Math.min(1, this.t / 14), y0 = pg.pic ? 334 : H / 2 - lines.length * 17; ctx.fillStyle = '#0a0818'; ctx.fillRect(0, 0, W, H);
       const g = ctx.createRadialGradient(W / 2, H / 2, 20, W / 2, H / 2, 300); g.addColorStop(0, 'rgba(255,200,110,0.10)'); g.addColorStop(1, 'rgba(255,200,110,0)'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+      if (pg.pic && typeof PICS !== 'undefined' && PICS[pg.pic]) PICS[pg.pic](ctx, Math.min(1, this.t / 30));
       ctx.save(); ctx.globalAlpha = a; lines.forEach((l, k) => text(ctx, l, W / 2, y0 + k * 34 + (1 - a) * 6, { size: 19, align: 'center', color: '#f4ead0' })); ctx.restore();
       if (this.t > 20 && Math.floor(Game.frame / 20) % 2) text(ctx, '▼', W / 2, H - 46, { size: 12, color: COL.gold, align: 'center' });
       return;

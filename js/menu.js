@@ -54,7 +54,7 @@ class MainMenu {
 }
 
 class MapSelectScene {
-  constructor() { this.overlay = true; this.list = ['hub'].concat(WORLDS.harbor.maps.filter(m => !MAPS[m].needFlag || G.sys.flags[MAPS[m].needFlag])); this.i = Math.max(0, this.list.indexOf(G.loc.map)); }
+  constructor() { this.overlay = true; this.list = ['hub'].concat(WORLDS.harbor.maps.filter(mapOpen)); this.i = Math.max(0, this.list.indexOf(G.loc.map)); }
   update() {
     this.i = moveCursor(this.i, this.list.length);
     if (Input.press('cancel')) { SE.cancel(); Scenes.pop(); return; }
@@ -289,7 +289,7 @@ class JournalScene {
   constructor() { this.overlay = true; this.i = 0; }
   update() { this.i = moveCursor(this.i, JOURNAL.length); if (Input.press('cancel') || Input.press('ok')) { SE.cancel(); Scenes.pop(); } }
   draw(ctx) {
-    dim(ctx); const known = JOURNAL.map(e => e.cat !== 'foe' || foeKnown(e.id)), foes = JOURNAL.filter(e => e.cat === 'foe');
+    dim(ctx); const known = JOURNAL.map(journalKnown), foes = JOURNAL.filter(e => e.cat === 'foe');
     helpBar(ctx, `點燈人手記　遭遇紀錄 ${foes.filter(e => foeKnown(e.id)).length} / ${foes.length}　↑↓ 選擇　X 返回`);
     panel(ctx, 14, 48, 214, 420);
     drawList(ctx, 26, 58, 192, JOURNAL.map((e, k) => ({ label: journalPage(k) + '　' + (known[k] ? (e.name || ENEMIES[e.id].name) : '？？？'), right: JOURNAL_CAT[known[k] && e.tag || e.cat].name, rcolor: JOURNAL_CAT[known[k] && e.tag || e.cat].color, dim: !known[k] })), this.i, { rh: 25, size: 14, max: 16 });

@@ -133,6 +133,35 @@ function drawEnemy(ctx, kind, x, y, o) {
       ell(ctx, 6, -2, 2, 2.4, '#fff'); ell(ctx, 6.6, -2, 1, 1.3, '#1c2242'); ell(ctx, -1, -3, 4, 2, 'rgba(255,255,255,0.5)');
       break;
     }
+    case 'netman': {      // 被自己的漁網纏住的人
+      const sw = Math.sin(t * 0.08) * 1.5;
+      const body = () => { ctx.beginPath(); ctx.moveTo(-12, 0); ctx.quadraticCurveTo(-17, -26, -5, -40 + sw); ctx.quadraticCurveTo(8, -46 + sw, 12, -32 + sw); ctx.quadraticCurveTo(15, -14, 11, 0); ctx.closePath(); };
+      ctx.strokeStyle = 'rgba(200,210,180,0.6)'; ctx.lineWidth = 1;
+      for (let i = 0; i < 4; i++) { ctx.beginPath(); ctx.moveTo(-9, -22 + i * 5); ctx.quadraticCurveTo(-20, -8 + i * 2 + sw, -31, -1); ctx.stroke(); }
+      ell(ctx, -31, -3, 3, 3, '#e0884f'); ell(ctx, -22, -2, 2.4, 2.4, '#e0884f');
+      ctx.fillStyle = '#3d4f63'; body(); ctx.fill();
+      ctx.save(); body(); ctx.clip(); ctx.strokeStyle = 'rgba(214,222,190,0.5)'; ctx.lineWidth = 1; for (let i = -6; i < 8; i++) { ctx.beginPath(); ctx.moveTo(-20 + i * 7, 0); ctx.lineTo(4 + i * 7, -48); ctx.moveTo(20 + i * 7, 0); ctx.lineTo(-4 + i * 7, -48); ctx.stroke(); } ctx.restore();
+      ctx.fillStyle = '#8a7a52'; ctx.beginPath(); ctx.moveTo(-13, -36 + sw); ctx.lineTo(3, -50 + sw); ctx.lineTo(19, -35 + sw); ctx.closePath(); ctx.fill();
+      ell(ctx, 6, -30 + sw, 2.8, 3.2, '#ffe9a8'); ell(ctx, 6.7, -30 + sw, 1.1, 1.6, '#1c2242');
+      ctx.strokeStyle = '#33435a'; ctx.lineWidth = 4; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(9, -24 + sw); ctx.lineTo(16, -9 + sw * 2); ctx.stroke(); ell(ctx, 16, -8 + sw * 2, 2.6, 2.6, '#9fb0c4');
+      break;
+    }
+    case 'lampgran': {    // 提著熄掉的燈籠找人的老婦人
+      const br = Math.sin(t * 0.07) * 1.5, sw = Math.sin(t * 0.05) * 0.12;
+      for (let i = 0; i < 6; i++) ell(ctx, -30 + i * 12, -3 + Math.sin(t * 0.09 + i) * 2, 12, 6, 'rgba(58,50,92,0.6)');
+      const g = ctx.createLinearGradient(0, -96, 0, 0); g.addColorStop(0, '#54477c'); g.addColorStop(1, '#2a2444');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(-30, 0); ctx.quadraticCurveTo(-38, -50, -22, -78 + br); ctx.quadraticCurveTo(-6, -99 + br, 15, -85 + br); ctx.quadraticCurveTo(27, -72 + br, 22, -52); ctx.quadraticCurveTo(31, -24, 28, 0); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#7a5a8c'; ctx.beginPath(); ctx.moveTo(-27, -62 + br); ctx.quadraticCurveTo(-4, -50 + br, 24, -59 + br); ctx.lineTo(20, -44 + br); ctx.quadraticCurveTo(-4, -35 + br, -31, -45 + br); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.12)'; ctx.lineWidth = 1; for (let i = 0; i < 6; i++) { ctx.beginPath(); ctx.moveTo(-24 + i * 9, -46 + br); ctx.lineTo(-25 + i * 9, -38 + br); ctx.stroke(); }
+      ell(ctx, 10, -76 + br, 11, 12, '#15122a'); ell(ctx, 8, -77 + br, 1.8, 2.2, '#ffd9a0'); ell(ctx, 15, -77 + br, 1.6, 2, '#ffd9a0');
+      ctx.strokeStyle = '#8f8296'; ctx.lineWidth = 3; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(27, -4); ctx.lineTo(41, -106); ctx.stroke();
+      ell(ctx, 31, -46, 4.6, 4.2, '#cdbfae');
+      ctx.save(); ctx.translate(41, -106); ctx.rotate(sw); ctx.strokeStyle = '#8f8296'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(10, 5); ctx.lineTo(10, 13); ctx.stroke();
+      ctx.fillStyle = '#625b7c'; rr(ctx, 2, 13, 16, 23, 6); ctx.fill(); ctx.fillStyle = '#3a3552'; ctx.fillRect(3, 12, 14, 3); ctx.fillRect(3, 34, 14, 3);
+      ctx.strokeStyle = 'rgba(30,26,52,0.5)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(7, 15); ctx.lineTo(7, 34); ctx.moveTo(13, 15); ctx.lineTo(13, 34); ctx.stroke();
+      ell(ctx, 10, 26, 2.2, 3, `rgba(255,170,90,${0.22 + 0.18 * Math.sin(t * 0.1)})`); ctx.restore();
+      break;
+    }
     case 'bell': {
       const sw = Math.sin(t * 0.06) * 0.05; ctx.rotate(sw);
       ctx.fillStyle = '#5b6f8f'; ctx.fillRect(-34, -14, 10, 14); ctx.fillRect(24, -14, 10, 14);
@@ -153,7 +182,43 @@ function drawEnemy(ctx, kind, x, y, o) {
   }
   ctx.restore();
 }
-const ENEMY_H = { blob: 30, crane: 34, moth: 36, anchor: 40, mist: 38, crab: 26, lucky: 30, bell: 116, vela: 84 };
+const ENEMY_H = { blob: 30, crane: 34, moth: 36, anchor: 40, mist: 38, crab: 26, lucky: 30, netman: 48, bell: 116, lampgran: 104, vela: 84 };
+// 區域燈（街燈）。lit = 已經點亮
+function drawLampPost(ctx, x, y, lit, t) {
+  ctx.fillStyle = '#2a2440'; ctx.fillRect(x - 3, y - 118, 6, 118); rr(ctx, x - 11, y - 8, 22, 8, 3); ctx.fill(); ctx.fillRect(x - 3, y - 120, 22, 4);
+  if (lit) { ell(ctx, x + 18, y - 102, 46 + Math.sin(t * 0.07) * 3, 46, 'rgba(255,214,120,0.16)'); ell(ctx, x + 18, y - 102, 24, 24, 'rgba(255,224,150,0.22)'); }
+  ctx.fillStyle = lit ? '#ffd678' : '#4a4666'; rr(ctx, x + 9, y - 116, 18, 26, 6); ctx.fill(); ctx.strokeStyle = '#2a2440'; ctx.lineWidth = 2; ctx.stroke();
+  if (lit) ell(ctx, x + 18, y - 102, 4, 7, '#fff6d8');
+}
+// 燈油店的攤子
+function drawOilStall(ctx, x, y, t) {
+  ctx.fillStyle = '#4a3a44'; ctx.fillRect(x - 52, y - 34, 104, 34); ctx.fillStyle = '#6e5038'; ctx.fillRect(x - 56, y - 40, 112, 8);
+  ctx.fillStyle = '#3a2a36'; ctx.fillRect(x - 54, y - 112, 4, 74); ctx.fillRect(x + 50, y - 112, 4, 74);
+  for (let i = 0; i < 6; i++) { ctx.fillStyle = i % 2 ? '#f4efe2' : '#e6a04e'; ctx.beginPath(); ctx.moveTo(x - 60 + i * 20, y - 116); ctx.lineTo(x - 40 + i * 20, y - 116); ctx.lineTo(x - 42 + i * 20, y - 98); ctx.lineTo(x - 58 + i * 20, y - 98); ctx.closePath(); ctx.fill(); }
+  ['#f4c542', '#e6a04e', '#f4c542', '#fbf3dc'].forEach((c, i) => { const jx = x - 38 + i * 24; ell(ctx, jx, y - 52, 13, 13, 'rgba(255,214,120,0.10)'); ctx.fillStyle = c; rr(ctx, jx - 7, y - 60, 14, 20, 5); ctx.fill(); ctx.fillStyle = '#5a4636'; ctx.fillRect(jx - 4, y - 64, 8, 5); });
+  ell(ctx, x, y - 132, 26, 26, `rgba(255,214,120,${0.14 + Math.sin(t * 0.08) * 0.04})`); ctx.fillStyle = '#ffd678'; rr(ctx, x - 7, y - 142, 14, 20, 5); ctx.fill();
+  panel(ctx, x - 26, y - 92, 52, 20, { r: 5 }); text(ctx, '燈油', x, y - 82, { size: 12, align: 'center', bold: true, color: COL.gold });
+}
+// 全黑頁面上的插圖（MessageScene 的 pic）
+const PICS = {
+  // 小孩用蠟筆畫的畫：提著燈籠的大人牽著一個小孩，天上有紙摺的月亮
+  kid(ctx, a) {
+    ctx.save(); ctx.globalAlpha = a; ctx.translate(W / 2, 178); ctx.rotate(-0.04);
+    ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(-116, -84, 240, 176); ctx.fillStyle = '#f2ead6'; ctx.fillRect(-120, -88, 240, 176);
+    ctx.strokeStyle = 'rgba(120,100,70,0.25)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(0, -88); ctx.lineTo(0, 88); ctx.moveTo(-120, 0); ctx.lineTo(120, 0); ctx.stroke();      // 摺痕
+    const R = srand(41), wob = (x0, y0, x1, y1, n) => { ctx.beginPath(); ctx.moveTo(x0, y0); for (let i = 1; i <= n; i++) { const u = i / n; ctx.lineTo(x0 + (x1 - x0) * u + (R() - 0.5) * 3, y0 + (y1 - y0) * u + (R() - 0.5) * 3); } ctx.stroke(); };
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.strokeStyle = '#6f9a5c'; ctx.lineWidth = 4; wob(-104, 64, 104, 62, 14);                                                                 // 地面
+    ctx.strokeStyle = '#e8b93a'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(70, -52, 17, Math.PI * 0.32, Math.PI * 1.68); ctx.stroke(); ctx.beginPath(); ctx.arc(81, -52, 14, Math.PI * 0.62, Math.PI * 1.38); ctx.stroke();   // 彎彎的月亮
+    ctx.strokeStyle = '#7a5aa6'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(-34, -22, 11, 0, 7); ctx.stroke(); ctx.beginPath(); ctx.moveTo(-34, -10); ctx.lineTo(-52, 46); ctx.lineTo(-16, 46); ctx.closePath(); ctx.stroke();
+    wob(-48, 48, -48, 62, 3); wob(-22, 48, -22, 62, 3); wob(-40, 4, -66, 2, 5); wob(-28, 6, 0, 22, 5);
+    ctx.strokeStyle = '#8a6a4a'; ctx.lineWidth = 2.5; wob(-66, 2, -70, -34, 5);
+    ctx.strokeStyle = '#e8883a'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(-70, -44, 9, 0, 7); ctx.stroke(); ctx.lineWidth = 2.5; for (let i = 0; i < 8; i++) { const an = i * Math.PI / 4; wob(-70 + Math.cos(an) * 14, -44 + Math.sin(an) * 14, -70 + Math.cos(an) * 21, -44 + Math.sin(an) * 21, 2); }
+    ctx.strokeStyle = '#4f86b8'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(14, 12, 8, 0, 7); ctx.stroke(); wob(14, 21, 14, 46, 4); wob(14, 46, 6, 62, 3); wob(14, 46, 22, 62, 3); wob(14, 28, 0, 22, 3); wob(14, 28, 28, 34, 3);
+    ctx.strokeStyle = '#d0584a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(-38, -20, 4, 0.3, 2.8); ctx.stroke(); ctx.beginPath(); ctx.arc(12, 14, 3, 0.3, 2.8); ctx.stroke();   // 笑臉
+    ctx.restore();
+  }
+};
 
 // ───────── 背景 ─────────
 function drawBackdrop(ctx, theme, camX, seed) {
@@ -168,6 +233,27 @@ function drawBackdrop(ctx, theme, camX, seed) {
     // 燈籠串
     for (let i = -1; i < 6; i++) { const px = i * 220 - (camX * 0.55) % 220; ctx.fillStyle = '#2a2440'; ctx.fillRect(px - 3, 150, 6, 134); ctx.strokeStyle = '#2a2440'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(px, 156); ctx.quadraticCurveTo(px + 110, 205, px + 220, 156); ctx.stroke(); for (let k = 1; k < 6; k++) { const u = k / 6, lx = px + 220 * u, ly = 156 + 49 * 2 * u * (1 - u) * 2 / 2 + 6; const c = ['#f4c542', '#f0806f', '#7fd6c8', '#fbf3dc'][(k + i + 8) % 4]; ell(ctx, lx, ly, 10, 10, 'rgba(255,220,150,0.16)'); ctx.fillStyle = c; rr(ctx, lx - 5, ly - 6, 10, 12, 4); ctx.fill(); } }
     floorBand(ctx, camX, '#9c7653', '#8a6648', '#6e5038', 64);
+  } else if (theme === 'alley') {
+    // 潮巷：窄巷和市場。區域燈點亮以前，店都關著、燈籠是暗的；點亮後整條巷子亮起來
+    const lit = typeof G !== 'undefined' && G && G.sys.flags.boss_lampgran;
+    const g = ctx.createLinearGradient(0, 0, 0, 284); g.addColorStop(0, '#171a3c'); g.addColorStop(0.6, lit ? '#4a3f78' : '#2f2c58'); g.addColorStop(1, lit ? '#c98a6e' : '#474066'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, 284);
+    for (let i = 0; i < 30; i++) { const sx = (R() * 900 - camX / 16) % 700, sy = R() * 90, tw = 0.5 + 0.5 * Math.sin(Game.frame * 0.03 + i); ell(ctx, sx, sy, 1, 1, `rgba(255,248,220,${0.25 + tw * 0.4})`); }
+    const mx = 170 - camX / 14; ell(ctx, mx, 46, 34, 34, 'rgba(255,240,200,0.08)'); ell(ctx, mx, 46, 24, 24, '#f3e8c8');
+    ctx.fillStyle = '#20214a'; for (let i = 0; i < 9; i++) { const bx = i * 130 + R() * 40 - camX / 6 - 70, bh = 70 + R() * 70; ctx.fillRect(bx, 250 - bh, 100, bh + 34); ctx.beginPath(); ctx.moveTo(bx - 8, 250 - bh); ctx.lineTo(bx + 50, 226 - bh); ctx.lineTo(bx + 108, 250 - bh); ctx.fill(); }
+    const pal = ['#d9705e', '#5fa8a0', '#d9a441'];
+    for (let i = -1; i < 5; i++) {
+      const sx = i * 210 - (camX * 0.8) % 210, k = ((i + Math.floor(camX * 0.8 / 210)) % 3 + 3) % 3;
+      ctx.fillStyle = lit ? '#4a4274' : '#353058'; ctx.fillRect(sx + 6, 96, 198, 188);
+      ctx.fillStyle = '#5c3f52'; ctx.beginPath(); ctx.moveTo(sx - 4, 100); ctx.lineTo(sx + 214, 100); ctx.lineTo(sx + 198, 76); ctx.lineTo(sx + 12, 76); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = 'rgba(20,14,36,0.35)'; ctx.lineWidth = 1; for (let c = 1; c < 9; c++) { ctx.beginPath(); ctx.moveTo(sx + 12 + c * 21, 76); ctx.lineTo(sx - 4 + c * 24, 100); ctx.stroke(); }
+      [28, 142].forEach(wx => { if (lit) ell(ctx, sx + wx + 20, 130, 34, 30, 'rgba(255,214,120,0.10)'); ctx.fillStyle = lit ? '#ffd98a' : '#1b1a38'; rr(ctx, sx + wx, 112, 40, 36, 4); ctx.fill(); ctx.strokeStyle = '#2a2440'; ctx.lineWidth = 3; ctx.stroke(); ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(sx + wx + 20, 112); ctx.lineTo(sx + wx + 20, 148); ctx.stroke(); });
+      ctx.save(); if (!lit) ctx.globalAlpha = 0.45; for (let c = 0; c < 9; c++) { ctx.fillStyle = c % 2 ? '#f4efe2' : pal[k]; ctx.beginPath(); ctx.moveTo(sx + 14 + c * 20, 164); ctx.lineTo(sx + 34 + c * 20, 164); ctx.lineTo(sx + 32 + c * 20, 188); ctx.lineTo(sx + 12 + c * 20, 188); ctx.closePath(); ctx.fill(); } ctx.restore();
+      if (lit) { ctx.fillStyle = '#1f1b3a'; ctx.fillRect(sx + 22, 188, 166, 50); ['#f0806f', '#7fd6c8', '#f4c542', '#c58fd6', '#fbf3dc', '#6aa8ff'].forEach((c, n) => { ctx.fillStyle = c; rr(ctx, sx + 32 + n * 26, 216 - (n % 2) * 6, 16, 22 + (n % 2) * 6, 4); ctx.fill(); }); }
+      else { ctx.fillStyle = '#24213f'; ctx.fillRect(sx + 22, 188, 166, 50); ctx.strokeStyle = 'rgba(120,112,160,0.25)'; ctx.lineWidth = 1; for (let yy = 194; yy < 238; yy += 7) { ctx.beginPath(); ctx.moveTo(sx + 22, yy); ctx.lineTo(sx + 188, yy); ctx.stroke(); } }
+      ctx.fillStyle = '#4a3a44'; ctx.fillRect(sx + 16, 238, 178, 46); ctx.fillStyle = '#5c4a52'; ctx.fillRect(sx + 12, 234, 186, 6);
+    }
+    for (let i = -1; i < 5; i++) { const px = i * 240 - (camX * 0.55) % 240; ctx.strokeStyle = '#1c1630'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(px, 30); ctx.quadraticCurveTo(px + 120, 78, px + 240, 30); ctx.stroke(); for (let n = 1; n < 6; n++) { const u = n / 6, lx = px + 240 * u, ly = 30 + 48 * 2 * u * (1 - u) + 6; if (lit) ell(ctx, lx, ly, 11, 11, 'rgba(255,220,150,0.18)'); ctx.fillStyle = lit ? ['#f4c542', '#f0806f', '#7fd6c8', '#fbf3dc'][(n + i + 8) % 4] : '#4a4666'; rr(ctx, lx - 5, ly - 6, 10, 12, 4); ctx.fill(); } }
+    floorBand(ctx, camX, '#6d6787', '#57526f', '#3f3a56', 56);
   } else if (theme === 'tower') {
     const g = ctx.createLinearGradient(0, 0, 0, 284); g.addColorStop(0, '#2c2442'); g.addColorStop(1, '#5a4672'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, 284);
     ctx.strokeStyle = 'rgba(20,14,36,0.35)'; ctx.lineWidth = 1; for (let r = 0; r < 12; r++) { const yy = r * 24; ctx.beginPath(); ctx.moveTo(0, yy); ctx.lineTo(W, yy); ctx.stroke(); for (let c = -1; c < 12; c++) { const xx = c * 64 + (r % 2) * 32 - (camX * 0.8) % 64; ctx.beginPath(); ctx.moveTo(xx, yy); ctx.lineTo(xx, yy + 24); ctx.stroke(); } }
@@ -195,7 +281,7 @@ function floorBand(ctx, camX, c1, c2, c3, plank) {
 }
 // 高起的地面（木箱/石台）。g = 30 格高度陣列
 function drawBlocks(ctx, g, camX, theme) {
-  const top = theme === 'tower' ? '#a69cc0' : '#d0a878', side = theme === 'tower' ? '#6f6788' : '#a07850', line = theme === 'tower' ? '#4c4660' : '#6e5038';
+  const pal = { tower: ['#a69cc0', '#6f6788', '#4c4660'], alley: ['#b8684e', '#5d5378', '#3a3254'] }[theme] || ['#d0a878', '#a07850', '#6e5038'], top = pal[0], side = pal[1], line = pal[2];
   for (let i = 0; i < g.length; i++) {
     const h = g[i]; if (!h) continue; const x = i * TILE - camX; if (x < -TILE || x > W) continue;
     ctx.fillStyle = side; ctx.fillRect(x, GROUND_Y - h, TILE, h + 10);

@@ -29,6 +29,11 @@ class FieldScene {
     // 夥伴加入事件：房間有 join 而且那個人還不在隊上，進房後先播對話再加入
     this.npc = null; this.pendJoin = null;
     if (this.room.join && !G.party.includes(this.room.join) && STORY.join[this.room.join]) { const nx = clamp(p.px + (p.px > 300 ? -84 : 84), 40, ROOM_TILES * TILE - 40); this.pendJoin = this.room.join; this.npc = { id: this.room.join, px: nx, alt: this.g[clamp(Math.round((nx - 16) / TILE), 0, ROOM_TILES - 1)], dir: nx < p.px ? 1 : -1 }; this.symbols = []; this.troop = null; this.busy = 26; }
+    // 一次性的劇情事件：房間有 event，而且還沒發生過
+    this.pendEv = null;
+    { const id = this.room.event, ev = id && STORY.events[id];
+      if (ev && !this.pendJoin && !G.sys.flags['ev_' + id]) { const nx = clamp(p.px + (p.px > 300 ? -96 : 96), 40, ROOM_TILES * TILE - 40); this.pendEv = id; this.npc = { look: ev.look, scale: ev.scale, px: nx, alt: this.g[clamp(Math.round((nx - 16) / TILE), 0, ROOM_TILES - 1)], dir: nx < p.px ? 1 : -1 }; this.symbols = []; this.troop = null; this.busy = 26; } }
+    this.shop = this.room.type === 'shop' ? { px: 15 * TILE + 16 } : null;
     if (!silent) { this.fade = 12; Save.auto(); }
     this.camX = this.camTarget();
   }
@@ -38,7 +43,7 @@ class FieldScene {
   // ───────── 敵人符號的生成（每次進房間重新生成，離開再進來就會重生） ─────────
   genSymbols() {
     const r = this.room, m = this.map;
-    if (r.type === 'entrance' || r.type === 'treasure' || r.type === 'boss') return;
+    if (r.type === 'entrance' || r.type === 'treasure' || r.type === 'boss' || r.type === 'shop') return;
     if (!chance(99)) return;
     let n = 1; if (chance(50)) { n++; if (chance(20)) n++; } n = Math.min(n, G.party.length, 3);
     if (rnd(100) === 0) { this.chestSym = { px: (12 + rnd(6)) * TILE + 16 }; return; }                 // 隨機寶箱
@@ -72,6 +77,7 @@ class FieldScene {
     this.pops.forEach(q => q.t++); this.pops = this.pops.filter(q => q.t < 60);
     if (this.busy > 0) { this.busy--; return; }
     if (this.pendJoin) { const id = this.pendJoin; this.pendJoin = null; this.busy = 2; Scenes.push(new MessageScene(STORY.join[id](), () => { this.npc = null; joinParty(id); SE.get(); this.popAt(clamp(this.p.px, 110, ROOM_TILES * TILE - 110), this.p.alt + 70, ACTORS[id].name + ' 加入了隊伍！', COL.gold); Save.auto(); })); return; }
+    if (this.pendEv) { const id = this.pendEv, ev = STORY.events[id]; this.pendEv = null; this.busy = 2; Scenes.push(new MessageScene(ev.lines(), () => { G.sys.flags['ev_' + id] = true; if (ev.got) { SE.get(); this.popAt(clamp(this.p.px, 110, ROOM_TILES * TILE - 110), this.p.alt + 70, ev.got, COL.gold); } Save.auto(); })); return; }
     const p = this.p, hub = !!this.map.hub, ground = p.jt < 0 && p.fall === 0 && !p.kick;
     if (p.inv > 0) p.inv--;
     // 選單 / 模式切換 / 全回復
@@ -165,7 +171,8 @@ class FieldScene {
   }
   checkChest() {
     const p = this.p; if (!Input.press('ok') || p.jt >= 0 || p.fall) return;
-    if (this.room.chest && !G.sys.chests[this.room.chest] && Math.abs(p.px - (14 * TILE + 16)) < 44) {
+    if (this.shop && Math.abs(p.px - this.shop.px) < 56) { this.oilShop(); return; }
+    if (this.room.chest && !G.sys.chests[this.room.chest] && this.nearChest()) {
       const c = CHESTS[this.room.chest]; G.sys.chests[this.room.chest] = true; G.gold += c.gold; const got = c.recipes.filter(r => !G.recipes.includes(r)); got.forEach(r => G.recipes.push(r)); SE.get();
       Scenes.push(new MessageScene([c.text + `\n獲得星屑 ${c.gold}！`, '學會了新的配方：\n' + got.map(r => (WEAPONS[r] || ARMORS[r] || ITEMS[r]).name).join('、')]));
     } else if (this.chestSym && Math.abs(p.px - this.chestSym.px) < 44) {
@@ -173,6 +180,18 @@ class FieldScene {
       if (pool.length) { const r = pick(pool); G.recipes.push(r); Scenes.push(new MessageScene(`打開了漂流寶箱！\n學會了配方：${(WEAPONS[r] || ARMORS[r] || ITEMS[r]).name}`)); }
       else { G.gold += 80; Scenes.push(new MessageScene('打開了漂流寶箱！\n獲得星屑 80！')); }
     }
+  }
+
+  nearChest() { const p = this.p; return Math.abs(p.px - (14 * TILE + 16)) < 44 && Math.abs(p.alt - this.g[14]) < 30; }
+  // 燈油店：第一次免費添滿，之後用星屑換燈油
+  oilShop() {
+    SE.ok(); const f = G.sys.flags, S = OIL_SHOP, x = this.shop.px;
+    if (!f.ev_oilshop) { Scenes.push(new MessageScene(STORY.oilShop.first(), () => { f.ev_oilshop = true; G.sys.mana = Math.max(G.sys.mana, S.first); SE.get(); this.popAt(x, 80, '燈油添滿了', COL.gold); Save.auto(); })); return; }
+    if (G.sys.mana >= S.cap) { Scenes.push(new MessageScene(STORY.oilShop.full())); return; }
+    Scenes.push(new ConfirmScene(`添燈油嗎？（燈油 +${S.add}）\n需要星屑 ${S.cost}　持有 ${G.gold}`, () => {
+      if (G.gold < S.cost) { Scenes.push(new MessageScene(STORY.oilShop.poor())); return; }
+      G.gold -= S.cost; addMana(S.add); SE.get(); this.popAt(x, 80, `燈油 +${S.add}`, COL.gold);
+    }));
   }
 
   // ───────── 敵人符號 ─────────
@@ -217,7 +236,7 @@ class FieldScene {
   }
   startBoss(s) {
     const id = s.id, d = ENEMIES[id];
-    const lines = id === 'bell' ? STORY.bellBefore() : STORY.velaBefore().concat([`（目前紙月港的燈輝 ${Math.floor(G.sys.worth.harbor / 10)}%　→　薇菈的 Rank ${keeperRank('harbor')}）`]);
+    const lines = id === 'bell' ? STORY.bellBefore() : id === 'lampgran' ? STORY.lampBefore() : STORY.velaBefore().concat([`（目前紙月港的燈輝 ${Math.floor(G.sys.worth.harbor / 10)}%　→　薇菈的 Rank ${keeperRank('harbor')}）`]);
     this.busy = 2; Scenes.push(new MessageScene(lines, () => this.startBattle([id], false, id)));
   }
   afterBattle(res, info, boss) {
@@ -231,7 +250,11 @@ class FieldScene {
     if (boss === 'bell') {
       const lanterns = Object.keys(G.sys.priv).filter(k => k !== 'leap').length;
       G.sys.mapRank.pier = mapRank('pier'); G.sys.cleared.pier = true; G.sys.rank++; G.sys.priv.leap = true; G.sys.flags.badge = true; worthDown(world, 380 - lanterns * 10);
-      Scenes.push(new MessageScene(STORY.bellAfter().concat(['獲得特權【躍動的祝福】！\n・空中再按一次 ↑ 可以二段跳\n・空中按 Z 或 ↓ 可以俯衝踢', '用俯衝踢踢中比自己弱的敵人可以直接擊退；\n踢中較強的敵人則能搶得先機。', '戰鬥中也多了【追擊】：普通攻擊命中後，\n看準目標腳下的計時條按 Z，就能再補上一刀（最多兩次）。', `世界的敵人 Rank 上升了（→ ${G.sys.rank}）。\n新地圖【霧笛燈塔】開放了！`, `紙月港的燈輝下降到 ${Math.floor(G.sys.worth.harbor / 10)}%。\n燈輝越低，掌燈人越弱——多擊退一些敵人再去挑戰吧。`])));
+      Scenes.push(new MessageScene(STORY.bellAfter().concat(['獲得特權【躍動的祝福】！\n・空中再按一次 ↑ 可以二段跳\n・空中按 Z 或 ↓ 可以俯衝踢', '用俯衝踢踢中比自己弱的敵人可以直接擊退；\n踢中較強的敵人則能搶得先機。', '戰鬥中也多了【追擊】：普通攻擊命中後，\n看準目標腳下的計時條按 Z，就能再補上一刀（最多兩次）。', `世界的敵人 Rank 上升了（→ ${G.sys.rank}）。\n新地圖【潮巷】開放了！`, `紙月港的燈輝下降到 ${Math.floor(G.sys.worth.harbor / 10)}%。\n燈輝越低，掌燈人越弱——多擊退一些敵人再去挑戰吧。`])));
+    } else if (boss === 'lampgran') {
+      // 區域頭目：點亮潮巷燈，得到見心之燈。不提升世界 Rank（難度來源還沒定案）
+      G.sys.mapRank.alley = mapRank('alley'); G.sys.cleared.alley = true; G.sys.priv.sight = true; worthDown(world, 120);
+      Scenes.push(new MessageScene(STORY.lampAfter().concat(['獲得特權【見心之燈】！\n提燈婆留下的燈籠，還有一點餘溫。\n・戰鬥中看得見敵人接下來的意圖', '燈火明亮時看得到招式名，微光時只看得出類型；\n昏暗以下，就什麼都看不出來了。\n想看清楚敵人，就要把燈顧好。', `新地圖【霧笛燈塔】開放了！\n紙月港的燈輝下降到 ${Math.floor(G.sys.worth.harbor / 10)}%。`])));
     } else if (boss === 'vela') {
       G.sys.mapRank.tower = mapRank('tower'); G.sys.cleared.tower = true; G.sys.priv.tide = true;
       Scenes.push(new MessageScene(STORY.velaAfter().concat(['獲得星燈【潮汐之燈】！\n・戰鬥結束後自動回復全員生命\n・戰鬥中可以預見行動順序與敵人弱點'], STORY.harborEnd(), ['——紙月港的故事暫時告一段落——\n感謝遊玩這個雛型！', '你可以繼續在這個世界鍛鍊、收集配方與晶石。'])));
@@ -264,7 +287,9 @@ class FieldScene {
         if (!d.boss) { text(ctx, d.name, x, y + 12, { size: 10, align: 'center', color: s.fast ? '#ffb0a0' : '#fff', outline: COL.ink, ow: 3 }); }
       }
     }
-    if (this.npc) { const n = this.npc; shadow(ctx, n.px - cam, sy(n.alt) + 2, 12, 0.2); drawChibi(ctx, n.px - cam, sy(n.alt), ACTORS[n.id].look, { dir: n.dir, frame: this.t * 0.6, pose: 'stand' }); }
+    if (this.room.lamp) drawLampPost(ctx, 25 * TILE + 16 - cam, sy(this.g[25]), !!G.sys.flags[this.room.lamp], this.t);
+    if (this.shop) { const x = this.shop.px - cam; drawOilStall(ctx, x, sy(0), this.t); if (!G.party.includes('tico')) { shadow(ctx, x + 84, sy(0) + 2, 12, 0.2); drawChibi(ctx, x + 84, sy(0), ACTORS.tico.look, { dir: p.px < this.shop.px + 84 ? -1 : 1, frame: this.t * 0.6, pose: 'stand' }); } }
+    if (this.npc) { const n = this.npc, sc = n.scale || 1; shadow(ctx, n.px - cam, sy(n.alt) + 2, 12 * sc, 0.2); drawChibi(ctx, n.px - cam, sy(n.alt), n.look || ACTORS[n.id].look, { dir: n.dir, frame: this.t * 0.6, pose: 'stand', scale: sc }); }
     // 同伴（純顯示，跟著隊長的移動軌跡）
     const others = G.party.slice(1);
     others.slice().reverse().forEach((id, k) => { const i = others.length - 1 - k, h = this.hist[this.hist.length - 1 - 13 * (i + 1)]; if (!h) return; shadow(ctx, h.px - cam, sy(this.g[clamp(Math.round((h.px - 16) / TILE), 0, 29)]) + 2, 12, 0.2); drawChibi(ctx, h.px - cam, sy(h.alt), ACTORS[id].look, { dir: h.dir, frame: (this.t + i * 7) * (G.sys.dash ? 1 : 0.6), pose: h.pose === 'kick' ? 'jump' : h.pose }); });
@@ -273,7 +298,7 @@ class FieldScene {
     // 互動提示
     let hint = null;
     if (hub) { const o = this.nearObj(); if (o) hint = o.hint; }
-    else { if (this.stairUp()) hint = 'Z：上樓'; if (this.stairDown()) hint = (hint ? hint + '　' : '') + '↓：下樓'; if ((this.room.chest && !G.sys.chests[this.room.chest] && Math.abs(p.px - (14 * TILE + 16)) < 44) || (this.chestSym && Math.abs(p.px - this.chestSym.px) < 44)) hint = 'Z：打開寶箱'; }
+    else { if (this.stairUp()) hint = 'Z：上樓'; if (this.stairDown()) hint = (hint ? hint + '　' : '') + '↓：下樓'; if ((this.room.chest && !G.sys.chests[this.room.chest] && this.nearChest()) || (this.chestSym && Math.abs(p.px - this.chestSym.px) < 44)) hint = 'Z：打開寶箱'; if (this.shop && Math.abs(p.px - this.shop.px) < 56) hint = 'Z：添燈油'; }
     if (hint) { ctx.font = 'bold 12px ' + FONT; const w = ctx.measureText(hint).width + 20; rr(ctx, px - w / 2, sy(p.alt) - 82, w, 20, 10); ctx.fillStyle = 'rgba(28,34,66,0.9)'; ctx.fill(); text(ctx, hint, px, sy(p.alt) - 72, { size: 12, bold: true, align: 'center', color: COL.gold }); }
     for (const q of this.pops) { ctx.globalAlpha = q.t < 44 ? 1 : 1 - (q.t - 44) / 16; text(ctx, q.s, q.px - cam, sy(q.alt) - q.t * 0.6, { size: 13, bold: true, align: 'center', color: q.color, outline: COL.ink, ow: 3 }); ctx.globalAlpha = 1; }
     // 燈油少的時候，跑地圖也會跟著暗下來（以隊長為中心留一圈光）
