@@ -16,6 +16,7 @@ class TitleScene {
   update() {
     BGM.play('title', 0.2);
     this.t++; const it = this.items(); this.i = moveCursor(this.i, it.length);
+    if (Input.rep('left')) { SE.cursor(); this.i = (this.i + it.length - 1) % it.length; } if (Input.rep('right')) { SE.cursor(); this.i = (this.i + 1) % it.length; }      // 有封面時選項排成一橫列
     if (Input.press('ok')) {
       const c = it[this.i]; if (c.dim) { SE.buzz(); return; } SE.ok();
       if (c.id === 'new') { newGame(); startField(INTRO); }
@@ -24,6 +25,7 @@ class TitleScene {
     }
   }
   draw(ctx) {
+    if (drawCover(ctx, this.t)) return this.drawOnCover(ctx);
     drawBackdrop(ctx, 'pier', this.t * 0.3 % 2000, 3);
     ell(ctx, 320, 140, 230, 70, 'rgba(28,34,66,0.55)');
     Art.bust(ctx, 'noa', 'normal', 532, 500, 400);
@@ -35,6 +37,24 @@ class TitleScene {
     const vc = Voice.credits(); if (vc.length) text(ctx, '語音　' + vc.map(c => /[:：]/.test(c) ? c : 'VOICEVOX:' + c).join('　'), 320, 470, { size: 10, align: 'center', color: COL.cream, outline: COL.ink, ow: 3 });
   }
 }
+
+// 有封面圖時的標題畫面：標題放在天空的空位，選項在最下面排成一列，不擋到三個人的臉
+TitleScene.prototype.drawOnCover = function (ctx) {
+  const tg = ctx.createRadialGradient(336, 96, 20, 336, 96, 250); tg.addColorStop(0, 'rgba(24,22,66,0.55)'); tg.addColorStop(1, 'rgba(24,22,66,0)'); ctx.fillStyle = tg; ctx.fillRect(0, 0, W, 260);
+  const bg = ctx.createLinearGradient(0, 360, 0, H); bg.addColorStop(0, 'rgba(18,16,44,0)'); bg.addColorStop(0.45, 'rgba(18,16,44,0.72)'); bg.addColorStop(1, 'rgba(18,16,44,0.92)'); ctx.fillStyle = bg; ctx.fillRect(0, 360, W, H - 360);
+  text(ctx, '燈境物語', 336, 82, { size: 56, bold: true, align: 'center', color: '#fff3c4', outline: COL.ink, ow: 8 });
+  text(ctx, 'L A N T E R N   R E A L M S', 336, 127, { size: 13, bold: true, align: 'center', color: COL.gold, outline: COL.ink, ow: 4 });
+  text(ctx, '— 橫向探索 × 靈光回合戰鬥　玩法雛型 —', 336, 152, { size: 12, align: 'center', color: COL.cream, outline: COL.ink, ow: 3 });
+  const it = this.items(), ws = it.map(c => 34 + c.label.length * 17), gap = 12; let x = (W - ws.reduce((a, b) => a + b, 0) - gap * (it.length - 1)) / 2;
+  it.forEach((c, k) => {
+    const sel = k === this.i, w = ws[k], y = 406 - (sel ? Math.abs(Math.sin(this.t * 0.08)) * 2 : 0);
+    panel(ctx, x, y, w, 34, { r: 17, alpha: sel ? 0.96 : 0.8, fill: sel ? COL.navy2 : COL.navy, stroke: sel ? '#fff3c4' : 'rgba(230,180,80,0.6)' });
+    text(ctx, c.label, x + w / 2, y + 17, { size: 16, bold: sel, align: 'center', color: c.dim ? COL.dim : sel ? '#fff3c4' : COL.cream });
+    x += w + gap;
+  });
+  text(ctx, '←→ 選擇　Z / Enter 確定', 320, 452, { size: 11, align: 'center', color: COL.cream, outline: COL.ink, ow: 3 });
+  const vc = Voice.credits(); if (vc.length) text(ctx, '語音　' + vc.map(c => /[:：]/.test(c) ? c : 'VOICEVOX:' + c).join('　'), 320, 469, { size: 10, align: 'center', color: COL.cream, outline: COL.ink, ow: 3 });
+};
 
 class MainMenu {
   constructor() { this.i = 0; this.overlay = true; }
@@ -271,7 +291,7 @@ class SaveScene {
     if (Input.press('ok')) { const s = this.slots[this.i]; if (this.mode === 'save') { if (Save.write(s)) { SE.get(); this.msg = `已存到存檔 ${s}`; } else { SE.buzz(); this.msg = '存檔失敗（瀏覽器不允許寫入）'; } } else if (Save.read(s)) { SE.ok(); Save.load(s); startField(); } else SE.buzz(); }
   }
   draw(ctx) {
-    if (!G) drawBackdrop(ctx, 'pier', 0, 3); dim(ctx); helpBar(ctx, this.msg || (this.mode === 'save' ? '選擇要寫入的存檔格' : '選擇要讀取的存檔（切換房間時會自動存檔）'));
+    if (!G && !drawCover(ctx, 0)) drawBackdrop(ctx, 'pier', 0, 3); dim(ctx); helpBar(ctx, this.msg || (this.mode === 'save' ? '選擇要寫入的存檔格' : '選擇要讀取的存檔（切換房間時會自動存檔）'));
     this.slots.forEach((s, k) => { const d = Save.read(s), y = 50 + k * 58, sel = k === this.i; panel(ctx, 60, y, 520, 52, { stroke: sel ? '#fff3c4' : COL.gold, fill: sel ? COL.navy2 : COL.navy }); text(ctx, s === 'auto' ? '自動存檔' : '存檔 ' + s, 82, y + 26, { size: 15, bold: true, color: sel ? '#fff3c4' : COL.gold }); if (d) { text(ctx, `${d.info.leader}　${d.info.place}`, 190, y + 18, { size: 14 }); text(ctx, `遊玩時間 ${d.info.time}` + (d.info.clear ? '　★已取得潮汐之燈' : ''), 190, y + 38, { size: 11, color: COL.dim }); d.info.party.forEach((id, j) => drawBust(ctx, 480 + j * 36, y + 26, 15, ACTORS[id].look)); } else text(ctx, '— 沒有資料 —', 190, y + 26, { size: 13, color: COL.dim }); });
   }
 }

@@ -1147,3 +1147,62 @@ const ENEMY_ART = {
   "ax": 222.3
  }
 };
+// 背景圖：wall 上半（牆、天空），floor 地板，cover 遊戲封面
+const BG_ART = {
+ "pier": {
+  "wall": {
+   "file": "assets/bg/pier_wall.webp",
+   "w": 1261,
+   "h": 568
+  },
+  "floor": {
+   "file": "assets/bg/pier_floor.webp",
+   "w": 1536,
+   "h": 282
+  },
+  "src": {
+   "w": 1536,
+   "top": 50,
+   "floor": 742
+  }
+ },
+ "tower": {
+  "wall": {
+   "file": "assets/bg/tower_wall.webp",
+   "w": 1261,
+   "h": 568
+  },
+  "floor": {
+   "file": "assets/bg/tower_floor.webp",
+   "w": 1536,
+   "h": 262
+  },
+  "src": {
+   "w": 1536,
+   "top": 70,
+   "floor": 762
+  }
+ },
+ "hub": {
+  "wall": {
+   "file": "assets/bg/hub_wall.webp",
+   "w": 1264,
+   "h": 568
+  },
+  "floor": {
+   "file": "assets/bg/hub_floor.webp",
+   "w": 1536,
+   "h": 274
+  },
+  "src": {
+   "w": 1536,
+   "top": 60,
+   "floor": 750
+  }
+ },
+ "cover": {
+  "file": "assets/bg/cover.webp",
+  "w": 1440,
+  "h": 960
+ }
+};

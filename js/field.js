@@ -385,6 +385,7 @@ class FieldScene {
       if (o.name === '出發') { ctx.fillStyle = '#3a2a22'; rr(ctx, x - 26, y - 84, 52, 84, 22); ctx.fill(); ctx.fillStyle = '#1f2552'; rr(ctx, x - 20, y - 78, 40, 78, 18); ctx.fill(); ell(ctx, x + 6, y - 56, 6, 6, '#fbf0cf'); ell(ctx, x + 12, y - 38, 2.5, 2.5, COL.gold); }
       if (o.name === '工作台') { ctx.fillStyle = '#6e4a34'; ctx.fillRect(x - 34, y - 30, 68, 8); ctx.fillRect(x - 30, y - 22, 6, 22); ctx.fillRect(x + 24, y - 22, 6, 22); ctx.fillStyle = '#9aa6b8'; rr(ctx, x - 18, y - 42, 22, 12, 3); ctx.fill(); ctx.fillStyle = '#b98b3a'; ctx.fillRect(x + 8, y - 44, 4, 14); ctx.fillStyle = '#dfe8f2'; ctx.fillRect(x + 4, y - 48, 12, 5); }
       if (o.name === '星燈台') { ctx.fillStyle = '#4a3a5a'; ctx.fillRect(x - 5, y - 46, 10, 46); rr(ctx, x - 16, y - 8, 32, 8, 3); ctx.fill(); ell(ctx, x, y - 62, 30, 30, `rgba(255,214,120,${0.16 + Math.sin(this.t * 0.07) * 0.05})`); ctx.fillStyle = '#ffd678'; rr(ctx, x - 11, y - 76, 22, 30, 8); ctx.fill(); ctx.strokeStyle = '#7a5a30'; ctx.lineWidth = 2; ctx.stroke(); ell(ctx, x, y - 60, 5, 8, '#fff6d8'); }
+      rr(ctx, x - 24, y - 105, 48, 17, 8); ctx.fillStyle = 'rgba(28,34,66,0.78)'; ctx.fill();      // 背景是圖的時候，名字要有底才看得清楚
       text(ctx, o.name, x, y - 96, { size: 11, align: 'center', color: COL.cream, outline: COL.ink, ow: 3 });
     }
   }

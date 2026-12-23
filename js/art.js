@@ -503,7 +503,41 @@ const PICS = {
 };
 
 // ───────── 背景 ─────────
+// 有美術圖的背景。一張圖切成上半（牆、天空）和地板：地板跟角色一起捲動，上半照 BG_PAR 的比例慢慢跟著動（越遠的景動得越少）
+const BG_PAR = { pier: 0.25, tower: 0.7, hub: 0.85 }, FLOOR_Y = 284;
+// 橫向接圖：一張正的接一張左右反的，接縫的地方才不會斷
+function tileMirror(ctx, im, off, y, dw, dh) {
+  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+  for (let k = Math.floor(off / dw); k * dw - off < W; k++) {
+    const x = Math.round(k * dw - off);
+    if (k % 2) { ctx.save(); ctx.translate(x + dw, y); ctx.scale(-1, 1); ctx.drawImage(im, 0, 0, dw + 1, dh); ctx.restore(); }
+    else ctx.drawImage(im, x, y, dw + 1, dh);
+  }
+}
+function drawBackdropArt(ctx, theme, camX) {
+  const b = typeof BG_ART !== 'undefined' && BG_PAR[theme] && BG_ART[theme]; if (!b) return false;
+  const wall = Art.get(b.wall.file), fl = Art.get(b.floor.file); if (!wall || !fl) return false;      // 圖還沒載好就退回程式畫的
+  const dw = Math.round(b.wall.w * FLOOR_Y / b.wall.h), off = camX * BG_PAR[theme];
+  tileMirror(ctx, wall, off, 0, dw, FLOOR_Y);
+  if (theme === 'pier' && typeof G !== 'undefined' && G && G.sys.flags.boss_vela) {
+    // 點亮之後：對岸的窗戶亮起來。亮幾戶，看點亮那一刻還剩多少燈輝。位置是原圖上兩邊的岸
+    const R2 = srand(91), pct = G.sys.glow && G.sys.glow.harbor != null ? G.sys.glow.harbor : 50, n = Math.round(4 + pct / 100 * 36), k = FLOOR_Y / (b.src.floor - b.src.top);
+    for (let i = 0; i < 40; i++) {
+      const r = R2(), u = r < 0.3 ? r / 0.3 * 0.11 : r < 0.45 ? 0.705 + (r - 0.3) / 0.15 * 0.06 : 0.80 + (r - 0.45) / 0.55 * 0.2, v = 560 + R2() * 12, tw = 0.75 + 0.25 * Math.sin(Game.frame * 0.05 + i * 1.7);
+      if (i >= n) continue; ctx.fillStyle = `rgba(255,214,130,${tw})`; ctx.fillRect(Math.round(u * dw - off), Math.round((v - b.src.top) * k), 2, 2);
+    }
+  }
+  tileMirror(ctx, fl, camX, FLOOR_Y, Math.round(b.floor.w * (H - FLOOR_Y) / b.floor.h), H - FLOOR_Y);
+  return true;
+}
+// 遊戲封面：比畫面寬一點，慢慢左右平移
+function drawCover(ctx, t) {
+  const b = typeof BG_ART !== 'undefined' && BG_ART.cover, im = b && Art.get(b.file); if (!im) return false;
+  const dw = b.w * H / b.h; ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(im, -(dw - W) / 2 * (1 + Math.sin((t || 0) * 0.004)), 0, dw, H); return true;
+}
 function drawBackdrop(ctx, theme, camX, seed) {
+  if (drawBackdropArt(ctx, theme, camX)) return;
   const R = srand(seed || 7);
   if (theme === 'pier') {
     const g = ctx.createLinearGradient(0, 0, 0, 262); g.addColorStop(0, '#1f2552'); g.addColorStop(0.55, '#5f558f'); g.addColorStop(1, '#f2a78d'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, 262);

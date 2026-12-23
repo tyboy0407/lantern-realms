@@ -20,6 +20,7 @@ const Art = {
       if (ACTORS[key]) ACTORS[key].look.art = key;
     }
     if (typeof ENEMY_ART !== 'undefined') for (const k in ENEMY_ART) if (!this.img[ENEMY_ART[k].file]) this.load(ENEMY_ART[k].file);
+    if (typeof BG_ART !== 'undefined') for (const k in BG_ART) for (const f of [BG_ART[k], BG_ART[k].wall, BG_ART[k].floor]) if (f && f.file) this.load(f.file);
   },
   load(src) { const im = new Image(); im.src = src; this.img[src] = im; },
   get(src) { const im = this.img[src]; return im && im.complete && im.naturalWidth ? im : null; },

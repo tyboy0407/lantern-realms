@@ -100,6 +100,18 @@ ENEMY_SINGLES = {
 }
 
 
+# 背景圖：一張圖切成上半（牆、天空）和地板兩張。floor 是原圖上地板開始的那一條線，top 是上緣要裁掉多少。
+# 遊戲裡地板線固定在畫面的 284，所以上半縮到 284 高；地板另外放大鋪滿下半，跟角色一起捲動。
+# patch：地板那張上要蓋掉的東西（跨過地板線的擺設），用旁邊的地板蓋過去。(目的 x0, y0, x1, y1, 來源 x0)，座標是原圖的
+BACKDROPS = {
+    'pier': {'file': '紙月港.png', 'top': 50, 'floor': 742},
+    'tower': {'file': '燈塔.png', 'top': 70, 'floor': 762, 'patch': [(1250, 762, 1536, 815, 940)]},
+    'hub': {'file': '據點小屋.png', 'top': 60, 'floor': 750},
+}
+COVER = '遊戲封面.png'
+WALL_H = 568      # 上半存成畫面的兩倍大
+
+
 def load_rgba(path):
     return Image.open(path).convert('RGBA') if Image.open(path).mode == 'RGBA' else Image.open(path).convert('RGB')
 
@@ -311,6 +323,29 @@ def build_enemies():
     return man
 
 
+def build_backdrops():
+    src_dir = os.path.join(SRC, '背景圖'); out_dir = os.path.join(OUT, 'bg'); os.makedirs(out_dir, exist_ok=True); man = {}
+    def save(im, name):
+        im.save(os.path.join(out_dir, name), 'WEBP', quality=90, method=6)
+        print(f'  {name} {im.size[0]}x{im.size[1]} ({os.path.getsize(os.path.join(out_dir, name)) // 1024} KB)')
+        return {'file': f'assets/bg/{name}', 'w': im.size[0], 'h': im.size[1]}
+    for key, cfg in BACKDROPS.items():
+        path = os.path.join(src_dir, cfg['file'])
+        if not os.path.exists(path): continue
+        im = Image.open(path).convert('RGB'); w, h = im.size; top, fl = cfg['top'], cfg['floor']
+        wall = im.crop((0, top, w, fl)); wall = wall.resize((round(w * WALL_H / (fl - top)), WALL_H), Image.LANCZOS)
+        for x0, y0, x1, y1, sx in cfg.get('patch', []):
+            piece = im.crop((sx, y0, sx + x1 - x0, y1)); mask = Image.new('L', piece.size, 255); px = mask.load()
+            for yy in range(piece.size[1]):
+                for xx in range(piece.size[0]): px[xx, yy] = round(255 * min(1, xx / 40, (piece.size[0] - 1 - xx) / 40 if x1 < w else 1, (piece.size[1] - 1 - yy) / 14))      # 邊緣漸淡，蓋上去才不會有接縫
+            im.paste(piece, (x0, y0), mask)
+        man[key] = {'wall': save(wall, key + '_wall.webp'), 'floor': save(im.crop((0, fl, w, h)), key + '_floor.webp'), 'src': {'w': w, 'top': top, 'floor': fl}}
+    path = os.path.join(src_dir, COVER)
+    if os.path.exists(path):
+        im = Image.open(path).convert('RGB'); man['cover'] = save(im.resize((1440, round(im.size[1] * 1440 / im.size[0])), Image.LANCZOS), 'cover.webp')
+    return man
+
+
 def main():
     manifest = {}
     for key, cfg in CHARS.items():
@@ -318,9 +353,11 @@ def main():
         build_busts(key, cfg, man)
         if 'sheet' in cfg: build_sheet(key, cfg, man)
     print('enemy'); enemies = build_enemies()
+    print('bg'); bgs = build_backdrops()
     with open(os.path.join(OUT, 'manifest.js'), 'w', encoding='utf-8', newline='\n') as f:
         f.write("'use strict';\n// 由 tools/build_art.py 產生，請不要手改\nconst ART_MANIFEST = " + json.dumps(manifest, ensure_ascii=False, indent=1) + ';\n')
         f.write('// 敵人的圖：每一隻在圖集裡的位置。ax 是腳底的水平位置\nconst ENEMY_ART = ' + json.dumps(enemies, ensure_ascii=False, indent=1) + ';\n')
+        f.write('// 背景圖：wall 上半（牆、天空），floor 地板，cover 遊戲封面\nconst BG_ART = ' + json.dumps(bgs, ensure_ascii=False, indent=1) + ';\n')
     print('manifest.js 已更新')
 
 
