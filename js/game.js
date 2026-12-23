@@ -18,9 +18,10 @@ function newGame() {
     party: PARTY_INIT.slice(), actors: {}, gold: 50, gems: {}, bag: ['i_hp', 'i_hp', 'i_hp', 'i_hp', 'i_sp', 'i_cure', 'i_oil'],
     mats: {}, weapons: [], armors: [], recipes: RECIPE_INIT.slice(),
     sys: {
-      ver: 4, rank: 1, mana: 30, worth: { harbor: 999, coal: 999 }, glow: {}, flags: {}, mapRank: {}, cleared: {}, priv: { forge: true }, battles: 0, frames: 0,
+      ver: 5, rank: 1, mana: 30, worth: { harbor: 999, coal: 999 }, glow: {}, flags: {}, mapRank: {}, cleared: {}, priv: { forge: true }, battles: 0, frames: 0,
       craftLv: 1, craftExp: 0, tactics: ['combo', 'free', 'guard'], tacEquip: ['combo', 'free', 'guard'], tac: 0,
-      explored: {}, chests: {}, rooms: {}, dash: true, kills: 0, tut: {}
+      explored: {}, chests: {}, rooms: {}, dash: true, kills: 0, tut: {},
+      pages: {}, scripture: 0       // 經文：pages[n] = 1 夾在手記裡、2 讀完消失了；scripture 是讀過的頁數
     },
     loc: { map: 'hub', room: '0,0', x: 20 }
   };
@@ -135,7 +136,8 @@ function migrateSave() {
   }
   if (v < 3 && !G.recipes.includes('i_oil')) G.recipes.push('i_oil');      // 燈油瓶的配方一開始就會
   if (s.worth.coal == null) s.worth.coal = 999;      // 第二章・煤鐘城
-  s.ver = 4;
+  if (!s.pages) { s.pages = {}; s.scripture = 0; }      // 經文（第二章・深層礦坑開始出現）
+  s.ver = 5;
 }
 function enemyRank(mapId, enemyId) {
   const d = ENEMIES[enemyId], r = mapRank(mapId);

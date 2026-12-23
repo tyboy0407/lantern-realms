@@ -195,7 +195,8 @@ class MessageScene {
     }
   }
   draw(ctx) {
-    const pg = this.pages[Math.min(this.i, this.pages.length - 1)], obj = pg && typeof pg === 'object', lines = String(obj ? pg.text : pg).split('\n');
+    // 頁面可以是字串，或 { face, exp, text }（有立繪）、{ who, text }（沒有立繪的說話者名牌）、{ who, blank: true }（空白對話框：名字在，文字欄是空的）
+    const pg = this.pages[Math.min(this.i, this.pages.length - 1)], obj = pg && typeof pg === 'object', blank = obj && pg.blank, lines = blank ? ['', ''] : String(obj ? pg.text : pg).split('\n');
     if (obj && pg.dark) {      // 序章旁白：全黑底、置中的字，一頁一頁淡入
       const a = Math.min(1, this.t / 14), y0 = pg.pic ? 334 : H / 2 - lines.length * 17; ctx.fillStyle = '#0a0818'; ctx.fillRect(0, 0, W, H);
       const g = ctx.createRadialGradient(W / 2, H / 2, 20, W / 2, H / 2, 300); g.addColorStop(0, 'rgba(255,200,110,0.10)'); g.addColorStop(1, 'rgba(255,200,110,0)'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
@@ -209,6 +210,7 @@ class MessageScene {
     if (obj && pg.face) { const e = Math.min(1, (this.ft || 0) / 9), k = 1 - (1 - e) * (1 - e); named = Art.bust(ctx, pg.face, pg.exp, 114 - (1 - k) * 26, this.o.top ? y + h - 4 : H + 8, this.o.top ? 336 : 352, { alpha: k }); }   // 立繪靠左邊緣，下緣超出畫面底部，身體才不會像斷在畫面裡
     panel(ctx, 60, y, 520, h);
     if (named) { const nm = ACTORS[pg.face].name; panel(ctx, 232, y - 15, 30 + nm.length * 16, 26, { r: 13, fill: COL.navy2 }); text(ctx, nm, 247, y - 2, { size: 14, bold: true, color: '#fff3c4' }); }
+    if (obj && pg.who && !named) { const nm = pg.who; panel(ctx, 76, y - 15, 30 + nm.length * 16, 26, { r: 13, fill: COL.navy2 }); text(ctx, nm, 91, y - 2, { size: 14, bold: true, color: blank ? '#c8c8e8' : '#fff3c4' }); }
     lines.forEach((l, k) => text(ctx, l, 84, y + 28 + k * 24, { size: 16 }));
     if (Math.floor(Game.frame / 20) % 2) text(ctx, '▼', 560, y + h - 14, { size: 11, color: COL.gold, align: 'center' });
   }

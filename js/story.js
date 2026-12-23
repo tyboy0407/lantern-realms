@@ -104,6 +104,74 @@ const STORY = {
         inParty('tico') && { face: 'tico', exp: 'hurt', text: '緹可「…………」\n她好像想起了什麼，但是沒有說。' }
       ].filter(Boolean)
     },
+    // 阿煤：外環宿舍裡的小孩。外環的燈亮了之後才出現；每次回來，他都咳得更重（need：出現的條件）
+    amei1: {
+      look: NPC_LOOK.amei, scale: 0.8, need: () => !!G.sys.flags.boss_boiler,
+      lines: () => [
+        '宿舍的二樓亮了。\n窗邊趴著一個小孩，手指一下一下點著外面。',
+        { who: '小孩', text: '「十五、十六……十七。」' },
+        { face: 'noa', exp: 'normal', text: '諾雅「你在數什麼？」' },
+        { who: '阿煤', text: '「亮的窗戶。我叫阿煤。\n昨天只有三扇。今天有十七扇。」' },
+        '他咳了兩聲，用袖子擦了擦嘴。',
+        { who: '阿煤', text: '「妳是點燈的人，對不對？\n媽媽說，礦坑的燈亮了，爸爸就會上來。」' },
+        inParty('tico') && { face: 'tico', exp: 'normal', text: '緹可「……你咳多久了？」' },
+        { who: '阿煤', text: '「不知道。大家都會咳啊。」' },
+        { face: 'noa', exp: 'happy', text: '諾雅「礦坑的燈，我們接下來就去點。」' },
+        { who: '阿煤', text: '「真的？ 那我明天再數一次！」' }
+      ].filter(Boolean)
+    },
+    amei2: {
+      look: NPC_LOOK.amei, scale: 0.8, need: () => !!G.sys.flags.boss_deacon && !!G.sys.flags.ev_amei1,
+      lines: () => [
+        '阿煤還趴在窗邊。\n他數得比上次慢。',
+        { who: '阿煤', text: '「二十……二十一……」' },
+        '他停下來咳。咳了很久。',
+        { who: '阿煤', text: '「二十三扇！ 爸爸也上來了。\n他說礦坑的燈亮了，明天開始要挖兩班。」' },
+        { face: 'noa', exp: 'normal', text: '諾雅「……兩班？」' },
+        { who: '阿煤', text: '「嗯。塔那邊要更多煤。\n爸爸說，燈越亮，要燒的就越多。」' },
+        inParty('tico') && { face: 'tico', exp: 'hurt', text: '緹可「…………」' },
+        '他又咳了起來。這一次，袖子上沾了黑色的東西。',
+        { who: '阿煤', text: '「沒事啦。大家都會咳。」' }
+      ].filter(Boolean)
+    },
+    // ── 第二章・深層礦坑 ──
+    mine_in: {
+      lines: () => [
+        '礦坑的入口。升降籠停在半空中，纜繩斷了。\n往下的路，只剩礦工自己鑿出來的階梯。',
+        '越往下走，熔爐之燈的光就越遠。',
+        inParty('tico') && { face: 'tico', exp: 'normal', text: '緹可「礦坑裡有一種蟲，頭上頂著礦燈。\n打倒牠，燈裡剩下的油會灑出來……師父的書上寫的。」' },
+        inParty('ali') && { face: 'ali', exp: 'happy', text: '阿栗「那就多打幾隻。」' },
+        '【深層礦坑】\n這裡一進來就是微光，燈油要省著用。\n有的敵人追著光跑，有的怕光：選目標的時候，\n上面的說明列會寫牠是「趨光」還是「畏光」。（詳見【手記】）'
+      ].filter(Boolean)
+    },
+    // 歸暗派的聚會：他們一講到古神，對話框就是空的。foes 是事件中站在場上的人，battle 是對話結束後的戰鬥，打贏才算發生過
+    gather: {
+      foes: ['cultist', 'cultist', 'deacon', 'cultist'], battle: ['cultist', 'cultist'],
+      lines: () => [
+        '礦道的盡頭，被挖成了一間大廳。\n幾十個人背對著你，面向一面什麼都沒有的岩壁。',
+        '沒有人點燈。\n他們手上的礦燈，全都蓋著。',
+        inParty('ali') && { face: 'ali', exp: 'normal', text: '阿栗「……礦工？ 不對。礦工不會穿成那樣。」' },
+        { who: '黑袍的人', text: '「燈是人點的。煙是燈吐的。」' },
+        { who: '人群', text: '「天是煙燻破的。」' },
+        { who: '黑袍的人', text: '「破口的後面——」' },
+        { who: '黑袍的人', blank: true },
+        { who: '人群', blank: true },
+        { face: 'noa', exp: 'normal', text: '諾雅「……他們剛才說了什麼？\n嘴巴在動，可是——」' },
+        inParty('tico') && { face: 'tico', exp: 'hurt', text: '緹可「我、我也沒聽到。明明這麼近……」' },
+        inParty('tico') && { face: 'tico', exp: 'normal', text: '緹可「……是歸暗派。師父說過，\n有一群人不點燈，專門把燈弄壞。」' },
+        '最後一排的人轉過頭來。\n你看著他的臉。看了很久，還是記不住他長什麼樣子。',
+        { who: '歸暗派信徒', text: '「……有燈。」' },
+        { who: '歸暗派信徒', text: '「把它蓋起來。」' },
+        { who: '歸暗派信徒', blank: true },
+        '站在最前面的人看了你一眼，轉身走進更深的礦道。\n兩個信徒朝你走了過來。'
+      ].filter(Boolean),
+      after: () => [
+        '信徒退進了黑暗裡。地上沒有星屑。',
+        inParty('ali') && { face: 'ali', exp: 'normal', text: '阿栗「……不是怪物。是人。\n難怪一粒星屑都沒有。」' },
+        { face: 'noa', exp: 'normal', text: '諾雅「他們的燈明明有油。為什麼要蓋著？」' },
+        '大廳空了。\n岩壁前的地上，留著一張紙。'
+      ].filter(Boolean)
+    },
     // 燈油街夜市：緹可以前跟師父來過的地方。喝完湯全員回復（done）
     oilstreet: {
       done: () => healParty(),
@@ -164,6 +232,37 @@ const STORY = {
     '你替外環的街燈添上了星屑。\n——外環的燈，亮了。',
     '宿舍的窗戶，一扇一扇有了光。\n躲到別處去的工人，提著行李走了回來。',
     inParty('ali') && { face: 'ali', exp: 'normal', text: '阿栗「……燈亮了，他們就回來做工。\n做的還是替那座塔添煤的工。」' }
+  ].filter(Boolean),
+  deaconBefore: () => [
+    '礦坑的最底層。一盞沒有點的區域燈，立在岩壁前。\n那個人站在燈的旁邊，一隻手放在燈罩上。',
+    { who: '歸暗派執事', text: '「點燈的孩子。妳一路走下來，燈越燒越小。\n妳不覺得奇怪嗎。」' },
+    { who: '歸暗派執事', text: '「燒掉的東西，都去哪裡了。」' },
+    { face: 'noa', exp: 'normal', text: '諾雅「……你們為什麼把燈蓋起來？\n礦工還要靠這盞燈下來做工。」' },
+    { who: '歸暗派執事', text: '「這盞燈，我們沒有動。只是替它蓋上了。\n蓋著，它就不會亂燒。該燒的時候，要一次燒完。」' },
+    { who: '歸暗派執事', text: '「到那個時候——」' },
+    { who: '歸暗派執事', blank: true },
+    inParty('ali') && { face: 'ali', exp: 'battle', text: '阿栗「又來了。講到重點就沒聲音。」' },
+    inParty('tico') && { face: 'tico', exp: 'hurt', text: '緹可「他、他的臉……我看不清楚。\n越看越不清楚。」' },
+    { face: 'noa', exp: 'battle', text: '諾雅「聽不懂。但是這盞燈，我要點！」' }
+  ].filter(Boolean),
+  deaconAfter: () => [
+    '執事退了一步，又一步。\n他的輪廓融進岩壁的影子裡，不見了。',
+    '地上沒有星屑。',
+    { face: 'noa', exp: 'normal', text: '諾雅「……他說的「一次燒完」，是什麼意思？」' },
+    inParty('tico') ? { face: 'tico', exp: 'normal', text: '緹可「……燈不能那樣燒。燈芯會斷，燈罩會裂。\n師父說，那叫超載。」' } : '燈不能那樣燒。燈芯會斷，燈罩會裂。',
+    '你掀開燈罩，替礦坑的燈添上了星屑。\n——礦坑的燈，亮了。',
+    '升降籠的纜繩被重新接上。\n礦工一個一個下來，沒有人說話，各自走向自己的礦道。',
+    inParty('ali') && { face: 'ali', exp: 'normal', text: '阿栗「挖出來的煤，都是送去那座塔的吧。\n……走，上去。該去找訂規定的人了。」' }
+  ].filter(Boolean),
+  // 經文：撿起來的時候、讀完消失的時候
+  pageGet: () => [
+    '一張紙。字很小，寫得很整齊。\n最上面寫著「第二頁」。',
+    '你把它夾進了手記。\n（選單的【手記】可以翻開來讀）'
+  ],
+  pageGone: e => [
+    '你翻到下一頁，再翻回來。\n那一頁不在了。',
+    e.lose && '……前面好像也少了一頁。\n第 12 頁的後面，是第 14 頁。',
+    { face: 'noa', exp: 'normal', text: '諾雅「……我剛才，讀了什麼？」' }
   ].filter(Boolean),
   // 潮巷的燈油店
   oilShop: {
@@ -258,7 +357,7 @@ const JOURNAL = [
   { cat: 'battle', name: '暗處的好處', text: '暗不是只有壞處。昏暗、漆黑的時候，燃魂累積得比較快，靈光也比較容易閃。\n魔法本身就是光，不會落空。連擊中的每一段、燃魂後的第一擊也不會。\n不過看不清楚就看不破：「看破」只在明亮和微光時有用。' },
   { cat: 'battle', name: '火與水', text: '火魔法命中時會濺出火星，燈油 +1。\n水和霧會打濕燈芯：我方的水魔法多耗 1 點燈油，敵人的水、霧招式也會讓燈油減少。' },
   { cat: 'battle', name: '燒芯', text: '燈油不夠的時候，魔法還是放得出來。燒的是自己。\n燈油每缺 1 點，施法的人就少掉最大生命的 4%。生命不夠付，就放不出來。\n魔法清單上，這種時候消耗的旁邊會寫「生命−多少」。\n燒完之後燈裡一滴不剩，下一回合會是漆黑。除非同一回合有人挑燈，或是倒進燈油瓶。' },
-  { cat: 'battle', name: '燃魂', text: '點燈人能燒自己的魂換取力量。\n燒過之後，身上的顏色會淡一點，要回小屋休息才會回來。\n公會的手冊上寫著：燒得太多的人，會開始忘記事情。' },
+  { cat: 'battle', name: '燃魂', gone: () => !!G.sys.flags.jr_lost13, text: '點燈人能燒自己的魂換取力量。\n燒過之後，身上的顏色會淡一點，要回小屋休息才會回來。\n公會的手冊上寫著：燒得太多的人，會開始忘記事情。' },
   { cat: 'battle', name: '戰鬥方式', text: '每個人可以各自決定這一回合怎麼打。輪到他下指令時，按 ←→ 切換。\n進攻：敏捷 +50%、傷害 +20%、受傷 +30%。\n平衡：照平常的樣子打。\n防守：敏捷 −50%、傷害 −20%、受傷 −40%。\n打雜魚可以搶攻；頭目的大招，用防守撐過去。\n想接成連擊，就用它把兩個人的順序排在一起。' },
   { cat: 'foe', id: 'blob', text: '一團會動的影子。沒有臉，也沒有聲音。\n被燈照到的時候，牠會停下來一下，像是在想什麼。' },
   { cat: 'foe', id: 'crane', text: '用紙摺成的鳥，成群飛過棧橋。\n翅膀上有字，被海水泡糊了，讀不出來。' },
@@ -282,9 +381,28 @@ JOURNAL.push(
   { cat: 'foe', id: 'fluecrow', text: '從煙囪裡飛出來的黑鳥，翅膀一拍就是一陣煤灰。\n腳上綁著一小段繩子，像是掃煙囪的人綁在腰上的那種。\n牠會朝著燈飛。' },
   { cat: 'foe', id: 'boiler', text: '全身都是鍋爐的巨漢。一直在添煤，嘴裡念著「燈不能停」。\n牠每添一次，身上的壓力就高一點，滿了就噴出一大片滾燙的蒸汽。\n爐門的內側畫滿了「正」字。緹可說那是班數。\n牠到最後一刻，都還握著鏟子。' },
   { cat: 'world', name: '星屑收購所', need: () => !!G.sys.flags.ev_buyer, text: '煤鐘城外環的一棟磚房。小燈境的星屑要賣到這裡，才換得到修燈的零件。\n同樣一百星屑，內環換十二件，灰穗原換八件，紙月港只換三件。\n收購員說是成色差。緹可說不是。\n排隊的人，手上的袋子都很小。' },
-  { cat: 'person', name: '外環的工人', need: () => !!G.sys.flags.ev_worker, text: '住在半塌的宿舍裡，一直咳。\n他說，在熔爐之燈底下做工的人都這樣。離燈越近，空氣越糟。\n大家都知道，沒有人會講。因為燈不能停。' }
+  { cat: 'person', name: '外環的工人', need: () => !!G.sys.flags.ev_worker, text: '住在半塌的宿舍裡，一直咳。\n他說，在熔爐之燈底下做工的人都這樣。離燈越近，空氣越糟。\n大家都知道，沒有人會講。因為燈不能停。' },
+  // ── 深層礦坑 ──
+  { cat: 'person', name: '阿煤', need: () => !!G.sys.flags.ev_amei1, text: () => '外環宿舍裡的小孩。每天趴在窗邊，數外面亮著的窗戶。\n外環的燈亮起來那天，他數到十七扇。\n他一直咳。他說大家都會咳。' + (G.sys.flags.ev_amei2 ? '\n礦坑的燈亮了以後，他數到二十三扇。他爸爸也從礦坑上來了，明天開始要挖兩班。\n他咳得比上次久。袖子上有黑色的東西。' : '\n他媽媽說，礦坑的燈亮了，他爸爸就會上來。') },
+  { cat: 'battle', name: '追光的與怕光的', need: () => true, text: '怪物對燈的反應不一樣。選目標的時候，上面的說明列會寫。\n趨光：明亮時動得快、打得重。漆黑時找不到光，有三成的機會原地打轉。\n畏光：明亮時打得輕，而且老是想把燈弄暗。漆黑時打得重。\n不受光影響：亮不亮都一樣，暗處也不會打空。\n對付趨光的，暗一點比較好；對付畏光的，就把燈顧亮。' },
+  { cat: 'foe', id: 'minebug', text: '頭上頂著礦燈的大甲蟲。燈還亮著。\n牠朝著我的燈爬過來，像是想比一比誰比較亮。\n打倒牠，燈裡剩下的油會灑出來。\n燈罩上刻著編號，跟礦坑入口掛的那一排名牌是同一種寫法。' },
+  { cat: 'foe', tag: 'person', id: 'cultist', text: '穿黑袍的人。緹可說他們叫歸暗派，不點燈，專門把燈弄壞。\n他們是人，不是怪物。被打倒就退進暗處，什麼都不會留下。\n我看過他們的臉。可是一轉頭，就想不起來長什麼樣子。\n他們講到某些地方，嘴巴在動，我卻什麼都聽不到。' },
+  { cat: 'foe', tag: 'person', id: 'deacon', text: '歸暗派裡帶頭的人。臉比其他人更看不清楚。\n他說他們沒有動礦坑的燈，只是替它蓋上。「該燒的時候，要一次燒完。」\n緹可說，燈不能那樣燒。那叫超載。\n打到一半，他念了一段什麼，我的燈就暗了一大截。暗下來以後，他打得更重。\n他問我：燒掉的東西，都去哪裡了。\n我答不出來。' },
+  { cat: 'world', name: '深層礦坑', need: () => !!G.sys.flags.ev_mine_in, text: () => '煤鐘城地底的礦坑。挖出來的煤，都送去熔爐之塔。\n升降籠的纜繩斷了，只能走礦工自己鑿的階梯。越往下，光越遠。' + (G.sys.flags.boss_deacon ? '\n礦坑的燈亮了。礦工一個一個回來，沒有人說話。' : '') },
+  // 經文（scr：第幾頁）：撿到才會出現在手記裡，讀完就消失。lose：讀完時連帶不見的那一頁的旗標
+  { cat: 'scripture', name: '夾在手記裡的一頁', scr: 2, lose: 'jr_lost13', gone: () => (G.sys.pages || {})[2] !== 1,
+    text: '第二頁\n燈是人點的。\n煙是燈吐的。\n天是煙燻破的。\n破口的後面，有　　　　　。\n不要怕暗。暗是　　　　的影子。\n把燈燒到最亮。燒到它自己破掉。\n天就開了。' }
 );
-const JOURNAL_CAT = { world: { name: '世界', color: '#9fe8ff' }, battle: { name: '戰鬥', color: '#ffd678' }, foe: { name: '怪物', color: '#f0a090' }, person: { name: '人物', color: '#d9b8ff' } };
+// 會不見的頁面：gone() 成立就不列在手記裡，頁碼照原本的順序，所以會跳號
+function journalShown(e) { return !(e.gone && e.gone()); }
+// 讀完經文：那一頁消失，遊戲記住讀過幾頁（隱藏結局的條件）。回傳消失時要播的訊息
+function readScripture(e) {
+  const pg = G.sys.pages || (G.sys.pages = {}); if (pg[e.scr] !== 1) return null;
+  pg[e.scr] = 2; G.sys.scripture = Object.keys(pg).filter(k => pg[k] === 2).length;
+  if (e.lose) G.sys.flags[e.lose] = true;
+  return STORY.pageGone(e);
+}
+const JOURNAL_CAT = { scripture: { name: '　　', color: '#c8c8e8' }, world: { name: '世界', color: '#9fe8ff' }, battle: { name: '戰鬥', color: '#ffd678' }, foe: { name: '怪物', color: '#f0a090' }, person: { name: '人物', color: '#d9b8ff' } };
 // 頁碼：預設照 JOURNAL 的順序，條目可以用 page 指定（之後做缺頁跳號用）
 function journalPage(k) { const p = JOURNAL[k].page || k + 1; return (p < 10 ? '0' : '') + p; }
 function journalKnown(e) { return e.need ? e.need() : e.cat !== 'foe' || foeKnown(e.id); }

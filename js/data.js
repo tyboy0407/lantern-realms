@@ -81,12 +81,25 @@ const SKILLS = {
   e_cinder: { name: '煤渣雨', type: 'enemy', ev: 30, pow: 80, scope: 'all', combo: 0, ap: 150 },
   e_stoke: { name: '添煤', type: 'enemy', magic: true, pow: 0, scope: 'self', combo: 0, ap: 50, charge: 1 },      // 爐壓 +1。ap 低：添完煤，同一回合還會出手
   e_vent: { name: '洩壓', type: 'enemy', magic: true, el: 'water', pow: 240, scope: 'all', combo: 0, ap: 150 },     // 爐壓滿了之後一定會放：滾燙的蒸汽，全員各掉四到五成生命，還會打濕燈芯。防守方式可以擋掉四成
+  // 第二章・深層礦坑
+  e_gnaw: { name: '啃咬', type: 'enemy', ev: 50, pow: 135, scope: 'one', combo: 1, ap: 100, cn: ['啃', '啃咬'] },
+  e_glare: { name: '礦燈直射', type: 'enemy', magic: true, pow: 90, scope: 'one', combo: 0, ap: 100, state: { id: 'stun', bonus: -30 } },
+  e_knife: { name: '短刀', type: 'enemy', ev: 50, pow: 140, scope: 'one', combo: 1, ap: 100, cn: ['刺', '短刀'] },
+  e_veil: { name: '掩燈', type: 'enemy', magic: true, pow: 60, scope: 'one', combo: 0, ap: 100, damp: 3 },          // 信徒伸手把你的燈罩住
+  e_rod: { name: '杖擊', type: 'enemy', ev: 40, pow: 150, scope: 'one', combo: 1, ap: 100, darkPow: 25, cn: ['杖', '杖擊'] },      // 昏暗以下更痛
+  e_shroud: { name: '蔽光', type: 'enemy', magic: true, pow: 70, scope: 'all', combo: 0, ap: 150, damp: 4 },         // 執事的全體招：傷害不高，但燈油掉得多
+  e_dusk: { name: '暮禱', type: 'enemy', magic: true, pow: 110, scope: 'one', combo: 0, ap: 100, darkPow: 40 },
+  // 名字是空白的招式：歸暗派一提到古神，就什麼都顯示不出來（blank）。執事生命剩一半時一定會念一次，把燈壓到昏暗
+  e_hymn: { name: '　　　　', type: 'enemy', magic: true, pow: 0, scope: 'all', combo: 0, ap: 50, snuffTo: 10, blank: true },
   e_snuff: { name: '吹熄', type: 'enemy', magic: true, pow: 45, scope: 'all', combo: 0, ap: 150, snuffTo: 13 }   // 熄燈招：燈油直接掉到 13（昏暗）。燈還會繼續燒，所以不掉到太低
 };
 // 屬性與光：火魔法命中會濺出火星（kindle：燈油 +1）；水與霧會打濕燈芯（damp：額外熄燈）
 for (const id in SKILLS) { const s = SKILLS[id]; if (s.type !== 'magic') continue; if (s.el === 'fire' && s.pow > 0 && !s.heal) { s.kindle = 1; s.desc += '　命中時燈油 +1'; } if (s.el === 'water') { s.damp = 1; s.desc += '　多耗 1 燈油'; } }
 SKILLS.e_chill.damp = 2; SKILLS.e_tide.damp = 2; SKILLS.e_horn.damp = 2; SKILLS.e_lull.damp = 1; SKILLS.e_borrow.damp = 4;
 SKILLS.e_smog.damp = 2; SKILLS.e_soot.damp = 1; SKILLS.e_vent.damp = 3;
+SKILLS.e_veil.damp = 3; SKILLS.e_shroud.damp = 4;
+// darkPow：昏暗以下威力增加。執事越暗打得越重
+SKILLS.e_rod.darkPow = 25; SKILLS.e_dusk.darkPow = 40;
 SKILLS.e_tide.darkPow = 30;      // 潮湧：昏暗以下威力 +30%（薇菈收燈之後，潮水更重）
 const ARTS_BY_W = { sword: ['sw1', 'sw2', 'sw3', 'sw4', 'sw5', 'sw6'], bow: ['bw1', 'bw2', 'bw3', 'bw4', 'bw5', 'bw6'], staff: ['st1', 'st2', 'st3', 'st4', 'st5', 'st6'] };
 const MAGIC_BY_EL = { fire: ['fi1', 'fi2', 'fi3'], water: ['wa1', 'wa2', 'wa3'], wind: ['wi1', 'wi2', 'wi3'], earth: ['ea1', 'ea2', 'ea3'] };
@@ -146,7 +159,8 @@ const ARMORS = {
   a_a1: { name: '貝殼護符', slot: 'acc', def: [1, 6], rank: 1 },
   a_a2: { name: '銅鈴', slot: 'acc', def: [2, 4], rank: 2, resist: { stun: 60, sleep: 60 }, note: '暈眩/睡眠耐性+60' },
   a_a3: { name: '海藍墜', slot: 'acc', def: [3, 10], rank: 3, el: { water: 80 }, note: '水屬性傷害−20%' },
-  a_a4: { name: '防煙面巾', slot: 'acc', def: [2, 8], rank: 3, resist: { poison: 70 }, note: '中毒耐性+70' }
+  a_a4: { name: '防煙面巾', slot: 'acc', def: [2, 8], rank: 3, resist: { poison: 70 }, note: '中毒耐性+70' },
+  a_a5: { name: '礦工頭燈', slot: 'acc', def: [4, 6], rank: 3, resist: { stun: 70 }, note: '暈眩耐性+70' }
 };
 // 消耗品（戰鬥道具欄最多 8 格）
 const ITEMS = {
@@ -166,7 +180,7 @@ const RECIPES = {
   w_bw1: { kind: 'weapon', mats: ['branch', 'thread'] }, w_bw2: { kind: 'weapon', mats: ['branch', 'hide'] }, w_bw3: { kind: 'weapon', mats: ['branch', 'powder'] },
   w_st1: { kind: 'weapon', mats: ['branch', 'powder'] }, w_st2: { kind: 'weapon', mats: ['branch', 'ore'] }, w_st3: { kind: 'weapon', mats: ['powder', 'ore'] },
   a_b1: { kind: 'armor', mats: ['thread', 'hide'] }, a_b2: { kind: 'armor', mats: ['thread', 'oil'] }, a_b3: { kind: 'armor', mats: ['ore', 'hide'] },
-  a_a1: { kind: 'armor', mats: ['powder', 'thread'] }, a_a2: { kind: 'armor', mats: ['ore', 'oil'] }, a_a3: { kind: 'armor', mats: ['powder', 'oil'] }, a_a4: { kind: 'armor', mats: ['thread', 'powder'] },
+  a_a1: { kind: 'armor', mats: ['powder', 'thread'] }, a_a2: { kind: 'armor', mats: ['ore', 'oil'] }, a_a3: { kind: 'armor', mats: ['powder', 'oil'] }, a_a4: { kind: 'armor', mats: ['thread', 'powder'] }, a_a5: { kind: 'armor', mats: ['ore', 'oil'] },
   i_hp: { kind: 'item', mats: ['branch', 'oil'] }, i_sp: { kind: 'item', mats: ['powder', 'branch'] }, i_cure: { kind: 'item', mats: ['oil', 'powder'] }, i_hp2: { kind: 'item', mats: ['branch', 'oil'] },
   i_oil: { kind: 'item', mats: ['oil', 'thread'] }       // 油脂加上一段燈芯
 };
@@ -210,27 +224,34 @@ const bossParty = () => BOSS_PARTY[clamp(G.party.length, 1, 3)];
 // map: 地圖符號行為 {spd 速度(px/幀), hit [橫,縱] 接觸判定, route 路徑, fly 飛行}
 const E_STATS = (o) => Object.assign({ str: 15, dex: 15, agi: 15, vit: 15, mag: 15, luk: 15 }, o);
 const ENEMIES = {
-  blob: { name: '墨滴', hp: 120, weapon: 25, armor: [20, 20], stats: E_STATS({}), el: { fire: 130 }, skills: [], rates: { attack: 100 }, ap: 100, coef: 10, power: 95,
+  blob: { name: '墨滴', hp: 120, weapon: 25, armor: [20, 20], stats: E_STATS({}), el: { fire: 130 }, skills: [], rates: { attack: 100 }, ap: 100, coef: 10, power: 95, light: 'shy',
     drops: [{ mat: 'oil', rate: 700 }, { mat: 'powder', rate: 250 }], map: { spd: 0.8, hit: [32, 32], route: 'approach' }, draw: 'blob' },
   crane: { name: '紙鶴', hp: 85, weapon: 22, armor: [14, 22], stats: E_STATS({ agi: 26, dex: 20 }), el: { fire: 200, wind: 50 }, skills: [['e_peck', 50]], rates: { attack: 50 }, ap: 100, coef: 10, power: 92,
     drops: [{ mat: 'thread', rate: 700 }, { mat: 'branch', rate: 300 }], map: { spd: 1.6, hit: [32, 48], route: 'approach', fly: true }, draw: 'crane' },
-  moth: { name: '燈蛾', hp: 95, weapon: 18, armor: [14, 26], stats: E_STATS({ mag: 23, vit: 12 }), el: { water: 150, fire: 50 }, skills: [['e_dust', 35], ['e_ember', 45]], rates: { attack: 20 }, ap: 100, coef: 12, power: 98,
+  moth: { name: '燈蛾', hp: 95, weapon: 18, armor: [14, 26], stats: E_STATS({ mag: 23, vit: 12 }), el: { water: 150, fire: 50 }, skills: [['e_dust', 35], ['e_ember', 45]], rates: { attack: 20 }, ap: 100, coef: 12, power: 98, light: 'drawn',
     drops: [{ mat: 'powder', rate: 700 }, { mat: 'thread', rate: 300 }], map: { spd: 1.0, hit: [32, 48], route: 'wait', fly: true }, draw: 'moth' },
   anchor: { name: '錨仔', hp: 175, weapon: 30, armor: [34, 14], stats: E_STATS({ agi: 9, vit: 22, str: 19 }), el: { earth: 130, water: 70 }, skills: [['e_sink', 40]], rates: { attack: 60 }, ap: 100, coef: 14, power: 108,
     drops: [{ mat: 'ore', rate: 800 }, { mat: 'hide', rate: 250 }], map: { spd: 0, hit: [32, 32], route: 'hop' }, draw: 'anchor' },
-  mist: { name: '霧影', hp: 110, weapon: 18, armor: [20, 28], stats: E_STATS({ mag: 24, agi: 18 }), el: { wind: 180, phys: 70 }, skills: [['e_lull', 30], ['e_chill', 40]], rates: { attack: 30 }, ap: 100, coef: 14, power: 104,
+  mist: { name: '霧影', hp: 110, weapon: 18, armor: [20, 28], stats: E_STATS({ mag: 24, agi: 18 }), el: { wind: 180, phys: 70 }, skills: [['e_lull', 30], ['e_chill', 40]], rates: { attack: 30 }, ap: 100, coef: 14, power: 104, light: 'shy',
     drops: [{ mat: 'thread', rate: 600 }, { mat: 'oil', rate: 400 }], map: { spd: 1.1, hit: [48, 64], route: 'approach', fly: true }, draw: 'mist' },
-  crab: { name: '鐵殼蟹', hp: 150, weapon: 30, armor: [48, 10], stats: E_STATS({ vit: 24, agi: 11, str: 20 }), el: { fire: 120, water: 50 }, skills: [['e_pinch', 45]], rates: { attack: 55 }, ap: 100, coef: 16, power: 110,
+  crab: { name: '鐵殼蟹', hp: 150, weapon: 30, armor: [48, 10], stats: E_STATS({ vit: 24, agi: 11, str: 20 }), el: { fire: 120, water: 50 }, skills: [['e_pinch', 45]], rates: { attack: 55 }, ap: 100, coef: 16, power: 110, light: 'immune',
     drops: [{ mat: 'hide', rate: 700 }, { mat: 'ore', rate: 500 }], map: { spd: 1.2, hit: [32, 32], route: 'flee' }, draw: 'crab' },
   netman: { name: '網中人', hp: 140, weapon: 27, armor: [26, 16], stats: E_STATS({ str: 19, vit: 18, agi: 12 }), el: { fire: 140, water: 70 }, skills: [['e_net', 40]], rates: { attack: 60 }, ap: 100, coef: 14, power: 106,
     drops: [{ mat: 'thread', rate: 800 }, { mat: 'hide', rate: 250 }], map: { spd: 0.7, hit: [32, 48], route: 'approach' }, draw: 'netman' },
-  // 第二章・煤鐘城外環。light 是「光的特性」（shy 畏光／drawn 趨光／immune 不受影響）：資料先寫著，效果還沒有做
+  // 第二章・煤鐘城外環。light 是「光的特性」（shy 畏光／drawn 趨光／immune 不受影響），效果見 LIGHT_TRAIT
   cough: { name: '咳影', hp: 135, weapon: 22, armor: [20, 30], stats: E_STATS({ mag: 25, vit: 17, agi: 13 }), el: { fire: 140, wind: 150, water: 70 }, skills: [['e_cough', 40], ['e_smog', 25]], rates: { attack: 35 }, ap: 100, coef: 16, power: 108, light: 'shy',
     drops: [{ mat: 'oil', rate: 600 }, { mat: 'powder', rate: 400 }], map: { spd: 0.8, hit: [32, 48], route: 'approach' }, draw: 'cough' },
   geardog: { name: '齒輪犬', hp: 150, weapon: 32, armor: [38, 14], stats: E_STATS({ str: 21, agi: 24, vit: 19 }), el: { water: 140, wind: 70 }, skills: [['e_bite', 40], ['e_rush', 25]], rates: { attack: 35 }, ap: 100, coef: 18, power: 114, light: 'immune',
     drops: [{ mat: 'ore', rate: 800 }, { mat: 'hide', rate: 300 }], map: { spd: 1.7, hit: [40, 32], route: 'approach' }, draw: 'geardog' },
   fluecrow: { name: '煙囪鴉', hp: 105, weapon: 26, armor: [16, 24], stats: E_STATS({ agi: 28, dex: 22, mag: 19 }), el: { wind: 170, water: 130, fire: 60 }, skills: [['e_dive', 45], ['e_soot', 30]], rates: { attack: 25 }, ap: 100, coef: 16, power: 106, light: 'drawn',
     drops: [{ mat: 'powder', rate: 600 }, { mat: 'branch', rate: 400 }], map: { spd: 1.5, hit: [32, 48], route: 'approach', fly: true }, draw: 'fluecrow' },
+  // 第二章・深層礦坑
+  // 礦燈蟲：頭上的礦燈還亮著。打倒牠，燈裡剩下的油會灑出來（oilDrop：燈油 +2）
+  minebug: { name: '礦燈蟲', hp: 130, weapon: 26, armor: [34, 16], stats: E_STATS({ str: 19, vit: 20, agi: 16, mag: 18 }), el: { water: 140, earth: 60 }, skills: [['e_gnaw', 45], ['e_glare', 25]], rates: { attack: 30 }, ap: 100, coef: 18, power: 112, light: 'drawn', oilDrop: 2,
+    drops: [{ mat: 'oil', rate: 800 }, { mat: 'ore', rate: 400 }], map: { spd: 1.0, hit: [36, 32], route: 'approach' }, draw: 'minebug' },
+  // 歸暗派信徒：人類敵人（human）。被打倒是退走，不掉星屑、不算擊退數、不扣燈輝。blur 是臉模糊的程度（0–4）
+  cultist: { name: '歸暗派信徒', hp: 135, weapon: 27, armor: [22, 28], stats: E_STATS({ str: 18, dex: 20, agi: 20, mag: 22 }), el: { fire: 130 }, skills: [['e_knife', 40], ['e_veil', 30]], rates: { attack: 30 }, ap: 100, coef: 0, power: 112, light: 'immune', human: 1, blur: 1,
+    drops: [{ mat: 'thread', rate: 600 }, { mat: 'oil', rate: 300 }], map: { spd: 0, hit: [32, 48], route: 'wait' }, draw: 'cultist' },
   lucky: { name: '流金魚', hp: 60, weapon: 10, armor: [30, 30], stats: E_STATS({ agi: 40, luk: 30 }), el: {}, skills: [], rates: { attack: 60, flee: 40 }, ap: 100, coef: 150, power: 60,
     drops: [{ mat: 'ore', rate: 1000 }, { mat: 'thread', rate: 1000 }, { mat: 'powder', rate: 1000 }], map: { spd: 2.2, hit: [32, 32], route: 'flee', fly: true }, draw: 'lucky', rare: true },
   // 中頭目（boss:1）與掌燈人（boss:3）
@@ -239,7 +260,7 @@ const ENEMIES = {
     drops: [{ mat: 'ore', rate: 1000 }, { mat: 'oil', rate: 1000 }], map: { spd: 0, hit: [96, 200], route: 'wait' }, draw: 'bell' },
   // 潮巷的區域頭目。手上的燈籠是熄的，會搶我方的燈火（借火），把戰場拖進暗處
   lampgran: { name: '提燈婆', hp: 520, weapon: 30, armor: [26, 32], stats: E_STATS({ str: 19, vit: 19, agi: 17, mag: 23, luk: 20 }), el: { water: 130, fire: 60 }, resist: { stun: 80, sleep: 85, poison: 60 },
-    skills: [['e_swing', 30], ['e_borrow', 40], ['e_call', 18]], rates: { attack: 12 }, ap: 150, coef: 400, power: 999, boss: 1,
+    skills: [['e_swing', 30], ['e_borrow', 40], ['e_call', 18]], rates: { attack: 12 }, ap: 150, coef: 400, power: 999, boss: 1, light: 'drawn',
     snuff: { at: 0.5, sid: 'e_snuff' },      // 生命剩一半時，下一回合一定先用一次熄燈招
     drops: [{ mat: 'oil', rate: 1000 }, { mat: 'thread', rate: 1000 }], map: { spd: 0, hit: [96, 200], route: 'wait' }, draw: 'lampgran' },
   // 外環工廠區的區域頭目。一直在添煤：每添一次爐壓 +1，滿 2 之後下一回合一定「洩壓」（全體蒸汽）
@@ -248,6 +269,11 @@ const ENEMIES = {
     skills: [['e_shovel', 34], ['e_stoke', 30], ['e_cinder', 16]], rates: { attack: 20 }, ap: 150, coef: 500, power: 999, boss: 1, light: 'immune',
     charge: { at: 2, sid: 'e_vent', name: '爐壓' },
     drops: [{ mat: 'ore', rate: 1000 }, { mat: 'oil', rate: 1000 }], map: { spd: 0, hit: [96, 200], route: 'wait' }, draw: 'boiler' },
+  // 深層礦坑的區域頭目（人類）。一直把燈壓暗，而且越暗打得越重；生命剩一半時念一段聽不見的禱詞，燈直接掉到昏暗
+  deacon: { name: '歸暗派執事', hp: 580, weapon: 51, armor: [30, 36], stats: E_STATS({ str: 21, vit: 21, agi: 18, mag: 25, luk: 20 }), el: { fire: 135, wind: 115, water: 70 }, resist: { stun: 85, sleep: 90, poison: 70 },
+    skills: [['e_rod', 34], ['e_shroud', 24], ['e_dusk', 24]], rates: { attack: 18 }, ap: 150, coef: 0, power: 999, boss: 1, light: 'immune', human: 1, blur: 2,
+    snuff: { at: 0.5, sid: 'e_hymn' },
+    drops: [{ mat: 'thread', rate: 1000 }, { mat: 'powder', rate: 1000 }], map: { spd: 0, hit: [96, 200], route: 'wait' }, draw: 'deacon' },
   vela: { name: '掌燈人 薇菈', hp: 680, weapon: 38, armor: [34, 34], stats: E_STATS({ str: 24, dex: 24, agi: 21, vit: 22, mag: 24, luk: 24 }), el: { earth: 125, water: 50 }, resist: { stun: 85, sleep: 90, poison: 70 },
     skills: [['e_tide', 30], ['e_horn', 12], ['e_chain', 35]], rates: { attack: 23 }, ap: 250, coef: 800, power: 999, boss: 3, tactic: 'train',
     snuff: { at: 0.5, sid: 'e_gather' },      // 生命剩一半時收燈，下半場是暗戰
@@ -258,7 +284,7 @@ const ENEMIES = {
 // boss：這座燈境的掌燈人是哪個敵人（打得到的才寫）。煤鐘城的巴頓在第二章不是敵人
 const WORLDS = {
   harbor: { name: '紙月港', keeper: '薇菈', lantern: '潮汐之燈', maps: ['pier', 'alley', 'tower'], color: '#f0806f', boss: 'vela' },
-  coal: { name: '煤鐘城', keeper: '巴頓', lantern: '熔爐之燈', maps: ['coal_outer'], color: '#e6a04e', note: '公會總部。這裡不是你的燈境。' }
+  coal: { name: '煤鐘城', keeper: '巴頓', lantern: '熔爐之燈', maps: ['coal_outer', 'coal_mine'], color: '#e6a04e', note: '公會總部。這裡不是你的燈境。' }
 };
 function worldOpen(w) { return WORLDS[w].maps.some(mapOpen); }
 // 燈會燒油：戰鬥中每回合結束消耗的燈油。走路不會回復；要補油就找燈油店、回小屋，或用火魔法
@@ -280,12 +306,23 @@ const STANCE_LIST = ['attack', 'even', 'guard'];
 function stanceOf(a) { return STANCES[a && a.stance] || STANCES.even; }      // 舊存檔沒有這個欄位，當成平衡
 // 地圖開放條件：needFlag 成立，或 orFlag 成立（給已經過關的舊存檔用）
 function mapOpen(id) { const m = MAPS[id]; return !m.needFlag || !!G.sys.flags[m.needFlag] || !!(m.orFlag && G.sys.flags[m.orFlag]); }
+// 光的特性：敵人對亮度的反應（this.light：0 明亮、1 微光、2 昏暗、3 漆黑）。頭目不會迷路
+//   drawn 趨光：明亮時速度 +20%、傷害 +10%；漆黑時 30% 找不到目標，原地打轉
+//   shy   畏光：明亮時傷害 −20%，而且更常用熄燈的招式；漆黑時傷害 +20%
+//   immune 不受影響：亮度不改變牠的數值，牠的物理攻擊也不會因為暗而落空
+const LIGHT_TRAIT = {
+  drawn: { name: '趨光', color: '#ffd678', spd: [120, 100, 100, 100], dmg: [110, 100, 100, 100], lost: [0, 0, 0, 30] },
+  shy: { name: '畏光', color: '#a8b4ff', spd: [100, 100, 100, 100], dmg: [80, 100, 100, 120], snuffW: [2, 1, 1, 1] },
+  immune: { name: '不受光影響', color: '#c8c8e8', noMiss: true }
+};
+function lightTrait(d) { return (d && LIGHT_TRAIT[d.light]) || null; }
 // 劇情用的路人外觀
 const NPC_LOOK = {
   xiaoyu: { hair: '#3b2f2a', hair2: '#55443a', style: 'short', cloth: '#5f8fb0', cloth2: '#f4efe2', boots: '#3a2a22', skin: '#f6dcc6', eye: '#3b2f2a' },
   guide: { hair: '#5a4a3a', hair2: '#463829', style: 'short', cloth: '#7a2f2f', cloth2: '#e6b450', boots: '#2a2230', skin: '#f2d6bc', acc: 'cap', eye: '#3a2a22' },          // 公會嚮導
   clerk: { hair: '#2f2f3a', hair2: '#22222c', style: 'short', cloth: '#4a4f66', cloth2: '#d8d2c0', boots: '#2a2230', skin: '#ecd2ba', eye: '#2a2a33' },                      // 星屑收購員
   worker: { hair: '#4a443f', hair2: '#38332f', style: 'short', cloth: '#6b6258', cloth2: '#8a7f70', boots: '#3a302a', skin: '#dcc2a8', acc: 'scarf', eye: '#3a3a3a' },       // 外環的工人
+  amei: { hair: '#3a3430', hair2: '#2a2622', style: 'short', cloth: '#8a7f70', cloth2: '#d8c8a8', boots: '#3a302a', skin: '#ecd0b4', eye: '#4a4038' },                       // 阿煤：外環宿舍裡的小孩
   vendor: { hair: '#b9b2a8', hair2: '#9a9288', style: 'tail', cloth: '#b8683e', cloth2: '#f4efe2', boots: '#4a3a2c', skin: '#f0d4b6', acc: 'hood', eye: '#5a4030' }          // 燈油街的攤主
 };
 // 潮巷的燈油店
@@ -355,9 +392,29 @@ MAPS.coal_outer = {
     '3,1': { type: 'boss', boss: 'boiler', bossX: 21, lamp: 'boss_boiler', g: [] }
   }
 };
+// 深層礦坑：一路往下挖的礦道。燈油比外環少，一進來就是微光；最底下的寶箱要二段跳
+MAPS.coal_mine = {
+  name: '深層礦坑', world: 'coal', bgm: 'mine', baseRank: 3, manaBase: 21, burn: 1, cols: 3, rows: 3, bg: 'mine', entrance: '2,0', needFlag: 'boss_boiler',
+  enemies: [['minebug', 35], ['cough', 25], ['cultist', 25], ['blob', 15]], matBias: ['ore', 'ore', 'oil', 'powder', 'hide', 'thread'],
+  rooms: {
+    '2,0': { type: 'entrance', event: 'mine_in', g: [[8, 10, 16]] },
+    '1,0': { g: [[6, 8, 48], [9, 12, 96], [18, 21, 64]] },
+    '0,0': { stairs: { down: 'L' }, g: [[12, 15, 64], [16, 18, 128], [22, 24, 48]] },
+    '0,1': { stairs: { up: 'L' }, rich: true, g: [[9, 11, 48], [12, 14, 112], [19, 22, 64]] },
+    '1,1': { type: 'event', event: 'gather', page: 2, g: [] },                                            // 歸暗派聚會的地方：打完之後，地上留著一頁經文
+    '2,1': { stairs: { down: 'R' }, g: [[6, 9, 64], [10, 12, 16], [15, 18, 96]] },
+    '2,2': { stairs: { up: 'R' }, g: [[8, 10, 48], [11, 14, 112], [15, 16, 64]] },
+    '1,2': { chest: 'mine_a', g: [[8, 10, 48], [11, 17, 176], [18, 20, 48]] },                            // 廢棄的礦車平台：要二段跳
+    '0,2': { type: 'boss', boss: 'deacon', bossX: 9, lamp: 'boss_deacon', lampX: 4, g: [] }               // 從右邊進來，所以頭目和燈柱都在左邊
+  }
+};
+MAPS.coal_outer.rooms['1,1'].event = ['worker', 'amei1', 'amei2'];      // 外環的宿舍：點亮後多了阿煤（事件可以排成一串，一次進房只發生一個）
+// 經文：共 7 頁（目前只有第 2 頁）。撿到後夾進手記，讀完那一頁就會消失
+const SCRIPTURE_PAGES = 7;
 const CHESTS = {
   pier_a: { gold: 120, recipes: ['w_sw2', 'w_bw2', 'w_st2', 'a_b2'], text: '找到了一卷防潮的配方紙！' },
   alley_a: { gold: 200, recipes: ['a_a2', 'i_hp2'], text: '屋頂上的舊木箱裡，有一本市場的帳簿！' },
+  mine_a: { gold: 420, recipes: ['a_a5', 'w_sw3', 'w_bw3', 'a_b3'], text: '翻倒的礦車裡，壓著一個工具箱！' },
   coal_a: { gold: 350, recipes: ['a_a4', 'i_hp2', 'w_st2', 'a_b2'], text: '宿舍的床板底下，藏著一個鐵盒！' },
   tower_a: { gold: 300, recipes: ['w_sw3', 'w_bw3', 'w_st3', 'a_b3', 'a_a2', 'a_a3', 'i_hp2'], text: '找到了燈塔守的工藝筆記！' }
 };

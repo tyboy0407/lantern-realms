@@ -76,6 +76,7 @@ function calcDamage(u, t, sk, o) {
   if (t.side === 'p') d *= 0.5;                             // 目標是我方 ×1/2
   if (u.side === 'e' && !magic && u.rank < 12) d *= 1.25;   // 敵物理 ×5/4
   if (u.side === 'e' && u.d.boss) d *= bossParty().dmg;     // 隊伍不滿三人時頭目打得輕一點
+  if (u.side === 'e') { const lt = lightTrait(u.d); if (lt && lt.dmg && Battle.cur) d *= lt.dmg[Battle.cur.light] / 100; }   // 光的特性：趨光的在明亮時打得重，畏光的在漆黑時打得重
   let fl = 0; const tac = Battle.tac();
   if (u.side === 'p') fl += (tac.atk || 0) + gemVal(u.a, 'g_power') + stanceOf(u.a).atk;      // 戰鬥方式：進攻打得重、防守打得輕
   if (t.side === 'p') fl -= (tac.def || 0) + gemVal(t.a, 'g_ward') + stanceOf(t.a).def;       // 進攻受傷多、防守受傷少
@@ -102,7 +103,7 @@ class BattleScene {
     const cnt = {}; o.troop.forEach(id => cnt[id] = (cnt[id] || 0) + 1); const seen = {};
     this.enemies = o.troop.map(id => { seen[id] = (seen[id] || 0) + 1; return new EnemyB(id, enemyRank(o.mapId, id), cnt[id] > 1 ? ' ' + 'ABCD'[seen[id] - 1] : ''); });
     this.bossKind = Math.max(0, ...this.enemies.map(e => e.d.boss || 0)); this.maxRank = Math.max(...this.enemies.map(e => e.rank));
-    this.canEscape = !this.bossKind; this.canLose = true; this.escBonus = 0; this.killed = 0; this.last = {}; this.cnt = {}; this.forged = {};
+    this.canEscape = !this.bossKind && !o.noEscape; this.canLose = true; this.escBonus = 0; this.killed = 0; this.last = {}; this.cnt = {}; this.forged = {};
     this.party.forEach((b, i) => { b.hx = 440 + i * 46; b.hy = 292 + i * 22; b.x = b.hx; b.y = b.hy; b.h = 54; b.idx = i; this.cnt[b.a.id] = { hp: 0, sp: 0, stat: 0 }; this.forged[b.a.id] = { w: 0, b: 0 }; });
     const pos = this.bossKind ? [[170, 342]] : [[214, 322], [128, 346], [150, 300], [66, 326]];
     this.enemies.forEach((e, i) => { const p = pos[i % pos.length]; e.hx = p[0]; e.hy = p[1]; e.x = e.hx; e.y = e.hy; e.h = ENEMY_H[e.d.draw] || 30; e.big = !!e.d.boss; });
@@ -217,7 +218,8 @@ class BattleScene {
       if (e.d.charge && (e.charge || 0) >= e.d.charge.at) { const sid = e.d.charge.sid; used[sid] = true; ap -= SKILLS[sid].ap || 100; this.eActs.push({ user: e, kind: 'skill', sid, target: null, n, jit: rnd(10) }); n++; }
       while (ap > 0 && n < 8) {
         // 同一回合不重複同一招；整個敵隊每回合只放一次全體魔法
-        const opts = [['attack', e.d.rates.attack || 0]].concat(e.d.skills.filter(([id]) => !used[id] && !(allMagic && SKILLS[id].scope === 'all' && SKILLS[id].magic)));
+        let opts = [['attack', e.d.rates.attack || 0]].concat(e.d.skills.filter(([id]) => !used[id] && !(allMagic && SKILLS[id].scope === 'all' && SKILLS[id].magic)));
+        { const lt = lightTrait(e.d), k = lt && lt.snuffW ? lt.snuffW[this.light] : 1; if (k !== 1) opts = opts.map(([id, w]) => { const s = SKILLS[id] || {}; return [id, s.damp || s.snuffTo != null || s.drain ? w * k : w]; }); }      // 畏光：燈太亮就想把它弄暗
         if (e.d.rates.flee && this.turn > 1) opts.push(['flee', e.d.rates.flee]);
         let tot = opts.reduce((s, x) => s + x[1], 0), r = rnd(Math.max(1, tot)), sid = 'attack'; for (const [id, w] of opts) { if (r < w) { sid = id; break; } r -= w; }
         if (sid === 'flee') { this.eActs.push({ user: e, kind: 'flee', sid: 'attack', n, jit: rnd(10) }); break; }
@@ -232,7 +234,7 @@ class BattleScene {
   speedOf(act) {
     const u = act.user, sk = SKILLS[act.sid] || {}; let s = u.stat('agi') * (u.side === 'p' ? stanceOf(u.a).agi / 100 : 1) * 2 + (act.jit != null ? act.jit : u.jit != null ? u.jit : rnd(10)) + (sk.speed || 0);   // 亂數在回合開頭就骰好，預覽才會跟實際一樣
     if (u.side === 'p') { const tac = Battle.tac(); s += (tac.speed || 0) - (tac.late ? 2000 : 0); if (this.o.pre && this.turn === 1) s += 1000; }
-    else s = s * (100 - 20 * (act.n || 0)) / 100;
+    else { s = s * (100 - 20 * (act.n || 0)) / 100; const lt = lightTrait(u.d); if (lt && lt.spd) s = s * lt.spd[this.light] / 100; }      // 趨光：明亮時動得快
     return s;
   }
   // 行動順序預覽（需要「潮汐之燈」特權才會顯示）。防禦的人固定排在最後。
@@ -473,7 +475,7 @@ class BattleScene {
   }
   // 屬性相性：打中過才會記住（存檔保留）；有「潮汐之燈」特權則一開始就全部看得到
   elKnown(e) { if (e.side !== 'e') return [[], []]; const el = e.d.el || {}, seen = (G.sys.elSeen || {})[e.id] || {}, ks = Object.keys(el).filter(k => EL_NAMES[k] && el[k] !== 100 && (G.sys.priv.tide || seen[k])); return [ks.filter(k => el[k] > 100).map(k => EL_NAMES[k]), ks.filter(k => el[k] < 100).map(k => EL_NAMES[k])]; }
-  weakText(e) { const [w, r] = this.elKnown(e); return (w.length ? `　弱點：${w.join('・')}` : '') + (r.length ? `　抵抗：${r.join('・')}` : ''); }
+  weakText(e) { const [w, r] = this.elKnown(e), lt = e.side === 'e' && lightTrait(e.d); return (lt ? `　${lt.name}` : '') + (w.length ? `　弱點：${w.join('・')}` : '') + (r.length ? `　抵抗：${r.join('・')}` : ''); }
   escRate() { const ep = Math.max(...this.alive('e').map(e => e.d.power * (0.6 + 0.2 * e.rank))); let r = Math.round(80 * partyPower() / Math.max(1, ep - 10)) + this.escBonus; if (this.o.pre) r = 100; return r >= 100 ? (this.o.pre ? 100 : 95) : r; }
   *tryEscape() {
     this.ui = {};
@@ -559,7 +561,7 @@ class BattleScene {
     if (sk.buff) return { type: 'buff' };
     if (!(sk.pow > 0)) return { type: 'state' };
     // 落空：昏暗、漆黑時，雙方的物理單體攻擊都可能揮空。魔法本身就是光，不會落空；連擊中、燃魂後的第一擊也不會
-    if (!magic && sk.scope === 'one' && !o.chain && !(u.osActive && !u.osUsed) && rnd(100) < LIGHT.miss[this.light]) return { type: 'miss' };
+    if (!magic && sk.scope === 'one' && !o.chain && !(u.osActive && !u.osUsed) && !(u.side === 'e' && (lightTrait(u.d) || {}).noMiss) && rnd(100) < LIGHT.miss[this.light]) return { type: 'miss' };
     if (t.side === 'p' && !o.chain) {      // 被動反應的順序：格擋 → 掩護 → 看破（連擊中全部無效）
       if (!magic && rnd(100) < gemVal(t.a, 'g_block')) return { type: 'block' };
       if (sk.scope === 'one' && !o.counter) { const s = this.party.find(m => m !== t && m.alive && m.canAct() && rnd(100) < gemVal(m.a, 'g_cover')); if (s) return { type: 'cover', saver: s }; }
@@ -570,6 +572,8 @@ class BattleScene {
   *exec(act, cx) {
     const u = act.user, fx = this.fx; let sid = act.sid, sk = SKILLS[sid], sparked = false, weak = false, wick = 0;
     if (!u.canAct()) return;
+    // 趨光的敵人在漆黑裡找不到光，原地打轉（頭目不會）
+    if (u.side === 'e' && !u.d.boss && !cx.chain) { const lt = lightTrait(u.d); if (lt && lt.lost && rnd(100) < lt.lost[this.light]) { this.pop(u, '找不到光', '#c8c8e8', true); u.sq = 0.6; this.move(u, u.hx + 14, u.hy, 8, { arc: 8 }); yield wt(10); this.goHome(u, 8, 0); yield wt(8); return; } }
     u.poseT = 0;
     let targets = this.targetsOf(u, sk, act.target); if (!targets.length) return;
     // 靈光：普攻或武技時判定，學到後當場改用新技
@@ -744,7 +748,10 @@ class BattleScene {
   kill(t) {
     t.states = {}; const fx = this.fx;
     if (t.side === 'e') {
-      this.killed++; t.dying = 5; t.flash = 6;
+      this.killed++; t.flash = 6;
+      if (t.d.human) { t.gone = true; this.pop(t, '退走', '#c8c8e8', true, { delay: 4 }); SE.dash(); }      // 人類敵人不會碎掉：退進黑暗裡
+      else t.dying = 5;
+      if (t.d.oilDrop) { addMana(t.d.oilDrop); this.pop(t, `燈油 +${t.d.oilDrop}`, COL.gold, false, { delay: 12 }); }      // 礦燈蟲頭上的燈
       if (!this.alive('e').length && !Game.fast) { this.slowT = 30; fx.flash(0.3); fx.camFocus(t.x, t.y - 20, t.big ? 1.3 : 1.18, 0.3); fx.lines(t.x, t.y - t.h / 2, '#fff', 22); this.hitStop = Math.max(this.hitStop, 7); }   // 最後一擊：停格＋慢動作
     } else { t.pose = 'down'; t.os = 0; t.osActive = false; SE.down(); Voice.play(t.a.id, 'down'); fx.shake(6, 14); this.move(t, t.hx, t.hy, 6); }
   }
@@ -807,7 +814,7 @@ class BattleScene {
       const gem = Math.max(0, ...this.party.map(b => gemVal(b.a, 'g_dust')));
       for (const e of this.enemies) {
         if (e.fled) continue;
-        gold += Math.max(1, Math.round(e.rank * 3 * e.d.coef / 10 * (100 + gem + rnd(20)) / 100));
+        if (!e.d.human) gold += Math.max(1, Math.round(e.rank * 3 * e.d.coef / 10 * (100 + gem + rnd(20)) / 100));
         for (const d of e.d.drops) if (rnd(1000) < d.rate) drops[d.mat] = (drops[d.mat] || 0) + e.rank;
         if (TACTICS_ON && e.d.tactic && !G.sys.tactics.includes(e.d.tactic)) tactic = e.d.tactic;
       }
@@ -815,9 +822,9 @@ class BattleScene {
       G.gold = Math.min(9999999, G.gold + gold); for (const k in drops) addMat(k, drops[k]);
       if (recipe) G.recipes.push(recipe); if (tactic) G.sys.tactics.push(tactic);
       // 勝利：活著的人依序跳起來，結果視窗不等動作結束就滑進來
-      SE.win(); BGM.play('victory', 0.55); { const who = this.alive('p'); if (who.length) Voice.play(pick(who).a.id, 'win', { delay: 0.5 }); } if (this.bossKind) fx.confetti();
+      SE.win(); BGM.play('victory', 0.55); { const who = this.alive('p'); if (who.length) Voice.play(pick(who).a.id, 'win', { delay: 0.5 }); } const human = this.enemies.every(e => e.d.human); if (this.bossKind && !human) fx.confetti();
       this.party.forEach((b, i) => { if (b.alive) { b.pose = 'jump'; b.vic = true; this.move(b, b.hx, b.hy, 16 + i * 3, { arc: 26, end: 'stand' }); } });
-      this.ui = { result: { gold, drops, recipe, tactic, t0: this.rt } };
+      this.ui = { result: { gold, drops, recipe, tactic, human, t0: this.rt } };
       let t = 0; for (;;) { yield 1; t++; if (t === 22) this.party.forEach(b => { if (b.alive) { b.pose = 'jump'; this.move(b, b.hx, b.hy, 14, { arc: 16, end: 'stand' }); } }); if (t > 10 && (Input.press('ok') || Input.press('cancel') || Input.pt || Input.hold('shift') || this.auto || (this.mode && t > 46))) break; }
       this.ui = {};
     } else if (this.result === 'lose') { BGM.stop(1.5); fx.dimT = 0.55; this.say('全員倒下了…', 110); yield wt(100); }
@@ -1011,10 +1018,12 @@ class BattleScene {
     if (r.recipe) lines.push(`配方：${(WEAPONS[r.recipe] || ARMORS[r.recipe] || ITEMS[r.recipe]).name}`); if (r.tactic) lines.push(`戰術：${TACTICS[r.tactic].name}`);
     const h = 86 + Math.max(1, lines.length) * 22, y = 104 - (1 - e) * 40;
     ctx.save(); ctx.globalAlpha = Math.min(1, t / 6);
-    panel(ctx, 190, y, 260, h); drawDust(ctx, 222, y + 28, 9); text(ctx, '獲得星屑', 240, y + 28, { size: 15 });
-    text(ctx, String(Math.round(r.gold * Math.min(1, t / 24))), 430, y + 28, { size: 17, bold: true, align: 'right', color: '#9fe8ff' });
-    text(ctx, '戰利品', 210, y + 56, { size: 12, color: COL.gold, bold: true });
-    (lines.length ? lines : ['（沒有掉落）']).forEach((l, k) => { const a = clamp((t - 8 - k * 4) / 6, 0, 1); ctx.globalAlpha = a; text(ctx, l, 222 + (1 - a) * 12, y + 80 + k * 22, { size: 14, color: lines.length ? COL.cream : COL.dim }); });
+    panel(ctx, 190, y, 260, h);
+    // 對手全是人的時候沒有星屑：他們只是退走了
+    if (r.human) text(ctx, '他們退進了黑暗裡。', 320, y + 28, { size: 15, align: 'center', color: '#c8c8e8' });
+    else { drawDust(ctx, 222, y + 28, 9); text(ctx, '獲得星屑', 240, y + 28, { size: 15 }); text(ctx, String(Math.round(r.gold * Math.min(1, t / 24))), 430, y + 28, { size: 17, bold: true, align: 'right', color: '#9fe8ff' }); }
+    text(ctx, r.human ? '留下的東西' : '戰利品', 210, y + 56, { size: 12, color: COL.gold, bold: true });
+    (lines.length ? lines : [r.human ? '（什麼都沒有留下）' : '（沒有掉落）']).forEach((l, k) => { const a = clamp((t - 8 - k * 4) / 6, 0, 1); ctx.globalAlpha = a; text(ctx, l, 222 + (1 - a) * 12, y + 80 + k * 22, { size: 14, color: lines.length ? COL.cream : COL.dim }); });
     ctx.globalAlpha = 1; if (t > 30 && Math.floor(this.rt / 20) % 2) text(ctx, '▼', 436, y + h - 14, { size: 11, color: COL.gold, align: 'center' });
     ctx.restore();
   }

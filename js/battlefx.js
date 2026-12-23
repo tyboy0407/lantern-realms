@@ -218,6 +218,8 @@ const SKILL_FX = {
   e_pinch: { m: 'melee', cuts: ['x'] }, e_toll: { m: 'wave', el: 'gold' }, e_drop: { m: 'leap', cuts: [null], heavy: true, high: true, quake: true },
   e_cough: { m: 'cast', el: 'dark' }, e_smog: { m: 'wave', el: 'none' }, e_bite: { m: 'melee', cuts: ['x'] }, e_rush: { m: 'melee', cuts: [null], fast: true }, e_soot: { m: 'cast', el: 'dark' },
   e_dive: { m: 'leap', cuts: [null], fast: true }, e_shovel: { m: 'melee', cuts: ['v'], heavy: true }, e_cinder: { m: 'wave', el: 'fire' }, e_stoke: { m: 'cast', el: 'fire' }, e_vent: { m: 'wave', el: 'water', heavy: true, quake: true },
+  e_gnaw: { m: 'melee', cuts: ['x'] }, e_glare: { m: 'cast', el: 'gold' }, e_knife: { m: 'melee', cuts: ['h'], fast: true }, e_veil: { m: 'cast', el: 'dark' },
+  e_rod: { m: 'melee', cuts: ['v'], heavy: true }, e_shroud: { m: 'wave', el: 'none' }, e_dusk: { m: 'cast', el: 'dark', heavy: true }, e_hymn: { m: 'wave', el: 'none' },
   e_tide: { m: 'cast', el: 'water', heavy: true }, e_horn: { m: 'wave', el: 'none' }, e_gather: { m: 'wave', el: 'gold' }, e_chain: { m: 'melee', cuts: ['h', 'v'], gap: 6, heavy: true }
 };
 function skillFx(u, sid, sk) {

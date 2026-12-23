@@ -327,16 +327,29 @@ class LanternScene {
 }
 
 // 點燈人手記：左邊條目、右邊內文。怪物要打倒過才會出現
+// 有些頁面會不見（journalShown）：清單裡不列出來，頁碼照原本的順序，所以會跳號
 class JournalScene {
   constructor() { this.overlay = true; this.i = 0; }
-  update() { this.i = moveCursor(this.i, JOURNAL.length); if (Input.press('cancel') || Input.press('ok')) { SE.cancel(); Scenes.pop(); } }
+  vis() { return JOURNAL.map((e, k) => k).filter(k => journalShown(JOURNAL[k])); }
+  update() {
+    const vis = this.vis(), cur = vis[clamp(this.i, 0, vis.length - 1)], out = Input.press('cancel') || Input.press('ok');
+    if (!out) this.i = moveCursor(clamp(this.i, 0, vis.length - 1), vis.length);
+    // 經文：翻開看過之後，一離開那一頁它就消失
+    const e = JOURNAL[cur]; let gone = null;
+    if (e.scr && (out || vis[this.i] !== cur)) { gone = readScripture(e); this.i = Math.min(this.i, this.vis().length - 1); }
+    if (out) { SE.cancel(); Scenes.pop(); }
+    if (gone) Scenes.push(new MessageScene(gone));
+  }
   draw(ctx) {
-    dim(ctx); const known = JOURNAL.map(journalKnown), foes = JOURNAL.filter(e => e.cat === 'foe');
+    dim(ctx); const all = JOURNAL, vis = this.vis(), sel = vis[clamp(this.i, 0, vis.length - 1)], known = JOURNAL.map(journalKnown), foes = JOURNAL.filter(e => e.cat === 'foe');
+    this.drawPages(ctx, vis, sel, known, foes);
+  }
+  drawPages(ctx, vis, sel, known, foes) {
     helpBar(ctx, `點燈人手記　遭遇紀錄 ${foes.filter(e => foeKnown(e.id)).length} / ${foes.length}　↑↓ 選擇　X 返回`);
     panel(ctx, 14, 48, 214, 420);
-    drawList(ctx, 26, 58, 192, JOURNAL.map((e, k) => ({ label: journalPage(k) + '　' + (known[k] ? (e.name || ENEMIES[e.id].name) : '？？？'), right: JOURNAL_CAT[known[k] && e.tag || e.cat].name, rcolor: JOURNAL_CAT[known[k] && e.tag || e.cat].color, dim: !known[k] })), this.i, { rh: 25, size: 14, max: 16 });
-    const e = JOURNAL[this.i], ok = known[this.i], cat = JOURNAL_CAT[ok && e.tag || e.cat]; panel(ctx, 238, 48, 388, 420);
-    text(ctx, cat.name, 258, 70, { size: 11, bold: true, color: cat.color }); text(ctx, `第 ${+journalPage(this.i)} 頁`, 608, 70, { size: 11, align: 'right', color: COL.dim });
+    drawList(ctx, 26, 58, 192, vis.map(k => { const e = JOURNAL[k]; return { label: journalPage(k) + '　' + (known[k] ? (e.name || ENEMIES[e.id].name) : '？？？'), right: JOURNAL_CAT[known[k] && e.tag || e.cat].name, rcolor: JOURNAL_CAT[known[k] && e.tag || e.cat].color, dim: !known[k] }; }), clamp(this.i, 0, vis.length - 1), { rh: 25, size: 14, max: 16 });
+    const e = JOURNAL[sel], ok = known[sel], cat = JOURNAL_CAT[ok && e.tag || e.cat]; panel(ctx, 238, 48, 388, 420);
+    text(ctx, cat.name, 258, 70, { size: 11, bold: true, color: cat.color }); text(ctx, `第 ${+journalPage(sel)} 頁`, 608, 70, { size: 11, align: 'right', color: COL.dim });
     text(ctx, ok ? (e.name || ENEMIES[e.id].name) : '？？？', 258, 96, { size: 20, bold: true, color: '#fff3c4' });
     if (!ok) { text(ctx, '還沒有遇過。', 258, 136, { size: 14, color: COL.dim }); return; }
     let y = 132; for (const para of (typeof e.text === 'function' ? e.text() : e.text).split('\n')) y = wrapText(ctx, para, 258, y, 348, 22, 14) + 30;
@@ -345,7 +358,8 @@ class JournalScene {
       const w = ks.filter(k => el[k] > 100).map(k => EL_NAMES[k]), r = ks.filter(k => el[k] < 100).map(k => EL_NAMES[k]);
       text(ctx, '弱點', 258, 424, { size: 11, color: COL.gold }); text(ctx, w.length ? w.join('・') : '還不清楚', 292, 424, { size: 13 });
       text(ctx, '抵抗', 258, 446, { size: 11, color: COL.gold }); text(ctx, r.length ? r.join('・') : '還不清楚', 292, 446, { size: 13 });
-      text(ctx, `擊退 ${(G.sys.slain || {})[e.id] || (d.boss ? 1 : 0)} 次`, 420, 446, { size: 11, color: COL.dim });
+      text(ctx, `${d.human ? '交手' : '擊退'} ${(G.sys.slain || {})[e.id] || (d.boss ? 1 : 0)} 次`, 420, 446, { size: 11, color: COL.dim });
+      { const lt = lightTrait(d); if (lt) text(ctx, lt.name, 420, 424, { size: 12, bold: true, color: lt.color }); }
       const k = d.boss ? 0.5 : 1.3; ctx.save(); ctx.translate(556, 448); ctx.scale(k, k); shadow(ctx, 0, 2, d.boss ? 40 : 16, 0.25); drawEnemy(ctx, d.draw, 0, 0, { t: Game.frame, dir: 1 }); ctx.restore();
     }
   }
