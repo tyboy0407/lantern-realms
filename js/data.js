@@ -91,6 +91,12 @@ const SKILLS = {
   e_dusk: { name: '暮禱', type: 'enemy', magic: true, pow: 110, scope: 'one', combo: 0, ap: 100, darkPow: 40 },
   // 名字是空白的招式：歸暗派一提到古神，就什麼都顯示不出來（blank）。執事生命剩一半時一定會念一次，把燈壓到昏暗
   e_hymn: { name: '　　　　', type: 'enemy', magic: true, pow: 0, scope: 'all', combo: 0, ap: 50, snuffTo: 10, blank: true },
+  // 第二章・熔爐之塔。司祭的火在燈「過亮」的時候更痛（glarePow）；傾注是一次灌進一大截（fuel）
+  e_brand: { name: '烙杖', type: 'enemy', ev: 40, pow: 160, scope: 'one', combo: 1, ap: 100, cn: ['烙', '烙杖'] },
+  e_sear: { name: '灼禱', type: 'enemy', magic: true, el: 'fire', pow: 115, scope: 'one', combo: 0, ap: 100, glarePow: 30 },
+  e_glory: { name: '熾光', type: 'enemy', magic: true, el: 'fire', pow: 75, scope: 'all', combo: 0, ap: 150, glarePow: 30 },
+  e_flood: { name: '傾注', type: 'enemy', magic: true, pow: 0, scope: 'all', combo: 0, ap: 50, fuel: 12 },      // 生命剩一半時一定會用一次
+  e_overload: { name: '超載', type: 'enemy', magic: true, el: 'fire', pow: 100, pct: 60, scope: 'all', combo: 0, ap: 0 },   // 燈油到頂時自動發生，不佔司祭的行動。pct：固定扣最大生命的 60%（防守方式、防禦、耐火可以減輕）
   e_snuff: { name: '吹熄', type: 'enemy', magic: true, pow: 45, scope: 'all', combo: 0, ap: 150, snuffTo: 13 }   // 熄燈招：燈油直接掉到 13（昏暗）。燈還會繼續燒，所以不掉到太低
 };
 // 屬性與光：火魔法命中會濺出火星（kindle：燈油 +1）；水與霧會打濕燈芯（damp：額外熄燈）
@@ -160,7 +166,9 @@ const ARMORS = {
   a_a2: { name: '銅鈴', slot: 'acc', def: [2, 4], rank: 2, resist: { stun: 60, sleep: 60 }, note: '暈眩/睡眠耐性+60' },
   a_a3: { name: '海藍墜', slot: 'acc', def: [3, 10], rank: 3, el: { water: 80 }, note: '水屬性傷害−20%' },
   a_a4: { name: '防煙面巾', slot: 'acc', def: [2, 8], rank: 3, resist: { poison: 70 }, note: '中毒耐性+70' },
-  a_a5: { name: '礦工頭燈', slot: 'acc', def: [4, 6], rank: 3, resist: { stun: 70 }, note: '暈眩耐性+70' }
+  a_a5: { name: '礦工頭燈', slot: 'acc', def: [4, 6], rank: 3, resist: { stun: 70 }, note: '暈眩耐性+70' },
+  a_a6: { name: '舊燈罩', slot: 'acc', def: [3, 9], rank: 3, resist: { sleep: 80, stun: 40 }, note: '睡眠耐性+80／暈眩耐性+40' },
+  a_a7: { name: '耐熱手套', slot: 'acc', def: [5, 7], rank: 3, el: { fire: 80 }, note: '火屬性傷害−20%' }
 };
 // 消耗品（戰鬥道具欄最多 8 格）
 const ITEMS = {
@@ -168,6 +176,7 @@ const ITEMS = {
   i_sp: { name: '靜心茶', sp: 20, rank: 1, desc: '回復 1 人精神 20' },
   i_cure: { name: '中和劑', cure: true, rank: 1, desc: '解除 1 人的異常狀態' },
   i_hp2: { name: '大生命露', hp: 200, rank: 2, desc: '回復 1 人生命 200' },
+  i_sp2: { name: '濃靜心茶', sp: 50, rank: 2, desc: '回復 1 人精神 50' },
   i_oil: { name: '燈油瓶', oil: 15, rank: 1, desc: '燈油 +15（不用選對象）' }
 };
 // 素材六系（以 Lv1 單位計數，每 4 個可視為高一階）
@@ -181,6 +190,7 @@ const RECIPES = {
   w_st1: { kind: 'weapon', mats: ['branch', 'powder'] }, w_st2: { kind: 'weapon', mats: ['branch', 'ore'] }, w_st3: { kind: 'weapon', mats: ['powder', 'ore'] },
   a_b1: { kind: 'armor', mats: ['thread', 'hide'] }, a_b2: { kind: 'armor', mats: ['thread', 'oil'] }, a_b3: { kind: 'armor', mats: ['ore', 'hide'] },
   a_a1: { kind: 'armor', mats: ['powder', 'thread'] }, a_a2: { kind: 'armor', mats: ['ore', 'oil'] }, a_a3: { kind: 'armor', mats: ['powder', 'oil'] }, a_a4: { kind: 'armor', mats: ['thread', 'powder'] }, a_a5: { kind: 'armor', mats: ['ore', 'oil'] },
+  a_a6: { kind: 'armor', mats: ['thread', 'oil'] }, a_a7: { kind: 'armor', mats: ['hide', 'thread'] }, i_sp2: { kind: 'item', mats: ['powder', 'branch'] },
   i_hp: { kind: 'item', mats: ['branch', 'oil'] }, i_sp: { kind: 'item', mats: ['powder', 'branch'] }, i_cure: { kind: 'item', mats: ['oil', 'powder'] }, i_hp2: { kind: 'item', mats: ['branch', 'oil'] },
   i_oil: { kind: 'item', mats: ['oil', 'thread'] }       // 油脂加上一段燈芯
 };
@@ -274,6 +284,12 @@ const ENEMIES = {
     skills: [['e_rod', 34], ['e_shroud', 24], ['e_dusk', 24]], rates: { attack: 18 }, ap: 150, coef: 0, power: 999, boss: 1, light: 'immune', human: 1, blur: 2,
     snuff: { at: 0.5, sid: 'e_hymn' },
     drops: [{ mat: 'thread', rate: 1000 }, { mat: 'powder', rate: 1000 }], map: { spd: 0, hit: [96, 200], route: 'wait' }, draw: 'deacon' },
+  // 熔爐之塔的頭目（人類）。他不把燈弄暗，他把火灌進來：每回合結束燈油 +pour，到 cap 就超載（全體重傷、燈油歸零）。
+  // 燈油到 warn 以上是「過亮」，他的火更痛。要靠放魔法、壓燈把燈油燒掉。falls：被打倒是倒下，不是退走
+  priest: { name: '歸暗派司祭', hp: 560, weapon: 46, armor: [32, 38], stats: E_STATS({ str: 22, vit: 22, agi: 19, mag: 27, luk: 21 }), el: { water: 140, earth: 115 }, resist: { stun: 88, sleep: 92, poison: 75 },
+    skills: [['e_brand', 32], ['e_sear', 28], ['e_glory', 22]], rates: { attack: 18 }, ap: 150, coef: 0, power: 999, boss: 1, light: 'immune', human: 1, blur: 3, falls: true,
+    snuff: { at: 0.5, sid: 'e_flood' }, overload: { cap: 60, warn: 48, pour: 6, start: 40, sid: 'e_overload' },
+    drops: [{ mat: 'thread', rate: 1000 }, { mat: 'oil', rate: 1000 }], map: { spd: 0, hit: [96, 200], route: 'wait' }, draw: 'priest' },
   vela: { name: '掌燈人 薇菈', hp: 680, weapon: 38, armor: [34, 34], stats: E_STATS({ str: 24, dex: 24, agi: 21, vit: 22, mag: 24, luk: 24 }), el: { earth: 125, water: 50 }, resist: { stun: 85, sleep: 90, poison: 70 },
     skills: [['e_tide', 30], ['e_horn', 12], ['e_chain', 35]], rates: { attack: 23 }, ap: 250, coef: 800, power: 999, boss: 3, tactic: 'train',
     snuff: { at: 0.5, sid: 'e_gather' },      // 生命剩一半時收燈，下半場是暗戰
@@ -284,7 +300,7 @@ const ENEMIES = {
 // boss：這座燈境的掌燈人是哪個敵人（打得到的才寫）。煤鐘城的巴頓在第二章不是敵人
 const WORLDS = {
   harbor: { name: '紙月港', keeper: '薇菈', lantern: '潮汐之燈', maps: ['pier', 'alley', 'tower'], color: '#f0806f', boss: 'vela' },
-  coal: { name: '煤鐘城', keeper: '巴頓', lantern: '熔爐之燈', maps: ['coal_outer', 'coal_mine'], color: '#e6a04e', note: '公會總部。這裡不是你的燈境。' }
+  coal: { name: '煤鐘城', keeper: '巴頓', lantern: '熔爐之燈', maps: ['coal_outer', 'coal_mine', 'coal_tower'], color: '#e6a04e', note: '公會總部。這裡不是你的燈境。' }
 };
 function worldOpen(w) { return WORLDS[w].maps.some(mapOpen); }
 // 燈會燒油：戰鬥中每回合結束消耗的燈油。走路不會回復；要補油就找燈油店、回小屋，或用火魔法
@@ -323,6 +339,8 @@ const NPC_LOOK = {
   clerk: { hair: '#2f2f3a', hair2: '#22222c', style: 'short', cloth: '#4a4f66', cloth2: '#d8d2c0', boots: '#2a2230', skin: '#ecd2ba', eye: '#2a2a33' },                      // 星屑收購員
   worker: { hair: '#4a443f', hair2: '#38332f', style: 'short', cloth: '#6b6258', cloth2: '#8a7f70', boots: '#3a302a', skin: '#dcc2a8', acc: 'scarf', eye: '#3a3a3a' },       // 外環的工人
   amei: { hair: '#3a3430', hair2: '#2a2622', style: 'short', cloth: '#8a7f70', cloth2: '#d8c8a8', boots: '#3a302a', skin: '#ecd0b4', eye: '#4a4038' },                       // 阿煤：外環宿舍裡的小孩
+  barton: { hair: '#6a6660', hair2: '#4a4642', style: 'short', cloth: '#5a4a3e', cloth2: '#c9a35a', boots: '#2a2420', skin: '#d8b090', acc: 'scarf', eye: '#3a3028' },       // 巴頓：煤鐘城的掌燈人，礦工出身
+  guard: { hair: '#3a3430', hair2: '#2a2622', style: 'short', cloth: '#7a2f2f', cloth2: '#c9a35a', boots: '#2a2230', skin: '#e6c8aa', acc: 'cap', eye: '#3a2a22' },         // 公會的守衛
   vendor: { hair: '#b9b2a8', hair2: '#9a9288', style: 'tail', cloth: '#b8683e', cloth2: '#f4efe2', boots: '#4a3a2c', skin: '#f0d4b6', acc: 'hood', eye: '#5a4030' }          // 燈油街的攤主
 };
 // 潮巷的燈油店
@@ -330,6 +348,8 @@ const OIL_SHOP = { first: 50, add: 15, cost: 30, cap: 60, bottle: 40 };      // 
 const OIL_STREET = { soup: 20 };       // 煤鐘城的燈油街：添油和燈油瓶照燈油店的價錢，另外可以喝湯（全員回復）
 const WICK_HP = 4;       // 燒芯施法：燈油每缺 1 點，施法者損失最大生命的 4%
 const TRIM_OIL = 6;      // 挑燈：這回合不行動，回合結束時補回的燈油
+const COAL_DEAL = 1.2;   // 第二章章末：公會提高收購價，之後戰鬥拿到的星屑 ×1.2
+const PRESS_OIL = 12;    // 壓燈：這回合不行動，回合結束時壓掉的燈油（只有對手會灌火的戰鬥才有這個指令）
 // 地面輪廓：[[起始格, 結束格, 高度px], …]，其餘為 0。高低差 <25px 可直接走過，否則要用跳的
 function groundOf(def) { const g = new Array(ROOM_TILES).fill(0); (def || []).forEach(([a, b, h]) => { for (let i = a; i <= b; i++) g[i] = h; }); return g; }
 const MAPS = {
@@ -350,7 +370,7 @@ const MAPS = {
   },
   // 潮巷：港邊的窄巷和市場。燈暗著，起始亮度只有微光；屋頂很高，要用二段跳才過得去
   alley: {
-    name: '潮巷', world: 'harbor', bgm: 'pier', baseRank: 2, manaBase: 24, burn: 1, cols: 3, rows: 2, bg: 'alley', entrance: '2,0', needFlag: 'boss_bell',
+    name: '潮巷', world: 'harbor', bgm: 'pier', baseRank: 2, manaBase: 24, burn: 1, cols: 4, rows: 2, bg: 'alley', entrance: '2,0', needFlag: 'boss_bell',
     enemies: [['netman', 35], ['moth', 25], ['mist', 20], ['crab', 20]], matBias: ['thread', 'oil', 'hide', 'powder', 'ore', 'branch'],
     rooms: {
       '2,0': { type: 'entrance', g: [[8, 11, 48], [14, 17, 96]] },
@@ -358,11 +378,12 @@ const MAPS = {
       '0,0': { stairs: { down: 'L' }, chest: 'alley_a', g: [[12, 16, 152], [21, 23, 48]] },   // 屋頂上的寶箱
       '0,1': { stairs: { up: 'L' }, g: [[10, 12, 64], [13, 17, 144], [18, 19, 64]], rich: true },
       '1,1': { type: 'shop', g: [] },                                                 // 燈油店（沒有敵人）
-      '2,1': { type: 'boss', boss: 'lampgran', bossX: 20, lamp: 'boss_lampgran', g: [] }
+      '2,1': { type: 'boss', boss: 'lampgran', bossX: 20, lamp: 'boss_lampgran', vine: { id: 'alley', tile: 28 }, g: [] },   // 右邊被黑霧藤蔓堵住，要有「分火」才燒得掉
+      '3,1': { type: 'treasure', chest: 'alley_b', event: 'granhome', g: [] }                                              // 提燈婆的家
     }
   },
   tower: {
-    name: '霧笛燈塔', world: 'harbor', bgm: 'tower', baseRank: 2, manaBase: 46, burn: 1, cols: 3, rows: 3, bg: 'tower', entrance: '2,2', needFlag: 'boss_lampgran', orFlag: 'boss_vela',
+    name: '霧笛燈塔', world: 'harbor', bgm: 'tower', baseRank: 2, manaBase: 46, burn: 1, cols: 4, rows: 3, bg: 'tower', entrance: '2,2', needFlag: 'boss_lampgran', orFlag: 'boss_vela',
     enemies: [['mist', 30], ['crab', 30], ['moth', 15], ['anchor', 15], ['crane', 10]], matBias: ['ore', 'hide', 'thread', 'powder', 'branch', 'oil'],
     rooms: {
       '2,2': { type: 'entrance', g: [[10, 12, 16]] },
@@ -371,7 +392,8 @@ const MAPS = {
       '0,1': { stairs: { down: 'L' }, g: [[10, 11, 16], [12, 13, 32], [14, 17, 48]] },
       '1,1': { g: [[6, 8, 64], [14, 16, 112], [22, 24, 48]], rich: true },
       '2,1': { stairs: { up: 'R' }, g: [[8, 11, 48]] },
-      '2,0': { stairs: { down: 'R' }, g: [[12, 14, 64], [15, 17, 16]] },
+      '2,0': { stairs: { down: 'R' }, vine: { id: 'tower', tile: 28 }, g: [[12, 14, 64], [15, 17, 16]] },
+      '3,0': { type: 'treasure', event: 'velaroom', page: 1, g: [] },                                 // 薇菈的房間：經文第一頁（黑霧藤蔓後面）
       '1,0': { type: 'treasure', chest: 'tower_a', g: [[12, 17, 16]] },
       '0,0': { type: 'boss', boss: 'vela', bossX: 8, g: [] }
     }
@@ -408,11 +430,29 @@ MAPS.coal_mine = {
     '0,2': { type: 'boss', boss: 'deacon', bossX: 9, lamp: 'boss_deacon', lampX: 4, g: [] }               // 從右邊進來，所以頭目和燈柱都在左邊
   }
 };
+// 熔爐之塔：城中心的巨塔，一路往上爬。塔裡到處是熔爐之燈的光，燈不會自己變暗（burn 0），一進來就是明亮。
+// 塔頂的司祭會反過來把火灌進你的燈：這一戰太亮才危險
+MAPS.coal_tower = {
+  name: '熔爐之塔', world: 'coal', bgm: 'furnace', baseRank: 3, manaBase: 38, burn: 0, cols: 2, rows: 4, bg: 'ctower', entrance: '1,3', needFlag: 'boss_deacon',
+  enemies: [['geardog', 35], ['fluecrow', 30], ['cultist', 35]], matBias: ['ore', 'oil', 'hide', 'powder', 'thread', 'branch'],
+  rooms: {
+    '1,3': { type: 'entrance', event: 'tower_in', g: [[9, 11, 16]] },
+    '0,3': { stairs: { up: 'L' }, g: [[9, 11, 48], [12, 15, 96], [19, 22, 64]] },
+    '0,2': { stairs: { down: 'L' }, g: [[10, 12, 64], [16, 19, 48], [20, 22, 96]] },
+    '1,2': { type: 'event', event: 'overload', stairs: { up: 'R' }, smokeFlag: 'ev_overload', g: [] },      // 副燈室：歸暗派在這裡超載了一盞副燈
+    '1,1': { stairs: { down: 'R' }, rich: true, g: [[6, 8, 48], [9, 12, 112], [13, 15, 48]] },
+    '0,1': { stairs: { up: 'L' }, chest: 'ctower_a', g: [[8, 10, 64], [11, 17, 168], [18, 20, 64]] },       // 管線上方的檢修平台：要二段跳
+    '0,0': { stairs: { down: 'L' }, g: [[10, 13, 48], [14, 16, 96], [21, 23, 48]] },
+    '1,0': { type: 'boss', boss: 'priest', bossX: 20, bg: 'ctop', page: 3, event: 'barton2', g: [] }        // 塔頂：熔爐之燈。打倒司祭後，他倒下的地方留著經文第三頁
+  }
+};
 MAPS.coal_outer.rooms['1,1'].event = ['worker', 'amei1', 'amei2'];      // 外環的宿舍：點亮後多了阿煤（事件可以排成一串，一次進房只發生一個）
-// 經文：共 7 頁（目前只有第 2 頁）。撿到後夾進手記，讀完那一頁就會消失
+// 經文：共 7 頁（目前有第 1、2、3 頁）。撿到後夾進手記，讀完那一頁就會消失
 const SCRIPTURE_PAGES = 7;
 const CHESTS = {
   pier_a: { gold: 120, recipes: ['w_sw2', 'w_bw2', 'w_st2', 'a_b2'], text: '找到了一卷防潮的配方紙！' },
+  alley_b: { gold: 300, recipes: ['a_a6'], text: '床底下的木箱裡，疊著一落沒有點過的燈罩。' },
+  ctower_a: { gold: 500, recipes: ['a_a7', 'i_sp2'], text: '檢修平台的工具櫃沒有鎖！' },
   alley_a: { gold: 200, recipes: ['a_a2', 'i_hp2'], text: '屋頂上的舊木箱裡，有一本市場的帳簿！' },
   mine_a: { gold: 420, recipes: ['a_a5', 'w_sw3', 'w_bw3', 'a_b3'], text: '翻倒的礦車裡，壓著一個工具箱！' },
   coal_a: { gold: 350, recipes: ['a_a4', 'i_hp2', 'w_st2', 'a_b2'], text: '宿舍的床板底下，藏著一個鐵盒！' },
@@ -424,6 +464,8 @@ const PRIVS = {
   leap: { name: '躍動的祝福', owner: '潮鐘守衛', desc: '解鎖二段跳與俯衝踢。踢中較弱的敵人可直接擊退，否則取得先制。' },
   tide: { name: '潮汐之燈', owner: '薇菈', desc: '戰鬥結束後自動回復全員生命，並可預見行動順序。' },
   // 看得見敵人意圖的特權：打倒潮巷的頭目「提燈婆」後得到
+  // 探索用的特權：守住熔爐之燈後，巴頓分給諾雅的一點火
+  fire: { name: '分火', owner: '巴頓', desc: '熔爐之燈分出來的一點火。可以燒掉擋路的黑霧藤蔓（靠近後按 Z）。' },
   sight: { name: '見心之燈', owner: '提燈婆', desc: '看得見敵人接下來的意圖。燈火明亮時看得到招式名，微光時只看得出類型，昏暗以下什麼都看不出來。' }
 };
 const COMBO_WORDS = ['月光下', '乘著海風', '燈火搖曳', '潮聲之中', '星屑飛散', '紙鳶般', '默契十足', '一氣呵成', '目不暇給', '漂亮'];

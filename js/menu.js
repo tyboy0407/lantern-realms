@@ -85,7 +85,7 @@ class MapSelectScene {
     const m = MAPS[this.list[this.i]]; panel(ctx, 326, 150, 300, 200);
     text(ctx, m.name, 346, 176, { size: 17, bold: true, color: '#fff3c4' });
     if (m.hub) { ['可以使用工作台製作、強化裝備，', '並查看已獲得的星燈特權。', '回到小屋時全員回復。'].forEach((l, k) => text(ctx, l, 346, 210 + k * 22, { size: 13 })); }
-    else { [['起始燈油', `${m.manaBase}〜${m.manaBase + 8}`], ['起始亮度', [...new Set([lightTier(m.manaBase), lightTier(m.manaBase + 8)])].map(t => LIGHT.names[t]).join('〜')], ['燈油消耗', `−${mapBurn(this.list[this.i])} / 回合`], ['探索率', exploreRate(this.list[this.i]) + '%'], ['出沒', m.enemies.map(e => ENEMIES[e[0]].name).join('・')]].forEach((r, k) => { text(ctx, r[0], 346, 206 + k * 25, { size: 12, color: COL.gold }); text(ctx, r[1], 612, 206 + k * 25, { size: 13, align: 'right' }); }); }
+    else { [['起始燈油', `${m.manaBase}〜${m.manaBase + 8}`], ['起始亮度', [...new Set([lightTier(m.manaBase), lightTier(m.manaBase + 8)])].map(t => LIGHT.names[t]).join('〜')], ['燈油消耗', mapBurn(this.list[this.i]) ? `−${mapBurn(this.list[this.i])} / 回合` : '不會減少'], ['探索率', exploreRate(this.list[this.i]) + '%'], ['出沒', m.enemies.map(e => ENEMIES[e[0]].name).join('・')]].forEach((r, k) => { text(ctx, r[0], 346, 206 + k * 25, { size: 12, color: COL.gold }); text(ctx, r[1], 612, 206 + k * 25, { size: 13, align: 'right' }); }); }
     goldBox(ctx, 496, 360);
   }
 }

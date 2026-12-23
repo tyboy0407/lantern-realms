@@ -14,7 +14,8 @@ class FieldScene {
   get map() { return MAPS[this.mapId]; }
   loadRoom(mapId, key, tile, dir, silent) {
     const newMap = this.mapId !== mapId;
-    this.mapId = mapId; this.key = key; this.room = MAPS[mapId].rooms[key]; this.g = groundOf(this.room.g);
+    this.mapId = mapId; this.key = key; this.room = MAPS[mapId].rooms[key]; this.g = groundOf(this.room.g); this.gd = this.g;      // gd：畫面上的地面（藤蔓擋路時 g 會多一道牆，gd 不會）
+    this.vineT = 0; if (this.vineHere()) { this.g = this.gd.slice(); this.g[this.room.vine.tile] = 999; }      // 黑霧藤蔓：還沒燒掉的時候，那一格過不去
     const p = this.p; p.tile = tile; p.px = tile * TILE + 16; p.alt = this.g[tile]; p.dir = dir; p.jt = -1; p.fall = 0; p.kick = false; p.kicked = false; p.dbl = false; p.stun = 0; p.moving = false; p.target = tile;
     G.loc = { map: mapId, room: key, x: tile };
     BGM.play(this.map.bgm, 0.3);
@@ -80,6 +81,7 @@ class FieldScene {
     if (this.fade > 0) this.fade--;
     if (this.placeT > 0) this.placeT--;
     this.pops.forEach(q => q.t++); this.pops = this.pops.filter(q => q.t < 60);
+    if (this.vineT > 0) this.vineT--;
     if (this.busy > 0) { this.busy--; return; }
     if (this.pendJoin) { const id = this.pendJoin; this.pendJoin = null; this.busy = 2; Scenes.push(new MessageScene(STORY.join[id](), () => { this.npc = null; joinParty(id); SE.get(); this.popAt(clamp(this.p.px, 110, ROOM_TILES * TILE - 110), this.p.alt + 70, ACTORS[id].name + ' 加入了隊伍！', COL.gold); Save.auto(); })); return; }
     if (this.pendEv && STORY.events[this.pendEv].battle) { const id = this.pendEv, ev = STORY.events[id]; this.pendEv = null; this.busy = 2; Scenes.push(new MessageScene(ev.lines(), () => this.startBattle(ev.battle.slice(), false, null, id))); return; }
@@ -184,6 +186,7 @@ class FieldScene {
   checkChest() {
     const p = this.p; if (!Input.press('ok') || p.jt >= 0 || p.fall) return;
     if (this.shop && Math.abs(p.px - this.shop.px) < 56) { this.oilShop(); return; }
+    if (this.nearVine()) { this.burnVine(); return; }
     if (this.pageHere() && Math.abs(p.px - (14 * TILE + 16)) < 44) { const n = this.room.page; G.sys.pages[n] = 1; SE.get(); Scenes.push(new MessageScene(STORY.pageGet(n), () => Save.auto())); return; }
     if (this.room.chest && !G.sys.chests[this.room.chest] && this.nearChest()) {
       const c = CHESTS[this.room.chest]; G.sys.chests[this.room.chest] = true; G.gold += c.gold; const got = c.recipes.filter(r => !G.recipes.includes(r)); got.forEach(r => G.recipes.push(r)); SE.get();
@@ -196,7 +199,16 @@ class FieldScene {
   }
 
   // 地上的經文：房間的事件都發生過之後才撿得到
-  pageHere() { const n = this.room.page; return !!n && !(G.sys.pages || (G.sys.pages = {}))[n] && !this.evFoes && !this.pendEv; }
+  pageHere() { const n = this.room.page; return !!n && !(G.sys.pages || (G.sys.pages = {}))[n] && !this.evFoes && !this.pendEv && (!this.room.boss || !!G.sys.flags['boss_' + this.room.boss]); }
+  // 黑霧藤蔓：房間有 vine 而且還沒燒掉。靠近按 Z：有「分火」就燒掉，沒有就只能看
+  vineHere() { const v = this.room.vine; return !!v && !G.sys.flags['vine_' + v.id]; }
+  nearVine() { const v = this.room.vine; return this.vineHere() && !this.vineT && Math.abs(this.p.px - (v.tile * TILE + 16)) < 76; }
+  burnVine() {
+    const v = this.room.vine;
+    if (!G.sys.priv.fire) { SE.buzz(); Scenes.push(new MessageScene(STORY.vineLocked())); return; }
+    this.vineT = 50; this.busy = 50; SE.tone(196, 0.5, 'sawtooth', 0.06, 420); G.sys.flags['vine_' + v.id] = true; this.g = this.gd;
+    this.popAt(this.p.px, 90, '分火——藤蔓燒掉了', '#ffd678'); Save.auto();      // 藤蔓貼著房間邊緣，字標在主角頭上才不會被切掉
+  }
   nearChest() { const p = this.p; return Math.abs(p.px - (14 * TILE + 16)) < 44 && Math.abs(p.alt - this.g[14]) < 30; }
   // 燈油店：第一次免費添滿，之後用星屑換燈油
   oilShop() {
@@ -265,7 +277,7 @@ class FieldScene {
   }
   startBoss(s) {
     const id = s.id, d = ENEMIES[id];
-    const lines = id === 'bell' ? STORY.bellBefore() : id === 'lampgran' ? STORY.lampBefore() : id === 'boiler' ? STORY.boilerBefore() : id === 'deacon' ? STORY.deaconBefore() : STORY.velaBefore().concat([`（目前紙月港的燈輝 ${worthPct('harbor')}%　→　薇菈：${KEEPER.names[keeperLevel('harbor')]}）`]);
+    const lines = id === 'bell' ? STORY.bellBefore() : id === 'lampgran' ? STORY.lampBefore() : id === 'boiler' ? STORY.boilerBefore() : id === 'deacon' ? STORY.deaconBefore() : id === 'priest' ? STORY.priestBefore() : STORY.velaBefore().concat([`（目前紙月港的燈輝 ${worthPct('harbor')}%　→　薇菈：${KEEPER.names[keeperLevel('harbor')]}）`]);
     this.busy = 2; Scenes.push(new MessageScene(lines, () => this.startBattle([id], false, id)));
   }
   afterBattle(res, info, boss, evId) {
@@ -298,7 +310,13 @@ class FieldScene {
     } else if (boss === 'deacon') {
       // 深層礦坑的區域頭目（人類）：他退走，點亮礦坑燈
       clearMap('coal_mine');
-      Scenes.push(new MessageScene(STORY.deaconAfter().concat(['礦坑的燈亮了。留在這裡的怪物，會比之前強一些。', '通往【熔爐之塔】的路打開了。\n——第二章的後續還在製作中，敬請期待——'])));
+      Scenes.push(new MessageScene(STORY.deaconAfter().concat(['礦坑的燈亮了。留在這裡的怪物，會比之前強一些。', '新地圖【熔爐之塔】開放了！'])));
+    } else if (boss === 'priest') {
+      // 第二章的結尾：守住熔爐之燈（不是點亮）。世界 Rank +1，巴頓分火，公會提高收購價
+      const pct = worthPct(world), bonus = glowReward(pct), p = this.p;
+      clearMap('coal_tower'); G.sys.priv.fire = true; G.sys.flags.star_coal = true; G.sys.rank++; (G.sys.glow || (G.sys.glow = {}))[world] = pct; G.gold += bonus;
+      this.npc = { look: NPC_LOOK.barton, scale: 1.22, px: clamp(p.px + 96, 40, ROOM_TILES * TILE - 40), alt: 0, dir: -1 };      // 站在隊伍和燈之間（同伴跟在隊長後面，站另一邊會被擋住）
+      Scenes.push(new MessageScene(STORY.priestAfter().concat([`獲得特權【分火】！\n巴頓從熔爐之燈分了一點火給你。\n・可以燒掉擋路的黑霧藤蔓（靠近後按 Z）`, '黑霧藤蔓後面，通常藏著東西。\n紙月港的【潮巷】和【霧笛燈塔】，也各有一處被它堵住的地方。'], STORY.coalDeal(pct, bonus), STORY.ch2End()), () => { this.npc = null; Save.auto(); }));
     }
     Save.auto();
   }
@@ -312,7 +330,7 @@ class FieldScene {
   draw(ctx) {
     const cam = Math.round(this.camX), p = this.p, hub = !!this.map.hub, th = this.room.bg || this.map.bg;
     drawBackdrop(ctx, th, cam, this.seed);
-    drawBlocks(ctx, this.g, cam, th);
+    drawBlocks(ctx, this.gd, cam, th);
     const sy = alt => GROUND_Y - alt;
     if (hub) this.drawHub(ctx, cam);
     else {
@@ -331,6 +349,7 @@ class FieldScene {
     if (this.room.lamp) { const lx = this.room.lampX || 25; drawLampPost(ctx, lx * TILE + 16 - cam, sy(this.g[lx]), !!G.sys.flags[this.room.lamp], this.t); }
     if (this.evFoes) for (const f of this.evFoes) { const d = ENEMIES[f.id], x = f.px - cam; shadow(ctx, x, sy(0) + 2, d.boss ? 22 : 14, 0.22); drawEnemy(ctx, d.draw, x, sy(0), { t: this.t + f.t, dir: p.px >= f.px ? 1 : -1, small: true }); }
     if (this.pageHere()) drawPage(ctx, 14 * TILE + 16 - cam, sy(this.g[14]), this.t);
+    if (this.room.vine && (this.vineHere() || this.vineT > 0)) drawVine(ctx, this.room.vine.tile * TILE + 16 - cam, sy(this.gd[this.room.vine.tile]), this.t, this.vineT > 0 ? 1 - this.vineT / 50 : 0);
     if (this.shop && this.shop.kind === 'street') { const x = this.shop.px - cam; drawStreet(ctx, x, sy(0), this.t); shadow(ctx, x + 84, sy(0) + 2, 12, 0.2); drawChibi(ctx, x + 84, sy(0), NPC_LOOK.vendor, { dir: p.px < this.shop.px + 84 ? -1 : 1, frame: this.t * 0.6, pose: 'stand' }); }
     else if (this.shop) { const x = this.shop.px - cam; drawOilStall(ctx, x, sy(0), this.t); if (!G.party.includes('tico')) { shadow(ctx, x + 84, sy(0) + 2, 12, 0.2); drawChibi(ctx, x + 84, sy(0), ACTORS.tico.look, { dir: p.px < this.shop.px + 84 ? -1 : 1, frame: this.t * 0.6, pose: 'stand' }); } }
     if (this.npc) { const n = this.npc, sc = n.scale || 1; shadow(ctx, n.px - cam, sy(n.alt) + 2, 12 * sc, 0.2); drawChibi(ctx, n.px - cam, sy(n.alt), n.look || ACTORS[n.id].look, { dir: n.dir, frame: this.t * 0.6, pose: 'stand', scale: sc }); }
@@ -342,14 +361,14 @@ class FieldScene {
     // 互動提示
     let hint = null;
     if (hub) { const o = this.nearObj(); if (o) hint = o.hint; }
-    else { if (this.stairUp()) hint = 'Z：上樓'; if (this.stairDown()) hint = (hint ? hint + '　' : '') + '↓：下樓'; if ((this.room.chest && !G.sys.chests[this.room.chest] && this.nearChest()) || (this.chestSym && Math.abs(p.px - this.chestSym.px) < 44)) hint = 'Z：打開寶箱'; if (this.shop && Math.abs(p.px - this.shop.px) < 56) hint = this.shop.kind === 'street' ? 'Z：逛燈油街' : 'Z：添燈油'; if (this.pageHere() && Math.abs(p.px - (14 * TILE + 16)) < 44) hint = 'Z：撿起來'; }
+    else { if (this.stairUp()) hint = 'Z：上樓'; if (this.stairDown()) hint = (hint ? hint + '　' : '') + '↓：下樓'; if ((this.room.chest && !G.sys.chests[this.room.chest] && this.nearChest()) || (this.chestSym && Math.abs(p.px - this.chestSym.px) < 44)) hint = 'Z：打開寶箱'; if (this.shop && Math.abs(p.px - this.shop.px) < 56) hint = this.shop.kind === 'street' ? 'Z：逛燈油街' : 'Z：添燈油'; if (this.pageHere() && Math.abs(p.px - (14 * TILE + 16)) < 44) hint = 'Z：撿起來'; if (this.nearVine()) hint = G.sys.priv.fire ? 'Z：用分火燒掉' : 'Z：調查'; }
     if (hint) { ctx.font = 'bold 12px ' + FONT; const w = ctx.measureText(hint).width + 20; rr(ctx, px - w / 2, sy(p.alt) - 82, w, 20, 10); ctx.fillStyle = 'rgba(28,34,66,0.9)'; ctx.fill(); text(ctx, hint, px, sy(p.alt) - 72, { size: 12, bold: true, align: 'center', color: COL.gold }); }
     for (const q of this.pops) { ctx.globalAlpha = q.t < 44 ? 1 : 1 - (q.t - 44) / 16; text(ctx, q.s, q.px - cam, sy(q.alt) - q.t * 0.6, { size: 13, bold: true, align: 'center', color: q.color, outline: COL.ink, ow: 3 }); ctx.globalAlpha = 1; }
     // 燈油少的時候，跑地圖也會跟著暗下來（以隊長為中心留一圈光）
     { const ta = hub ? 0 : LIGHT.dark[lightTier(G.sys.mana)] * 0.85; this.darkA = this.darkA == null ? ta : this.darkA + (ta - this.darkA) * 0.05;
       if (this.darkA > 0.01) { const cy = sy(p.alt) - 30, g = ctx.createRadialGradient(px, cy, 60, px, cy, 430); g.addColorStop(0, 'rgba(10,8,26,0)'); g.addColorStop(1, `rgba(10,8,26,${this.darkA})`); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); } }
     // 煙霧房間：只看得見身邊一小圈
-    { const ts = this.room.smoke ? 1 : 0; this.smokeA = this.smokeA == null ? ts : this.smokeA + (ts - this.smokeA) * 0.08; if (this.smokeA > 0.02) drawSmoke(ctx, px, sy(p.alt) - 30, this.t, this.smokeA); }
+    { const ts = this.room.smoke ? 1 : this.room.smokeFlag && G.sys.flags[this.room.smokeFlag] ? 0.5 : 0; this.smokeA = this.smokeA == null ? ts : this.smokeA + (ts - this.smokeA) * 0.08; if (this.smokeA > 0.02) drawSmoke(ctx, px, sy(p.alt) - 30, this.t, this.smokeA); }
     this.drawHUD(ctx, hub);
     if (this.fade > 0) { ctx.fillStyle = `rgba(16,12,30,${this.fade / 12})`; ctx.fillRect(0, 0, W, H); }
   }

@@ -260,6 +260,23 @@ function drawEnemy(ctx, kind, x, y, o) {
       else { ctx.strokeStyle = '#6a6470'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(16, -18 + sw, 3.5, Math.PI, 0); ctx.stroke(); ctx.fillStyle = '#4a4650'; rr(ctx, 12, -18 + sw, 8, 10, 2); ctx.fill(); ctx.fillStyle = '#16141a'; ctx.fillRect(13, -16 + sw, 6, 6); }      // 蓋著黑布的礦燈
       break;
     }
+    case 'priest': {      // 歸暗派司祭：黑袍上披著一條灰白的長帶，手上的長杖頂端是一盆燒得很旺的火。臉只剩輪廓（3 級）
+      const k = 1.62, sw = Math.sin(t * 0.06) * 1.2, fl = 0.75 + 0.25 * Math.sin(t * 0.31), c1 = '#17141e', c2 = '#262130';
+      ctx.scale(k, k);
+      ell(ctx, 19, -56 + sw, 22, 22, `rgba(255,190,90,${0.14 * fl})`);
+      ctx.fillStyle = c1; ctx.beginPath(); ctx.moveTo(-15, 0); ctx.quadraticCurveTo(-13, -26, -8, -38 + sw); ctx.lineTo(9, -38 + sw); ctx.quadraticCurveTo(15, -20, 16, 0); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = c2; ctx.beginPath(); ctx.moveTo(3, -36 + sw); ctx.lineTo(7, 0); ctx.lineTo(16, 0); ctx.quadraticCurveTo(15, -20, 9, -38 + sw); ctx.fill();
+      ctx.fillStyle = '#b8b0a4'; ctx.fillRect(-6, -36 + sw, 3.5, 34); ctx.fillRect(4, -36 + sw, 3.5, 30); ctx.fillStyle = '#8a8278'; ctx.fillRect(-6, -8, 3.5, 2); ctx.fillRect(4, -12, 3.5, 2);      // 長帶
+      ctx.fillStyle = c1; ctx.beginPath(); ctx.ellipse(1, -45 + sw, 10.5, 12, 0, 0, 7); ctx.fill(); ctx.beginPath(); ctx.moveTo(-8, -52 + sw); ctx.lineTo(1, -62 + sw); ctx.lineTo(9, -52 + sw); ctx.fill();      // 尖頂的兜帽
+      ctx.beginPath(); ctx.moveTo(-8, -49 + sw); ctx.quadraticCurveTo(-16, -36 + sw, -8, -31 + sw); ctx.lineTo(1, -35 + sw); ctx.fill();
+      ell(ctx, 4, -44 + sw, 6.5, 7.5, '#0e0c14'); drawBlurFace(ctx, 4.5, -44 + sw, 4.8, 3, t);
+      ctx.strokeStyle = c2; ctx.lineWidth = 5; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(7, -30 + sw); ctx.lineTo(17, -24 + sw); ctx.stroke();
+      ctx.strokeStyle = '#4a3c30'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(19, -50 + sw); ctx.lineTo(19, 0); ctx.stroke();
+      ctx.fillStyle = '#6a5a4a'; ctx.beginPath(); ctx.moveTo(13, -55 + sw); ctx.lineTo(25, -55 + sw); ctx.lineTo(22, -49 + sw); ctx.lineTo(16, -49 + sw); ctx.closePath(); ctx.fill();      // 火盆
+      { const fh = 11 * fl, fx2 = 19 + Math.sin(t * 0.23) * 1.2; ctx.fillStyle = '#ff9d3c'; ctx.beginPath(); ctx.moveTo(14, -55 + sw); ctx.quadraticCurveTo(13, -60 + sw, fx2, -56 - fh + sw); ctx.quadraticCurveTo(25, -60 + sw, 24, -55 + sw); ctx.fill();
+        ctx.fillStyle = '#fff3c4'; ctx.beginPath(); ctx.moveTo(16.5, -55 + sw); ctx.quadraticCurveTo(16, -58 + sw, fx2, -56 - fh * 0.55 + sw); ctx.quadraticCurveTo(22, -58 + sw, 21.5, -55 + sw); ctx.fill(); }
+      break;
+    }
     case 'vela': {
       ctx.restore(); ctx.save();
       ell(ctx, x + dir * 22 * s, y - 20 * s, 26 * s, 26 * s, 'rgba(120,220,210,0.12)');
@@ -280,7 +297,7 @@ function drawPage(ctx, x, y, t) {
   ctx.save(); ctx.translate(x, y - 8 + Math.sin(t * 0.08)); ctx.rotate(-0.18); ctx.fillStyle = '#e8e4d8'; ctx.fillRect(-9, -6, 18, 12);
   ctx.strokeStyle = '#8a8478'; ctx.lineWidth = 0.8; for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.moveTo(-6, -3 + i * 3); ctx.lineTo(i === 2 ? 0 : 6, -3 + i * 3); ctx.stroke(); } ctx.restore();
 }
-const ENEMY_H = { minebug: 34, cultist: 54, deacon: 82, blob: 30, crane: 34, moth: 36, anchor: 40, mist: 38, crab: 26, lucky: 30, netman: 48, cough: 48, geardog: 44, fluecrow: 40, bell: 116, lampgran: 104, boiler: 134, vela: 84 };
+const ENEMY_H = { minebug: 34, cultist: 54, deacon: 82, priest: 100, blob: 30, crane: 34, moth: 36, anchor: 40, mist: 38, crab: 26, lucky: 30, netman: 48, cough: 48, geardog: 44, fluecrow: 40, bell: 116, lampgran: 104, boiler: 134, vela: 84 };
 // 區域燈（街燈）。lit = 已經點亮
 function drawLampPost(ctx, x, y, lit, t) {
   ctx.fillStyle = '#2a2440'; ctx.fillRect(x - 3, y - 118, 6, 118); rr(ctx, x - 11, y - 8, 22, 8, 3); ctx.fill(); ctx.fillRect(x - 3, y - 120, 22, 4);
@@ -322,8 +339,42 @@ function drawSmoke(ctx, cx, cy, t, a) {
   const R = srand(53);
   for (let i = 0; i < 16; i++) { const bx = R() * (W + 240), by = 60 + R() * 300, sp = 0.12 + R() * 0.25, r = 46 + R() * 50, x = ((bx + t * sp) % (W + 240)) - 120, d = Math.hypot(x - cx, by - cy); if (d < 110) continue; ell(ctx, x, by + Math.sin(t * 0.01 + i) * 8, r, r * 0.5, `rgba(150,140,118,${0.10 * a})`); }
 }
+// 黑霧藤蔓：從地面一路長到天花板，把路堵死。burn 0–1 是被分火燒掉的進度
+function drawVine(ctx, x, y, t, burn) {
+  const R = srand(77), a = 1 - burn; ctx.save(); ctx.lineCap = 'round';
+  ell(ctx, x, y - 4, 40, 10, `rgba(10,8,20,${0.5 * a})`);
+  for (let i = 0; i < 9; i++) {
+    const ox = (R() - 0.5) * 44, ph = R() * 6, w = 3 + R() * 5, top = -20 - burn * (y + 40) * (0.5 + R() * 0.5);
+    ctx.strokeStyle = `rgba(${18 + i * 2},${14 + i},${30 + i * 3},${a})`; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(x + ox, y + 4);
+    for (let yy = y - 24; yy > top; yy -= 24) ctx.lineTo(x + ox + Math.sin(yy * 0.045 + ph + t * 0.03) * (10 + i), yy);
+    ctx.stroke();
+  }
+  for (let i = 0; i < 12; i++) { const yy = y - 20 - R() * (y - 30), xx = x + (R() - 0.5) * 50 + Math.sin(t * 0.04 + i) * 3; ell(ctx, xx, yy, 5 + R() * 4, 3 + R() * 3, `rgba(26,20,44,${0.9 * a})`); if (i % 4 === 0) ell(ctx, xx, yy, 1.6, 1.6, `rgba(170,150,255,${(0.35 + 0.3 * Math.sin(t * 0.09 + i)) * a})`); }
+  if (burn > 0) { ctx.globalCompositeOperation = 'lighter'; for (let i = 0; i < 16; i++) { const u = (burn * 1.6 + R()) % 1, yy = y - R() * (y - 20) - u * 40, xx = x + (R() - 0.5) * 56; ell(ctx, xx, yy, 5 * (1 - u) + 1, 7 * (1 - u) + 1, `rgba(255,${150 + R() * 80 | 0},70,${0.8 * (1 - burn) * (1 - u)})`); } ell(ctx, x, y - 90, 70, 150, `rgba(255,170,80,${0.22 * Math.sin(burn * Math.PI)})`); }
+  ctx.restore();
+}
 // 全黑頁面上的插圖（MessageScene 的 pic）
 const PICS = {
+  // 超載：副燈先爆出一陣強光
+  flare(ctx, a) {
+    const f = Game.frame, cx = W / 2, cy = 168, k = 0.85 + 0.15 * Math.sin(f * 0.5);
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, 300); g.addColorStop(0, `rgba(255,255,255,${a})`); g.addColorStop(0.25, `rgba(255,244,200,${0.85 * a * k})`); g.addColorStop(0.6, `rgba(255,200,110,${0.35 * a})`); g.addColorStop(1, 'rgba(255,200,110,0)'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, 320);
+    ctx.strokeStyle = `rgba(255,250,230,${0.5 * a})`; for (let i = 0; i < 14; i++) { const an = i * Math.PI / 7 + f * 0.01, r1 = 50, r2 = 170 + (i % 3) * 50; ctx.lineWidth = 2 + (i % 2) * 3; ctx.beginPath(); ctx.moveTo(cx + Math.cos(an) * r1, cy + Math.sin(an) * r1); ctx.lineTo(cx + Math.cos(an) * r2, cy + Math.sin(an) * r2); ctx.stroke(); }
+    ctx.restore(); ctx.fillStyle = '#0a0818'; ctx.fillRect(0, 306, W, H - 306);
+    ctx.save(); ctx.globalAlpha = a; ctx.fillStyle = '#1a1420'; rr(ctx, cx - 16, cy - 26, 32, 52, 10); ctx.fill(); ctx.restore();      // 光裡面，燈罩的影子
+  },
+  // 超載：強光之後是一大股黃灰色的濃煙，燈燒毀了。半個街區的窗戶暗掉
+  plume(ctx, a) {
+    const f = Game.frame, R = srand(23); ctx.save(); ctx.globalAlpha = a;
+    const g = ctx.createLinearGradient(0, 0, 0, 300); g.addColorStop(0, '#221e1a'); g.addColorStop(1, '#5a4a34'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, 300);
+    ctx.fillStyle = '#17130f'; for (let i = 0; i < 16; i++) { const bx = i * 42 - 10, bh = 26 + R() * 46; ctx.fillRect(bx, 300 - bh, 38, bh); for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) { if (R() < 0.35) continue; ctx.fillStyle = i < 8 ? '#231d18' : '#ffd98a'; ctx.fillRect(bx + 5 + c * 11, 300 - bh + 6 + r * 12, 5, 6); } ctx.fillStyle = '#17130f'; }
+    ctx.fillStyle = '#120f0c'; ctx.beginPath(); ctx.moveTo(296, 300); ctx.lineTo(306, 60); ctx.lineTo(334, 60); ctx.lineTo(344, 300); ctx.fill(); ctx.fillRect(300, 48, 40, 14);
+    ell(ctx, 320, 38, 26, 26, 'rgba(255,220,150,0.35)'); ell(ctx, 320, 38, 11, 13, '#ffe9b0');      // 塔頂的熔爐之燈還亮著
+    for (let i = 0; i < 26; i++) { const u = (f * 0.0035 + i / 26) % 1, x = 300 - u * 210 + Math.sin(i * 2.1 + f * 0.01) * 16, y = 190 - u * 190 + Math.cos(i * 1.3) * 14, r = 16 + u * 62; ell(ctx, x, y, r, r * 0.7, `rgba(${150 - u * 30 | 0},${138 - u * 30 | 0},${92 - u * 20 | 0},${0.5 * (1 - u * 0.75)})`); }
+    ell(ctx, 300, 192, 7, 9, '#2a2018');      // 燒毀的副燈
+    ctx.restore(); ctx.fillStyle = '#0a0818'; ctx.fillRect(0, 300, W, H - 300);
+  },
   // 小孩用蠟筆畫的畫：提著燈籠的大人牽著一個小孩，天上有紙摺的月亮
   kid(ctx, a) {
     ctx.save(); ctx.globalAlpha = a; ctx.translate(W / 2, 178); ctx.rotate(-0.04);
@@ -436,6 +487,36 @@ function drawBackdrop(ctx, theme, camX, seed) {
     ctx.fillStyle = '#3a2c22'; for (let i = -1; i < 24; i++) ctx.fillRect(i * 32 - (camX % 32) + 10, 276, 8, 8);
     ctx.fillStyle = '#6a6672'; ctx.fillRect(0, 274, W, 3); ctx.fillRect(0, 280, W, 2);      // 礦車軌道
     floorBand(ctx, camX, '#4a444a', '#38343a', '#242026', 48);
+  } else if (theme === 'ctower') {
+    // 熔爐之塔：鉚釘鐵板、管線和一直在轉的齒輪。到處是從熔爐之燈漏下來的光，亮得刺眼
+    const f = Game.frame, g = ctx.createLinearGradient(0, 0, 0, 284); g.addColorStop(0, '#6a4630'); g.addColorStop(0.5, '#9a6a40'); g.addColorStop(1, '#c08a50'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, 284);
+    ctx.strokeStyle = 'rgba(50,30,20,0.28)'; ctx.lineWidth = 1; for (let c = -1; c < 9; c++) { const xx = c * 96 - (camX * 0.5) % 96; ctx.strokeRect(xx, -2, 96, 144); ctx.strokeRect(xx, 142, 96, 144); for (let k = 0; k < 4; k++) { ell(ctx, xx + 6 + (k % 2) * 84, 6 + (k > 1 ? 130 : 0), 1.6, 1.6, 'rgba(50,30,20,0.4)'); ell(ctx, xx + 6 + (k % 2) * 84, 148 + (k > 1 ? 130 : 0), 1.6, 1.6, 'rgba(50,30,20,0.4)'); } }
+    // 升降梯井（遠景）
+    for (let i = -1; i < 4; i++) { const ex = i * 420 + 250 - (camX * 0.5) % 420; ctx.fillStyle = 'rgba(40,24,16,0.55)'; ctx.fillRect(ex - 30, 0, 60, 284); ctx.strokeStyle = 'rgba(255,214,140,0.25)'; ctx.lineWidth = 1; for (let yy = (f * 0.4) % 28 - 28; yy < 284; yy += 28) { ctx.beginPath(); ctx.moveTo(ex - 30, yy); ctx.lineTo(ex + 30, yy + 28); ctx.moveTo(ex + 30, yy); ctx.lineTo(ex - 30, yy + 28); ctx.stroke(); } ctx.strokeStyle = '#2a1a12'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(ex - 6, 0); ctx.lineTo(ex - 6, 284); ctx.moveTo(ex + 6, 0); ctx.lineTo(ex + 6, 284); ctx.stroke(); }
+    // 透光的長窗
+    for (let i = -1; i < 5; i++) { const wx = i * 280 + 60 - (camX * 0.8) % 280; const hg = ctx.createRadialGradient(wx, 120, 6, wx, 120, 130); hg.addColorStop(0, 'rgba(255,236,170,0.55)'); hg.addColorStop(1, 'rgba(255,220,150,0)'); ctx.fillStyle = hg; ctx.fillRect(wx - 130, 0, 260, 260); ctx.fillStyle = '#fff0c0'; rr(ctx, wx - 9, 60, 18, 120, 8); ctx.fill(); ctx.strokeStyle = '#4a2e1e'; ctx.lineWidth = 3; ctx.stroke(); ctx.lineWidth = 2; for (let k = 1; k < 4; k++) { ctx.beginPath(); ctx.moveTo(wx - 9, 60 + k * 30); ctx.lineTo(wx + 9, 60 + k * 30); ctx.stroke(); } }
+    // 管線
+    [[36, 12], [214, 9]].forEach(([py, pw], n) => { ctx.fillStyle = n ? '#5a3c2a' : '#4a3022'; ctx.fillRect(0, py, W, pw); ctx.fillStyle = 'rgba(255,220,160,0.22)'; ctx.fillRect(0, py + 1, W, 2); for (let i = -1; i < 6; i++) { const jx = i * 170 + n * 60 - (camX * 0.8) % 170; ctx.fillStyle = '#3a2418'; ctx.fillRect(jx, py - 3, 10, pw + 6); if ((i + n) % 2 === 0) { const u = (f * 0.012 + i * 0.3) % 1; ell(ctx, jx + 5 + Math.sin(u * 6) * 4, py - 6 - u * 26, 5 + u * 9, 4 + u * 7, `rgba(255,244,220,${0.3 * (1 - u)})`); } } });
+    // 齒輪
+    for (let i = -1; i < 4; i++) { const gx = i * 330 + 170 - (camX * 0.8) % 330, gy = 150, big = (i + 9) % 2; [[0, 0, big ? 44 : 34, 1], [big ? 58 : 46, 30, 22, -1.7]].forEach(([dx, dy, r, sp]) => { ctx.save(); ctx.translate(gx + dx, gy + dy); ctx.rotate(f * 0.012 * sp); ctx.fillStyle = '#3e281c'; for (let k = 0; k < 10; k++) { ctx.rotate(Math.PI / 5); ctx.fillRect(-4, -r - 6, 8, 10); } ell(ctx, 0, 0, r, r, '#4e3424'); ell(ctx, 0, 0, r * 0.62, r * 0.62, '#6a482e'); ell(ctx, 0, 0, r * 0.2, r * 0.2, '#2a1a12'); ctx.strokeStyle = '#2a1a12'; ctx.lineWidth = 3; for (let k = 0; k < 3; k++) { ctx.rotate(Math.PI * 2 / 3); ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -r * 0.6); ctx.stroke(); } ctx.restore(); }); }
+    floorBand(ctx, camX, '#a8805a', '#8a6646', '#4a3424', 40);
+    ctx.fillStyle = 'rgba(60,36,22,0.25)'; for (let i = -1; i < 44; i++) ctx.fillRect(i * 16 - (camX % 16), 287, 8, 3);
+  } else if (theme === 'ctop') {
+    // 塔頂：熔爐之燈。全大陸最亮的一盞，天空被它照成黃灰色。底下的城，有一半的窗戶是暗的（副燈超載之後）
+    const f = Game.frame, out = typeof G !== 'undefined' && G && G.sys.flags.ev_overload, lx = 850 - camX, ly = 150, pul = 0.9 + 0.1 * Math.sin(f * 0.07);
+    const g = ctx.createLinearGradient(0, 0, 0, 284); g.addColorStop(0, '#4a4234'); g.addColorStop(0.6, '#8a7450'); g.addColorStop(1, '#c8a468'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, 284);
+    for (let i = 0; i < 7; i++) { const x0 = ((R() * 900 + f * (0.06 + R() * 0.08) - camX * 0.2) % 860 + 860) % 860 - 110, y0 = 20 + R() * 110; ell(ctx, x0, y0, 110 + R() * 70, 16 + R() * 12, 'rgba(70,62,48,0.28)'); }
+    // 底下的城
+    for (let i = 0; i < 26; i++) { const bx = i * 44 - 60 - camX * 0.25, bh = 20 + R() * 44, dark = out && i < 12; ctx.fillStyle = '#3a3026'; ctx.fillRect(bx, 262 - bh, 40, bh + 22); for (let r2 = 0; r2 < 3; r2++) for (let c = 0; c < 3; c++) { if (R() < 0.3) continue; ctx.fillStyle = dark ? '#2a221c' : '#ffd98a'; ctx.fillRect(bx + 6 + c * 11, 262 - bh + 6 + r2 * 12, 5, 6); } }
+    if (out) for (let k = 0; k < 6; k++) { const u = (f * 0.003 + k / 6) % 1; ell(ctx, 150 - camX * 0.25 - u * 60, 236 - u * 150, 14 + u * 44, 10 + u * 30, `rgba(140,128,88,${0.32 * (1 - u)})`); }
+    // 欄杆
+    ctx.fillStyle = '#3a2a20'; ctx.fillRect(0, 252, W, 5); for (let i = -1; i < 22; i++) ctx.fillRect(i * 34 - (camX % 34), 252, 4, 32);
+    // 熔爐之燈
+    { const hg = ctx.createRadialGradient(lx, ly, 20, lx, ly, 420); hg.addColorStop(0, `rgba(255,246,210,${0.85 * pul})`); hg.addColorStop(0.3, 'rgba(255,214,130,0.34)'); hg.addColorStop(1, 'rgba(255,200,110,0)'); ctx.fillStyle = hg; ctx.fillRect(0, 0, W, 300);
+      ctx.fillStyle = '#3a2618'; ctx.beginPath(); ctx.moveTo(lx - 70, 284); ctx.lineTo(lx - 46, 232); ctx.lineTo(lx + 46, 232); ctx.lineTo(lx + 70, 284); ctx.fill(); ctx.fillRect(lx - 56, 222, 112, 12); ctx.fillRect(lx - 50, 62, 100, 12); ctx.beginPath(); ctx.moveTo(lx - 40, 62); ctx.lineTo(lx, 30); ctx.lineTo(lx + 40, 62); ctx.fill();
+      ell(ctx, lx, ly, 76, 80, 'rgba(255,236,170,0.55)'); ell(ctx, lx, ly, 60, 72, '#ffe9b0'); ell(ctx, lx, ly + 6, 30, 46 * pul, '#fffbe8');
+      ctx.strokeStyle = '#3a2618'; ctx.lineWidth = 5; [-44, 0, 44].forEach(dx => { ctx.beginPath(); ctx.moveTo(lx + dx, 72); ctx.quadraticCurveTo(lx + dx * 1.5, ly, lx + dx, 224); ctx.stroke(); }); ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(lx, ly, 62, 12, 0, 0, 7); ctx.stroke(); }
+    floorBand(ctx, camX, '#b08c62', '#8e6e4c', '#4a3424', 40);
   } else if (theme === 'tower') {
     const g = ctx.createLinearGradient(0, 0, 0, 284); g.addColorStop(0, '#2c2442'); g.addColorStop(1, '#5a4672'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, 284);
     ctx.strokeStyle = 'rgba(20,14,36,0.35)'; ctx.lineWidth = 1; for (let r = 0; r < 12; r++) { const yy = r * 24; ctx.beginPath(); ctx.moveTo(0, yy); ctx.lineTo(W, yy); ctx.stroke(); for (let c = -1; c < 12; c++) { const xx = c * 64 + (r % 2) * 32 - (camX * 0.8) % 64; ctx.beginPath(); ctx.moveTo(xx, yy); ctx.lineTo(xx, yy + 24); ctx.stroke(); } }
@@ -463,7 +544,7 @@ function floorBand(ctx, camX, c1, c2, c3, plank) {
 }
 // 高起的地面（木箱/石台）。g = 30 格高度陣列
 function drawBlocks(ctx, g, camX, theme) {
-  const pal = { tower: ['#a69cc0', '#6f6788', '#4c4660'], alley: ['#b8684e', '#5d5378', '#3a3254'], coal: ['#8a7f70', '#5a5048', '#36302c'], mine: ['#6a6268', '#46414a', '#2a2630'], coalst: ['#a08468', '#6a5646', '#3a302a'] }[theme] || ['#d0a878', '#a07850', '#6e5038'], top = pal[0], side = pal[1], line = pal[2];
+  const pal = { tower: ['#a69cc0', '#6f6788', '#4c4660'], alley: ['#b8684e', '#5d5378', '#3a3254'], coal: ['#8a7f70', '#5a5048', '#36302c'], mine: ['#6a6268', '#46414a', '#2a2630'], coalst: ['#a08468', '#6a5646', '#3a302a'], ctower: ['#b08a60', '#7a5a40', '#4a3424'], ctop: ['#b08a60', '#7a5a40', '#4a3424'] }[theme] || ['#d0a878', '#a07850', '#6e5038'], top = pal[0], side = pal[1], line = pal[2];
   for (let i = 0; i < g.length; i++) {
     const h = g[i]; if (!h) continue; const x = i * TILE - camX; if (x < -TILE || x > W) continue;
     ctx.fillStyle = side; ctx.fillRect(x, GROUND_Y - h, TILE, h + 10);
@@ -489,8 +570,13 @@ function drawManaOrb(ctx, x, y, mana, plus, o) {
   text(ctx, String(mana), x, y + 13, { size: 16, align: 'center', bold: true, outline: COL.navy, ow: 4 });
   if (plus) { rr(ctx, x - 16, y + 22, 32, 13, 6); ctx.fillStyle = COL.gold; ctx.fill(); text(ctx, (plus > 0 ? '+' : '−') + Math.abs(plus), x, y + 28.5, { size: 10, align: 'center', bold: true, color: COL.navy }); }
   // 亮度名稱；下回合會改變時寫成「明亮→微光」
-  const chg = o.next != null && o.next !== L, s = LIGHT.names[L] + (chg ? '→' + LIGHT.names[o.next] : ''), w = chg ? 68 : 40, px = Math.max(3, x - w / 2);
-  rr(ctx, px, y + 38, w, 16, 8); ctx.fillStyle = 'rgba(20,16,40,0.9)'; ctx.fill(); ctx.lineWidth = 1.2; ctx.strokeStyle = LIGHT.col[chg ? o.next : L]; ctx.stroke();
-  text(ctx, s, px + w / 2, y + 46, { size: 10, align: 'center', bold: true, color: LIGHT.col[chg ? o.next : L] });
+  // 超載戰（o.over）：燈油到過亮線以上寫「過亮」，照目前的指令回合結束會到頂就寫「→超載」，底下多一格超載線
+  const ov = o.over, boom = ov && ov.boom, nm = ov && ov.hot ? '過亮' : LIGHT.names[L];
+  const chg = !boom && o.next != null && o.next !== L, s = nm + (boom ? '→超載' : chg ? '→' + LIGHT.names[o.next] : ''), w = chg || boom ? 68 : 40, px = Math.max(3, x - w / 2);
+  const col = boom ? (Math.floor(f / 8) % 2 ? '#fff3c4' : '#ff8a7a') : ov && ov.hot ? '#fff3c4' : LIGHT.col[chg ? o.next : L];
+  if (ov && ov.hot) { ctx.strokeStyle = `rgba(255,250,230,${0.5 + 0.4 * Math.sin(f * 0.25)})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, 32, 0, 7); ctx.stroke(); }
+  rr(ctx, px, y + 38, w, 16, 8); ctx.fillStyle = 'rgba(20,16,40,0.9)'; ctx.fill(); ctx.lineWidth = 1.2; ctx.strokeStyle = col; ctx.stroke();
+  text(ctx, s, px + w / 2, y + 46, { size: 10, align: 'center', bold: true, color: col });
+  if (ov) { const s2 = `超載 ${ov.cap}`; rr(ctx, 3, y + 57, 70, 15, 7); ctx.fillStyle = 'rgba(20,16,40,0.9)'; ctx.fill(); ctx.lineWidth = 1.2; ctx.strokeStyle = '#ff8a7a'; ctx.stroke(); text(ctx, s2 + (ov.proj != null ? `（→${ov.proj}）` : ''), 38, y + 65, { size: 9, align: 'center', bold: true, color: '#ffb0a0' }); }
 }
 function drawDust(ctx, x, y, r) { ctx.save(); ctx.translate(x, y); ctx.rotate(Game.frame * 0.03); ctx.fillStyle = '#9fe8ff'; ctx.beginPath(); for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, rr2 = i % 2 ? r * 0.45 : r; ctx.lineTo(Math.cos(a) * rr2, Math.sin(a) * rr2); } ctx.fill(); ell(ctx, 0, 0, r * 0.3, r * 0.3, '#fff'); ctx.restore(); }
