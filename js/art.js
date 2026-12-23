@@ -84,7 +84,10 @@ const VELA_POSE = { cast: 'cast', hurt: 'hurt', dash: 'attack', windup: 'attack'
 const VELA_LOOK = { hair: '#e8eef6', hair2: '#b9c6d8', style: 'long', cloth: '#27406b', cloth2: '#e6b450', boots: '#1c2242', skin: '#f4e0d2', acc: 'cap', eye: '#56bdb5', coat: '#1f3156' };
 // 有美術圖的雜魚：圖本身是一張靜態圖，用位移、擠壓、傾斜做出動作。
 // h 畫面上的高度；lift 離地高度；bob 上下飄；squish 一脹一縮；hop 一跳一跳；tilt 左右微微傾斜；flap 拍翅（橫向縮放）；scuttle 左右碎步；glow 身上的光暈
+// lean 出招、被打時身體傾斜的幅度（沒寫是 1；大隻的動得少）；lights 圖上會發光的點 [橫向比例, 縱向比例, 半徑, 顏色, 亮度]，施法時更亮
 const ENEMY_SPR = {
+  netman: { h: 66, squish: 0.02, tilt: 0.03, lights: [[0.828, 0.287, 8, '255,226,140', 0.3]] },
+  lampgran: { h: 114, squish: 0.012, tilt: 0.018, lean: 0.55, lights: [[0.601, 0.209, 3.5, '255,196,120', 0.35], [0.628, 0.209, 3.5, '255,196,120', 0.35], [0.905, 0.515, 11, '255,150,70', 0.4]] },
   blob: { h: 34, squish: 0.07 }, crane: { h: 40, lift: 8, bob: 3, tilt: 0.07, flap: 0.05 }, moth: { h: 44, lift: 8, bob: 3, flap: 0.06, glow: 'rgba(255,200,110,0.30)' },
   anchor: { h: 46, hop: 5 }, mist: { h: 40, lift: 6, bob: 3, tilt: 0.04, alpha: 0.9 }, crab: { h: 32, scuttle: 1.6, squish: 0.03 }, lucky: { h: 36, lift: 10, bob: 4, tilt: 0.08, glow: 'rgba(255,220,120,0.30)' }
 };
@@ -94,8 +97,9 @@ function enemyH(kind) {
   if (kind === 'bell' && Art.enemyFrame('bell')) return BELL_ART_H + 8;
   const m = ENEMY_SPR[kind]; return m && Art.enemyFrame(kind) ? m.h + (m.lift || 0) : (ENEMY_H[kind] || 30);
 }
-function drawEnemyArt(ctx, kind, t) {
-  const m = ENEMY_SPR[kind]; if (!m || !Art.enemyFrame(kind)) return false;
+function drawEnemyArt(ctx, kind, t, o) {
+  const m = ENEMY_SPR[kind], f = m && Art.enemyFrame(kind); if (!f) return false;
+  const P = o.pose, kb = o.kb || 0, cast = P === 'cast';
   let x = 0, y = -(m.lift || 0) + (m.bob ? Math.sin(t * 0.12) * m.bob : 0), sx = 1, sy = 1;
   if (m.hop) { const k = Math.abs(Math.sin(t * 0.13)); y -= k * m.hop; const q = (1 - k) * 0.06; sx += q; sy -= q; }      // 落地的瞬間壓扁一點
   if (m.squish) { const q = Math.sin(t * 0.15) * m.squish; sx += q; sy -= q; }
@@ -104,7 +108,20 @@ function drawEnemyArt(ctx, kind, t) {
   ctx.translate(x, y); if (m.alpha) ctx.globalAlpha *= m.alpha;
   if (m.glow) { const r = m.h * 0.7, g = ctx.createRadialGradient(0, -m.h * 0.45, 2, 0, -m.h * 0.45, r); g.addColorStop(0, m.glow); g.addColorStop(1, m.glow.replace(/[\d.]+\)$/, '0)')); ctx.fillStyle = g; ctx.fillRect(-r, -m.h * 0.45 - r, r * 2, r * 2); }      // 柔和的光暈
   if (m.tilt) { ctx.translate(0, -m.h / 2); ctx.rotate(Math.sin(t * 0.09) * m.tilt); ctx.translate(0, m.h / 2); }
-  ctx.scale(sx, sy); return Art.enemy(ctx, kind, m.h);
+  // 戰鬥中的動作：蓄力往後仰、衝出去和出手往前傾、被打往後歪
+  const lean = ((P === 'windup' ? -0.13 : P === 'dash' ? 0.1 : P === 'attack' || P === 'attack2' ? 0.2 : 0) + (Math.abs(kb) > 2 ? Math.max(-0.22, Math.min(0.22, kb * 0.016)) : 0)) * (m.lean || 1);
+  if (lean) { ctx.translate(0, -m.h * 0.3); ctx.rotate(lean); ctx.translate(0, m.h * 0.3); }
+  if (cast) ctx.translate(0, -2 - Math.sin(t * 0.3) * 1.5);
+  ctx.scale(sx, sy); Art.enemy(ctx, kind, m.h);
+  if (m.lights) {
+    const k = m.h / f.h; ctx.globalCompositeOperation = 'lighter';
+    for (const [u, v, r, c, a] of m.lights) {
+      const x0 = (u * f.w - f.ax) * k, y0 = -m.h + v * m.h, rr2 = r * (cast ? 1.9 : 1), al = Math.min(1, (a + 0.12 * Math.sin(t * 0.11 + u * 9) * Math.sin(t * 0.037)) * (cast ? 2 : 1));
+      const g = ctx.createRadialGradient(x0, y0, 0, x0, y0, rr2); g.addColorStop(0, `rgba(${c},${al.toFixed(2)})`); g.addColorStop(1, `rgba(${c},0)`); ctx.fillStyle = g; ctx.fillRect(x0 - rr2, y0 - rr2, rr2 * 2, rr2 * 2);
+    }
+    ctx.globalCompositeOperation = 'source-over';
+  }
+  return true;
 }
 // 潮鐘守衛（美術圖版）：一口浮在半空的古鐘。動作和程式畫的版本一樣，套在整張圖上；眼睛的光和裂縫另外疊上去。
 // o.pose 戰鬥中的動作，o.kb 被打退的量，o.z 離地高度，o.hpk 剩下的生命比例，o.fall 倒下的進度
@@ -150,7 +167,7 @@ function drawEnemy(ctx, kind, x, y, o) {
   if (o.alpha != null) ctx.globalAlpha = o.alpha;
   if (o.flash) ctx.filter = 'brightness(2.4)';
   const bob = Math.sin(t * 0.12) * 2;
-  if (drawEnemyArt(ctx, kind, t)) { ctx.restore(); return; }      // 有美術圖的雜魚用圖
+  if (drawEnemyArt(ctx, kind, t, o)) { ctx.restore(); return; }      // 有美術圖的雜魚用圖
   switch (kind) {
     case 'blob': {
       const w = 13 + Math.sin(t * 0.15) * 1.2, h = 22 - Math.sin(t * 0.15) * 1.5;

@@ -1145,6 +1145,22 @@ const ENEMY_ART = {
   "w": 445,
   "h": 430,
   "ax": 222.3
+ },
+ "lampgran": {
+  "file": "assets/enemy/lampgran.webp",
+  "x": 0,
+  "y": 0,
+  "w": 437,
+  "h": 381,
+  "ax": 174.8
+ },
+ "netman": {
+  "file": "assets/enemy/netman.webp",
+  "x": 0,
+  "y": 0,
+  "w": 269,
+  "h": 215,
+  "ax": 177.5
  }
 };
 // 背景圖：wall 上半（牆、天空），floor 地板，cover 遊戲封面

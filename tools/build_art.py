@@ -95,8 +95,11 @@ ENEMY_SHEETS = [
     {'file': os.path.join('怪物', '紙月港-怪物.png'), 'out': 'harbor', 'scale': 0.42,
      'rows': [['blob', 'crane', 'moth', 'anchor'], ['mist', 'crab', 'lucky']]},
 ]
+# ax：腳底在圖寬的哪個比例（沒寫就是正中間）。拖著網子、伸出手杖的，腳不在正中間
 ENEMY_SINGLES = {
     'bell': {'file': os.path.join('首領', '紙月港-鐘擺.png'), 'scale': 0.36},
+    'lampgran': {'file': os.path.join('首領', '潮巷-提燈婆.png'), 'scale': 0.36, 'ax': 0.40},
+    'netman': {'file': os.path.join('怪物', '潮巷-網中人.png'), 'scale': 0.22, 'ax': 0.66},
 }
 
 
@@ -317,7 +320,9 @@ def build_enemies():
         if not os.path.exists(path): continue
         arr = np.array(Image.open(path).convert('RGBA')); arr[..., 3] = clean_alpha(arr[..., 3]); a = arr[..., 3] > 40
         ys, xs = np.where(a); f = {'x0': xs.min(), 'x1': xs.max() + 1, 'y0': ys.min(), 'y1': ys.max() + 1, 'cx': (xs.min() + xs.max() + 1) / 2, 'mask': np.ones_like(a)}
-        t, ax = tile(arr, f, cfg['scale']); fn = name + '.webp'; t.save(os.path.join(out_dir, fn), 'WEBP', quality=92, method=6)
+        t, ax = tile(arr, f, cfg['scale']); fn = name + '.webp'
+        if 'ax' in cfg: ax = round(t.size[0] * cfg['ax'], 1)
+        t.save(os.path.join(out_dir, fn), 'WEBP', quality=92, method=6)
         man[name] = {'file': f'assets/enemy/{fn}', 'x': 0, 'y': 0, 'w': t.size[0], 'h': t.size[1], 'ax': ax}
         print(f'  {name} -> {fn} {t.size[0]}x{t.size[1]} ({os.path.getsize(os.path.join(out_dir, fn)) // 1024} KB)')
     return man
