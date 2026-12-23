@@ -230,6 +230,11 @@ function drawBackdrop(ctx, theme, camX, seed) {
     ctx.fillStyle = '#3a3c78'; for (let i = 0; i < 7; i++) { const bx = i * 190 + R() * 60 - camX / 8 - 40, bh = 30 + R() * 46; ctx.fillRect(bx, 250 - bh, 3, bh); ctx.beginPath(); ctx.moveTo(bx + 3, 250 - bh); ctx.lineTo(bx + 34, 250 - bh * 0.35); ctx.lineTo(bx + 3, 250 - bh * 0.3); ctx.fill(); ctx.beginPath(); ctx.moveTo(bx - 26, 246); ctx.lineTo(bx + 34, 246); ctx.lineTo(bx + 24, 256); ctx.lineTo(bx - 18, 256); ctx.fill(); }
     const sg = ctx.createLinearGradient(0, 252, 0, 284); sg.addColorStop(0, '#3f6f93'); sg.addColorStop(1, '#27456e'); ctx.fillStyle = sg; ctx.fillRect(0, 252, W, 32);
     ctx.strokeStyle = 'rgba(255,220,180,0.35)'; ctx.lineWidth = 1; for (let i = 0; i < 16; i++) { const lx = (R() * 760 + Game.frame * 0.15 - camX / 6) % 700 - 30, ly = 256 + R() * 24; ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(lx + 14 + R() * 20, ly); ctx.stroke(); }
+    // 點亮之後：對岸的窗戶亮起來。亮幾戶，看點亮那一刻還剩多少燈輝
+    if (typeof G !== 'undefined' && G && G.sys.flags.boss_vela) {
+      const R2 = srand(91), pct = G.sys.glow && G.sys.glow.harbor != null ? G.sys.glow.harbor : 50, n = Math.round(4 + pct / 100 * 36);
+      for (let i = 0; i < 40; i++) { const wx = ((R2() * 760 - camX / 10) % 700 + 700) % 700 - 30, wy = 243 + R2() * 7, tw = 0.75 + 0.25 * Math.sin(Game.frame * 0.05 + i * 1.7); if (i >= n) continue; ctx.fillStyle = `rgba(255,214,130,${tw})`; ctx.fillRect(wx, wy, 3, 3); ctx.fillStyle = `rgba(255,214,130,${tw * 0.28})`; ctx.fillRect(wx, 255 + (wy - 243), 3, 9); }
+    }
     // 燈籠串
     for (let i = -1; i < 6; i++) { const px = i * 220 - (camX * 0.55) % 220; ctx.fillStyle = '#2a2440'; ctx.fillRect(px - 3, 150, 6, 134); ctx.strokeStyle = '#2a2440'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(px, 156); ctx.quadraticCurveTo(px + 110, 205, px + 220, 156); ctx.stroke(); for (let k = 1; k < 6; k++) { const u = k / 6, lx = px + 220 * u, ly = 156 + 49 * 2 * u * (1 - u) * 2 / 2 + 6; const c = ['#f4c542', '#f0806f', '#7fd6c8', '#fbf3dc'][(k + i + 8) % 4]; ell(ctx, lx, ly, 10, 10, 'rgba(255,220,150,0.16)'); ctx.fillStyle = c; rr(ctx, lx - 5, ly - 6, 10, 12, 4); ctx.fill(); } }
     floorBand(ctx, camX, '#9c7653', '#8a6648', '#6e5038', 64);
@@ -305,7 +310,7 @@ function drawManaOrb(ctx, x, y, mana, plus, o) {
   ctx.restore();
   ctx.lineWidth = 3; ctx.strokeStyle = COL.gold; ctx.beginPath(); ctx.arc(x, y, 28, 0, 7); ctx.stroke();
   text(ctx, String(mana), x, y + 13, { size: 16, align: 'center', bold: true, outline: COL.navy, ow: 4 });
-  if (plus != null) { rr(ctx, x - 16, y + 22, 32, 13, 6); ctx.fillStyle = COL.gold; ctx.fill(); text(ctx, '+' + plus, x, y + 28.5, { size: 10, align: 'center', bold: true, color: COL.navy }); }
+  if (plus) { rr(ctx, x - 16, y + 22, 32, 13, 6); ctx.fillStyle = COL.gold; ctx.fill(); text(ctx, (plus > 0 ? '+' : '−') + Math.abs(plus), x, y + 28.5, { size: 10, align: 'center', bold: true, color: COL.navy }); }
   // 亮度名稱；下回合會改變時寫成「明亮→微光」
   const chg = o.next != null && o.next !== L, s = LIGHT.names[L] + (chg ? '→' + LIGHT.names[o.next] : ''), w = chg ? 68 : 40, px = Math.max(3, x - w / 2);
   rr(ctx, px, y + 38, w, 16, 8); ctx.fillStyle = 'rgba(20,16,40,0.9)'; ctx.fill(); ctx.lineWidth = 1.2; ctx.strokeStyle = LIGHT.col[chg ? o.next : L]; ctx.stroke();

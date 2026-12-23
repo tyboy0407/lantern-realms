@@ -68,11 +68,11 @@ const SKILLS = {
   e_swing: { name: '燈籠揮擊', type: 'enemy', ev: 40, pow: 150, scope: 'one', combo: 1, ap: 100, cn: ['揮', '揮擊'] },
   e_borrow: { name: '借火', type: 'enemy', magic: true, pow: 80, scope: 'one', combo: 0, ap: 100 },      // 把你燈裡的火借走：燈油大減
   e_call: { name: '呼喚', type: 'enemy', magic: true, pow: 75, scope: 'all', combo: 0, ap: 150 },
-  e_snuff: { name: '吹熄', type: 'enemy', magic: true, pow: 45, scope: 'all', combo: 0, ap: 150, snuffTo: 10 }   // 熄燈招：燈油直接掉到 10（昏暗）
+  e_snuff: { name: '吹熄', type: 'enemy', magic: true, pow: 45, scope: 'all', combo: 0, ap: 150, snuffTo: 13 }   // 熄燈招：燈油直接掉到 13（昏暗）。燈還會繼續燒，所以不掉到太低
 };
 // 屬性與光：火魔法命中會濺出火星（kindle：燈油 +1）；水與霧會打濕燈芯（damp：額外熄燈）
 for (const id in SKILLS) { const s = SKILLS[id]; if (s.type !== 'magic') continue; if (s.el === 'fire' && s.pow > 0 && !s.heal) { s.kindle = 1; s.desc += '　命中時燈油 +1'; } if (s.el === 'water') { s.damp = 1; s.desc += '　多耗 1 燈油'; } }
-SKILLS.e_chill.damp = 2; SKILLS.e_tide.damp = 2; SKILLS.e_horn.damp = 2; SKILLS.e_lull.damp = 1; SKILLS.e_borrow.damp = 7;
+SKILLS.e_chill.damp = 2; SKILLS.e_tide.damp = 2; SKILLS.e_horn.damp = 2; SKILLS.e_lull.damp = 1; SKILLS.e_borrow.damp = 4;
 const ARTS_BY_W = { sword: ['sw1', 'sw2', 'sw3', 'sw4', 'sw5', 'sw6'], bow: ['bw1', 'bw2', 'bw3', 'bw4', 'bw5', 'bw6'], staff: ['st1', 'st2', 'st3', 'st4', 'st5', 'st6'] };
 const MAGIC_BY_EL = { fire: ['fi1', 'fi2', 'fi3'], water: ['wa1', 'wa2', 'wa3'], wind: ['wi1', 'wi2', 'wi3'], earth: ['ea1', 'ea2', 'ea3'] };
 // 靈光機率表（萬分比）：難度 → 基礎值
@@ -224,6 +224,8 @@ const ENEMIES = {
 
 // ───────── 世界與地圖 ─────────
 const WORLDS = { harbor: { name: '紙月港', keeper: '薇菈', lantern: '潮汐之燈', maps: ['pier', 'alley', 'tower'], color: '#f0806f' } };
+// 燈會燒油：戰鬥中每回合結束消耗的燈油。走路不會回復；要補油就找燈油店、回小屋，或用火魔法
+function mapBurn(mapId) { const b = MAPS[mapId].burn; return b == null ? 1 : b; }
 // 戰鬥演出速度：在選單的【設定】裡選，戰鬥中按 A 也能切換。只影響行動演出，不影響輸入指令。
 // 存在 G.sys.bspd。舊存檔可能是 2（以前的「極速」），一律當成快速。
 const BSPEED = [1, 2], BSPEED_NAME = ['正常', '快速'];
@@ -250,7 +252,7 @@ function groundOf(def) { const g = new Array(ROOM_TILES).fill(0); (def || []).fo
 const MAPS = {
   hub: { name: '點燈人小屋', world: 'harbor', hub: true, bgm: 'hub', cols: 1, rows: 1, bg: 'hub', entrance: '0,0', rooms: { '0,0': { type: 'hub' } } },
   pier: {
-    name: '紙月棧橋', world: 'harbor', bgm: 'pier', baseRank: 1, manaBase: 30, manaPlus: 2, cols: 4, rows: 2, bg: 'pier', entrance: '3,0',
+    name: '紙月棧橋', world: 'harbor', bgm: 'pier', baseRank: 1, manaBase: 36, burn: 1, cols: 4, rows: 2, bg: 'pier', entrance: '3,0',
     enemies: [['blob', 40], ['crane', 25], ['moth', 20], ['anchor', 15]], matBias: ['oil', 'thread', 'powder', 'ore', 'branch'],
     rooms: {
       '3,0': { type: 'entrance', g: [[6, 8, 16]] },
@@ -265,7 +267,7 @@ const MAPS = {
   },
   // 潮巷：港邊的窄巷和市場。燈暗著，起始亮度只有微光；屋頂很高，要用二段跳才過得去
   alley: {
-    name: '潮巷', world: 'harbor', bgm: 'pier', baseRank: 2, manaBase: 20, manaPlus: 2, cols: 3, rows: 2, bg: 'alley', entrance: '2,0', needFlag: 'boss_bell',
+    name: '潮巷', world: 'harbor', bgm: 'pier', baseRank: 2, manaBase: 24, burn: 1, cols: 3, rows: 2, bg: 'alley', entrance: '2,0', needFlag: 'boss_bell',
     enemies: [['netman', 35], ['moth', 25], ['mist', 20], ['crab', 20]], matBias: ['thread', 'oil', 'hide', 'powder', 'ore', 'branch'],
     rooms: {
       '2,0': { type: 'entrance', g: [[8, 11, 48], [14, 17, 96]] },
@@ -277,7 +279,7 @@ const MAPS = {
     }
   },
   tower: {
-    name: '霧笛燈塔', world: 'harbor', bgm: 'tower', baseRank: 2, manaBase: 34, manaPlus: 3, cols: 3, rows: 3, bg: 'tower', entrance: '2,2', needFlag: 'boss_lampgran', orFlag: 'boss_vela',
+    name: '霧笛燈塔', world: 'harbor', bgm: 'tower', baseRank: 2, manaBase: 46, burn: 1, cols: 3, rows: 3, bg: 'tower', entrance: '2,2', needFlag: 'boss_lampgran', orFlag: 'boss_vela',
     enemies: [['mist', 30], ['crab', 30], ['moth', 15], ['anchor', 15], ['crane', 10]], matBias: ['ore', 'hide', 'thread', 'powder', 'branch', 'oil'],
     rooms: {
       '2,2': { type: 'entrance', g: [[10, 12, 16]] },

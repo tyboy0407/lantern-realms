@@ -440,11 +440,11 @@ class BattleScene {
       }
     }
   }
-  // 預估下回合開始時的燈油：扣掉其他人這回合已經排好的魔法，加上回合結束的自然回復。extra 是正要選的這一招
+  // 預估下回合開始時的燈油：扣掉其他人這回合已經排好的魔法，再扣掉回合結束時燈自己燒掉的。extra 是正要選的這一招
   projMana(b, extra) {
     let m = G.sys.mana - (extra || 0);
     for (const [q, c] of this.cmds) { if (q === b || c.kind !== 'skill') continue; const s = SKILLS[c.sid]; if (s.type === 'magic') m -= skillCost(q.a, c.sid) + (s.damp || 0); }
-    return clamp(m, 0, MAX_MANA) + Math.min(9, MAPS[this.o.mapId].manaPlus || 1);
+    return clamp(clamp(m, 0, MAX_MANA) - mapBurn(this.o.mapId), 0, MAX_MANA);
   }
   skillHelp(sk) { const cb = ['', '【連擊↕】', '【連擊↓起手】', '【連擊↑收尾】'][sk.combo || 0]; return (sk.pow ? `[威力]${sk.pow} ` : '') + cb + ' ' + (sk.desc || ''); }
   *pickTarget_(scope, b, sid) {
@@ -585,7 +585,7 @@ class BattleScene {
     if (u.side === 'e' && sk.damp) addMana(-sk.damp);       // 敵人的水、霧招式會打濕燈芯
     if (u.side === 'e' && sk.snuffTo != null && G.sys.mana > sk.snuffTo) { G.sys.mana = sk.snuffTo; SE.tone(330, 0.3, 'sine', 0.07, -150); }      // 熄燈招：亮度下一回合才跟著變
     if (u.side === 'p' && !cx.counter && !sparked) Voice.play(u.a.id, cx.chain && cx.last ? 'combo' : sid === 'attack' ? 'attack' : sk.type === 'magic' ? 'magic' : 'arts');
-    if (sid !== 'attack' && !cx.chain && !sparked) this.say(sk.name + (weak ? '（魔力不足）' : ''), 44);
+    if (sid !== 'attack' && !cx.chain && !sparked) this.say(sk.name + (weak ? '（燈油不足）' : ''), 44);
     const magic = sk.type === 'magic' || !!sk.magic, isAtk = sk.pow > 0 && !sk.heal, f = skillFx(u, sid, sk);
     const rolls = new Map(); for (const t of targets) rolls.set(t, this.roll(u, t, sk, sid, { k: cx.k, weak, chain: cx.chain, counter: cx.counter }));
     const st = { u, sk, sid, f, magic, weak, cx, heavy: !!f.heavy, anyHit: false };
@@ -767,7 +767,7 @@ class BattleScene {
       if (b.states.poison) { const d = Math.max(1, Math.round(b.mhp * 0.12)); b.hp = Math.max(0, b.hp - d); this.pop(b, d, STATES.poison.color); b.flash = 5; b.pShake = 6; this.fx.status(b.x, b.y - b.h * 0.5, STATES.poison.color); any = true; if (!b.alive) this.kill(b); }
       for (const k in b.states) { if (--b.states[k].turns <= 0) delete b.states[k]; }
     }
-    const mp = MAPS[this.o.mapId].manaPlus || 1; G.sys.mana = Math.min(MAX_MANA, G.sys.mana + Math.min(9, mp));
+    addMana(-mapBurn(this.o.mapId));          // 燈在燒：每回合結束消耗燈油
     this.checkEnd(); yield wt(any ? 16 : 8);
   }
   *finish() {
@@ -887,7 +887,7 @@ class BattleScene {
     const u = this.ui, fx = this.fx;
     // 燈籠：這回合的亮度，加上「照目前排好的指令，下回合會變成什麼」
     const nxt = this.phase === 'input' && !this.result ? lightTier(this.projMana(u.actor || null, this.pendCost || 0)) : null;
-    drawManaOrb(ctx, 38, 38, G.sys.mana, Math.min(9, MAPS[this.o.mapId].manaPlus || 1), { light: this.light, next: nxt, jump: this.rt - this.lightT });
+    drawManaOrb(ctx, 38, 38, G.sys.mana, -mapBurn(this.o.mapId), { light: this.light, next: nxt, jump: this.rt - this.lightT });
     if (this._mana == null) this._mana = G.sys.mana; if (G.sys.mana !== this._mana) { this.manaPops.push({ d: G.sys.mana - this._mana, t: 0 }); this._mana = G.sys.mana; }
     this.manaPops = this.manaPops.filter(q => ++q.t < 54); this.manaPops.forEach((q, i) => { ctx.globalAlpha = q.t > 40 ? (54 - q.t) / 14 : 1; text(ctx, (q.d > 0 ? '+' : '−') + Math.abs(q.d), 66, 22 - q.t * 0.3 - i * 2, { size: 14, bold: true, align: 'center', color: q.d > 0 ? '#ffe08a' : '#c9b6f2', outline: COL.navy, ow: 4 }); ctx.globalAlpha = 1; });
     panel(ctx, 76, 8, 554, 34, { r: 14 }); text(ctx, u.help || '', 92, 25, { size: 13 });

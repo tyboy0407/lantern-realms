@@ -88,8 +88,6 @@ class FieldScene {
     if (hub) { this.updateHub(); }
     else {
       this.updateSymbols(); this.checkPickups(); this.checkStairs(); this.checkChest();
-      // 魔力自然回復：步行比奔跑快
-      const mp = this.map.manaPlus || 1; if (++this.manaT >= (G.sys.dash ? 420 : 180) / mp) { this.manaT = 0; if (G.sys.mana < MAX_MANA) G.sys.mana++; }
     }
     G.loc.x = this.curTile();
     this.hist.push({ px: p.px, alt: p.alt, dir: p.dir, pose: this.pose() }); if (this.hist.length > 70) this.hist.shift();
@@ -98,8 +96,8 @@ class FieldScene {
   fullHeal() {
     if (this.map.hub) return;
     const hurt = partyActors().some(a => a.hp < a.mhp);
-    if (G.sys.mana < 10 || !hurt) { SE.buzz(); this.popAt(this.p.px, this.p.alt + 70, G.sys.mana < 10 ? '魔力不足' : '生命已滿', '#c8c8e8'); return; }
-    G.sys.mana -= 10; partyActors().forEach(a => a.hp = a.mhp); SE.heal(); this.popAt(this.p.px, this.p.alt + 70, '全員回復！（魔力 −10）', '#8ff0a0');
+    if (G.sys.mana < 10 || !hurt) { SE.buzz(); this.popAt(this.p.px, this.p.alt + 70, G.sys.mana < 10 ? '燈油不足' : '生命已滿', '#c8c8e8'); return; }
+    G.sys.mana -= 10; partyActors().forEach(a => a.hp = a.mhp); SE.heal(); this.popAt(this.p.px, this.p.alt + 70, '全員回復！（燈油 −10）', '#8ff0a0');
   }
   popAt(px, alt, s, color) { this.pops.push({ px, alt, s, color: color || '#fff', t: 0 }); }
   pose() { const p = this.p; return p.kick ? 'kick' : (p.jt >= 0 || p.fall) ? 'jump' : p.crouch ? 'crouch' : p.moving ? (G.sys.dash ? 'run' : 'walk') : 'stand'; }
@@ -236,7 +234,7 @@ class FieldScene {
   }
   startBoss(s) {
     const id = s.id, d = ENEMIES[id];
-    const lines = id === 'bell' ? STORY.bellBefore() : id === 'lampgran' ? STORY.lampBefore() : STORY.velaBefore().concat([`（目前紙月港的燈輝 ${Math.floor(G.sys.worth.harbor / 10)}%　→　薇菈的 Rank ${keeperRank('harbor')}）`]);
+    const lines = id === 'bell' ? STORY.bellBefore() : id === 'lampgran' ? STORY.lampBefore() : STORY.velaBefore().concat([`（目前紙月港的燈輝 ${worthPct('harbor')}%　→　薇菈：${KEEPER.names[keeperLevel('harbor')]}）`]);
     this.busy = 2; Scenes.push(new MessageScene(lines, () => this.startBattle([id], false, id)));
   }
   afterBattle(res, info, boss) {
@@ -248,16 +246,17 @@ class FieldScene {
     if (!boss) { const n = info.ids.filter(id => !ENEMIES[id].boss).length; G.sys.kills += n; worthDown(world, 20 * n); return; }   // 每擊破一隻雜魚：燈輝 −2%
     G.sys.flags['boss_' + boss] = true;
     if (boss === 'bell') {
-      const lanterns = Object.keys(G.sys.priv).filter(k => k !== 'leap').length;
-      G.sys.mapRank.pier = mapRank('pier'); G.sys.cleared.pier = true; G.sys.rank++; G.sys.priv.leap = true; G.sys.flags.badge = true; worthDown(world, 380 - lanterns * 10);
-      Scenes.push(new MessageScene(STORY.bellAfter().concat(['獲得特權【躍動的祝福】！\n・空中再按一次 ↑ 可以二段跳\n・空中按 Z 或 ↓ 可以俯衝踢', '用俯衝踢踢中比自己弱的敵人可以直接擊退；\n踢中較強的敵人則能搶得先機。', '戰鬥中也多了【追擊】：普通攻擊命中後，\n看準目標腳下的計時條按 Z，就能再補上一刀（最多兩次）。', `世界的敵人 Rank 上升了（→ ${G.sys.rank}）。\n新地圖【潮巷】開放了！`, `紙月港的燈輝下降到 ${Math.floor(G.sys.worth.harbor / 10)}%。\n燈輝越低，掌燈人越弱——多擊退一些敵人再去挑戰吧。`])));
+      clearMap('pier'); G.sys.priv.leap = true; G.sys.flags.badge = true;          // 區域頭目不提升世界 Rank，也不扣燈輝
+      Scenes.push(new MessageScene(STORY.bellAfter().concat(['獲得特權【躍動的祝福】！\n・空中再按一次 ↑ 可以二段跳\n・空中按 Z 或 ↓ 可以俯衝踢', '用俯衝踢踢中比自己弱的敵人可以直接擊退；\n踢中較強的敵人則能搶得先機。', '戰鬥中也多了【追擊】：普通攻擊命中後，\n看準目標腳下的計時條按 Z，就能再補上一刀（最多兩次）。', '棧橋的燈亮了。留在這裡的怪物，會比之前強一些。\n新地圖【潮巷】開放了！', `紙月港的燈輝還剩 ${worthPct('harbor')}%。\n擊退的怪物越多，燈輝越低，掌燈人也越弱。\n但是燈輝，也是這座港還剩下的光。`])));
     } else if (boss === 'lampgran') {
-      // 區域頭目：點亮潮巷燈，得到見心之燈。不提升世界 Rank（難度來源還沒定案）
-      G.sys.mapRank.alley = mapRank('alley'); G.sys.cleared.alley = true; G.sys.priv.sight = true; worthDown(world, 120);
-      Scenes.push(new MessageScene(STORY.lampAfter().concat(['獲得特權【見心之燈】！\n提燈婆留下的燈籠，還有一點餘溫。\n・戰鬥中看得見敵人接下來的意圖', '燈火明亮時看得到招式名，微光時只看得出類型；\n昏暗以下，就什麼都看不出來了。\n想看清楚敵人，就要把燈顧好。', `新地圖【霧笛燈塔】開放了！\n紙月港的燈輝下降到 ${Math.floor(G.sys.worth.harbor / 10)}%。`])));
+      // 區域頭目：點亮潮巷燈，得到見心之燈
+      clearMap('alley'); G.sys.priv.sight = true;
+      Scenes.push(new MessageScene(STORY.lampAfter().concat(['獲得特權【見心之燈】！\n提燈婆留下的燈籠，還有一點餘溫。\n・戰鬥中看得見敵人接下來的意圖', '燈火明亮時看得到招式名，微光時只看得出類型；\n昏暗以下，就什麼都看不出來了。\n想看清楚敵人，就要把燈顧好。', '新地圖【霧笛燈塔】開放了！'])));
     } else if (boss === 'vela') {
-      G.sys.mapRank.tower = mapRank('tower'); G.sys.cleared.tower = true; G.sys.priv.tide = true;
-      Scenes.push(new MessageScene(STORY.velaAfter().concat(['獲得星燈【潮汐之燈】！\n・戰鬥結束後自動回復全員生命\n・戰鬥中可以預見行動順序與敵人弱點'], STORY.harborEnd(), ['——紙月港的故事暫時告一段落——\n感謝遊玩這個雛型！', '你可以繼續在這個世界鍛鍊、收集配方與晶石。'])));
+      // 掌燈人：一章結束，世界 Rank +1。點亮時剩下的燈輝決定港口有多亮、拿到多少星屑
+      const pct = worthPct(world), bonus = glowReward(pct);
+      clearMap('tower'); G.sys.priv.tide = true; G.sys.rank++; (G.sys.glow || (G.sys.glow = {}))[world] = pct; G.gold += bonus;
+      Scenes.push(new MessageScene(STORY.velaAfter().concat(['獲得星燈【潮汐之燈】！\n・戰鬥結束後自動回復全員生命\n・戰鬥中可以預見行動順序與敵人弱點'], STORY.harborEnd(), [`點亮紙月港時，燈輝還剩 ${pct}%。\n港口的人湊了 ${bonus} 星屑給你。`], ['——紙月港的故事暫時告一段落——\n感謝遊玩這個雛型！', '你可以繼續在這個世界鍛鍊、收集配方與晶石。'])));
     }
     Save.auto();
   }
@@ -325,13 +324,13 @@ class FieldScene {
   }
   drawHUD(ctx, hub) {
     if (!hub) {
-      drawManaOrb(ctx, 38, 38, G.sys.mana, this.map.manaPlus);
+      drawManaOrb(ctx, 38, 38, G.sys.mana);
       rr(ctx, 74, 10, 84, 18, 9); ctx.fillStyle = 'rgba(28,34,66,0.88)'; ctx.fill(); text(ctx, G.sys.dash ? '奔跑模式' : '步行模式', 116, 19, { size: 11, align: 'center', bold: true, color: G.sys.dash ? COL.coral : COL.teal });
       // 世界徽章：燈輝與掌燈人戰力
       const w = WORLDS[this.map.world]; panel(ctx, 8, 398, 196, 74);
       text(ctx, w.name, 22, 416, { size: 15, bold: true, color: COL.coral }); text(ctx, `敵 Rank ${mapRank(this.mapId) + 1}`, 192, 416, { size: 11, align: 'right', color: COL.dim });
-      text(ctx, '燈輝', 22, 438, { size: 11, color: COL.gold }); gauge(ctx, 54, 433, 96, 9, G.sys.worth[this.map.world] / 999, COL.gold); text(ctx, Math.floor(G.sys.worth[this.map.world] / 10) + '%', 192, 438, { size: 12, align: 'right', bold: true });
-      text(ctx, `掌燈人 ${w.keeper}`, 22, 458, { size: 11, color: COL.dim }); text(ctx, G.sys.flags.boss_vela ? '已擊敗' : `戰力 ${keeperPower(this.map.world)}`, 192, 458, { size: 12, align: 'right', color: '#ffb0a0' });
+      text(ctx, '燈輝', 22, 438, { size: 11, color: COL.gold }); gauge(ctx, 54, 433, 96, 9, G.sys.worth[this.map.world] / 999, COL.gold); text(ctx, worthPct(this.map.world) + '%', 192, 438, { size: 12, align: 'right', bold: true });
+      text(ctx, `掌燈人 ${w.keeper}`, 22, 458, { size: 11, color: COL.dim }); text(ctx, G.sys.flags.boss_vela ? '已擊敗' : KEEPER.names[keeperLevel(this.map.world)], 192, 458, { size: 12, align: 'right', bold: true, color: G.sys.flags.boss_vela ? '#ffb0a0' : KEEPER.col[keeperLevel(this.map.world)] });
       // 小地圖
       const m = this.map, cw = 34, ch = 21, mw = m.cols * cw + 20, mh = m.rows * ch + 34, mx = W - mw - 8, my = H - mh - 8; panel(ctx, mx, my, mw, mh);
       text(ctx, m.name, mx + 12, my + 14, { size: 11, bold: true, color: COL.gold }); text(ctx, exploreRate(this.mapId) + '%', mx + mw - 10, my + 14, { size: 10, align: 'right', color: COL.dim });

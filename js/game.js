@@ -18,7 +18,7 @@ function newGame() {
     party: PARTY_INIT.slice(), actors: {}, gold: 50, gems: {}, bag: ['i_hp', 'i_hp', 'i_hp', 'i_hp', 'i_sp', 'i_cure'],
     mats: {}, weapons: [], armors: [], recipes: RECIPE_INIT.slice(),
     sys: {
-      rank: 1, mana: 30, worth: { harbor: 999 }, flags: {}, mapRank: {}, cleared: {}, priv: { forge: true }, battles: 0, frames: 0,
+      ver: 2, rank: 1, mana: 30, worth: { harbor: 999 }, glow: {}, flags: {}, mapRank: {}, cleared: {}, priv: { forge: true }, battles: 0, frames: 0,
       craftLv: 1, craftExp: 0, tactics: ['combo', 'free', 'guard'], tacEquip: ['combo', 'free', 'guard'], tac: 0,
       explored: {}, chests: {}, rooms: {}, dash: true, kills: 0, tut: {}
     },
@@ -75,8 +75,27 @@ function gemUnlocked(gid) {
 function refreshGemUnlocks() { const got = []; for (const gid in GEMS) if (!G.gems[gid] && gemUnlocked(gid)) { G.gems[gid] = 1; got.push(gid); } return got; }
 
 // ───────── 世界進度：敵 Rank 與燈輝（對應價值觀） ─────────
-function mapRank(mapId) { return G.sys.cleared[mapId] ? G.sys.mapRank[mapId] : G.sys.rank; }
-function keeperRank(world) { const base = G.sys.rank; return Math.max(Math.min(Math.floor(G.sys.worth[world] / 100) + 2, 30), base + 1); }   // 雛型只有一個世界，把原本「燈輝/10−5」的斜率放緩
+// 難度來源分成兩條，不互相疊加：
+// ・雜魚與區域頭目：世界 Rank（＝第幾章，打倒掌燈人才 +1）＋地圖在章內的階段（baseRank）。
+//   區域點亮後，留下來的怪物強一級（只影響回頭重打）。
+// ・掌燈人：世界 Rank ＋ 燈輝的加成。燈輝分四段，每段大約是 12 隻雜魚。
+//   加成故意給得很小：少打怪的隊伍本來就比較弱，兩件事會疊在一起。
+//   （自動戰鬥各 100 輪，薇菈的勝率：擊退 41 隻 98%、29 隻 71%、19 隻 41%、8 隻 18%）
+function mapRank(mapId) { return G.sys.cleared[mapId] ? G.sys.mapRank[mapId] : G.sys.rank + (MAPS[mapId].baseRank || 1) - 1; }
+function clearMap(mapId) { if (G.sys.cleared[mapId]) return; G.sys.mapRank[mapId] = mapRank(mapId) + 1; G.sys.cleared[mapId] = true; }
+const KEEPER = { names: ['衰微', '轉弱', '強盛', '全盛'], min: [0, 25, 50, 75], add: [-0.2, 0.08, 0.15, 0.22], col: ['#9aa0c0', '#e6b450', '#f0a070', '#f0806f'] };
+function worthPct(world) { return Math.floor(G.sys.worth[world] / 10); }
+function keeperLevel(world) { const p = G.sys.worth[world] / 10; return p >= KEEPER.min[3] ? 3 : p >= KEEPER.min[2] ? 2 : p >= KEEPER.min[1] ? 1 : 0; }
+function keeperRank(world) { return G.sys.rank + 2 + KEEPER.add[keeperLevel(world)]; }
+// 點亮時的獎勵：剩下的燈輝越多，港口越亮，拿到的星屑也越多
+function glowReward(pct) { return pct * 8; }
+// 舊存檔：以前打倒潮鐘守衛會讓世界 Rank +1、頭目會大扣燈輝。換算成現在的規則
+function migrateSave() {
+  const s = G.sys; if ((s.ver || 1) >= 2) return; s.ver = 2; s.glow = s.glow || {};
+  if (!s.flags.boss_vela && s.rank > 1) s.rank = 1;
+  s.worth.harbor = Math.max(s.rank * 10, 999 - 20 * (s.kills || 0));
+  if (s.flags.boss_vela) s.glow.harbor = worthPct('harbor');
+}
 function enemyRank(mapId, enemyId) {
   const d = ENEMIES[enemyId], r = mapRank(mapId);
   if (d.boss === 3) return keeperRank(MAPS[mapId].world);
@@ -84,7 +103,6 @@ function enemyRank(mapId, enemyId) {
   return r + 1;
 }
 function worthDown(world, n) { const floor = G.sys.rank * 10; G.sys.worth[world] = Math.max(floor, G.sys.worth[world] - n); }
-function keeperPower(world) { const r = keeperRank(world); return Math.round(180 + r * 55); }
 function exploreRate(mapId) { const m = MAPS[mapId], tot = Object.keys(m.rooms).length; let n = 0; for (const k in m.rooms) if (G.sys.explored[mapId + ':' + k]) n++; return Math.round(n * 100 / tot); }
 
 // ───────── 成長（沒有經驗值/等級，行動時擲骰） ─────────
@@ -177,7 +195,7 @@ function doCraft(id) {
 const Save = {
   write(slot) { try { const d = { t: Date.now(), info: this.info(), g: G }; localStorage.setItem(SAVE_PREFIX + slot, JSON.stringify(d)); return true; } catch (e) { return false; } },
   read(slot) { try { const s = localStorage.getItem(SAVE_PREFIX + slot); return s ? JSON.parse(s) : null; } catch (e) { return null; } },
-  load(slot) { const d = this.read(slot); if (!d) return false; G = d.g; return true; },
+  load(slot) { const d = this.read(slot); if (!d) return false; G = d.g; migrateSave(); return true; },
   info() { const s = Math.floor(G.sys.frames / 60); return { leader: G.actors[G.party[0]].name, place: MAPS[G.loc.map].name, time: `${String(Math.floor(s / 3600)).padStart(2, '0')}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}`, party: G.party.slice(), clear: !!G.sys.flags.boss_vela }; },
   auto() { this.write('auto'); }
 };

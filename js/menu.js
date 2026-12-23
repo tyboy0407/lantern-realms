@@ -61,18 +61,19 @@ class MapSelectScene {
     if (Input.press('ok')) { SE.ok(); const id = this.list[this.i], m = MAPS[id]; recoverAll(); if (!m.hub) G.sys.mana = Math.min(MAX_MANA, m.manaBase + rnd(9)); Scenes.stack = [Field]; Field.mapId = null; Field.loadRoom(id, m.entrance, m.hub ? 20 : 26, -1); }
   }
   draw(ctx) {
-    dim(ctx); helpBar(ctx, '選擇目的地。出發時全員回復，魔力（燈油）會重設為該地圖的基礎值。');
+    dim(ctx); helpBar(ctx, '選擇目的地。出發時全員回復，燈油也會重新添到該地圖的起始量。');
     const w = WORLDS.harbor; panel(ctx, 14, 48, 612, 92);
     text(ctx, w.name, 36, 76, { size: 24, bold: true, color: COL.coral }); text(ctx, `掌燈人：${w.keeper}　星燈：${w.lantern}`, 36, 108, { size: 12, color: COL.dim });
-    text(ctx, '燈輝（世界的價值）', 300, 70, { size: 11, color: COL.gold }); gauge(ctx, 300, 82, 200, 10, G.sys.worth.harbor / 999, COL.gold); text(ctx, Math.floor(G.sys.worth.harbor / 10) + '%', 610, 86, { size: 18, bold: true, align: 'right' });
-    text(ctx, G.sys.flags.boss_vela ? '掌燈人已擊敗' : `掌燈人戰力 ${keeperPower('harbor')}（Rank ${keeperRank('harbor')}）`, 300, 114, { size: 13, color: '#ffb0a0' });
-    text(ctx, '擊退敵人會讓燈輝下降，燈輝越低掌燈人越弱', 610, 130, { size: 10, align: 'right', color: COL.dim });
+    text(ctx, '燈輝（世界的價值）', 300, 70, { size: 11, color: COL.gold }); gauge(ctx, 300, 82, 200, 10, G.sys.worth.harbor / 999, COL.gold); text(ctx, worthPct('harbor') + '%', 610, 86, { size: 18, bold: true, align: 'right' });
+    ctx.fillStyle = COL.navy; [25, 50, 75].forEach(p => ctx.fillRect(300 + p * 2 - 1, 80, 2, 14));          // 四段的分界
+    { const lv = keeperLevel('harbor'), done = G.sys.flags.boss_vela; text(ctx, done ? '掌燈人已擊敗' : '掌燈人：', 300, 114, { size: 13, color: '#ffb0a0' }); if (!done) { text(ctx, KEEPER.names[lv], 358, 114, { size: 14, bold: true, color: KEEPER.col[lv] }); text(ctx, lv ? `再擊退 ${Math.ceil((G.sys.worth.harbor - KEEPER.min[lv] * 10 + 1) / 20)} 隻會變弱` : '已經是最弱', 400, 114, { size: 11, color: COL.dim }); } }
+    text(ctx, G.sys.flags.boss_vela ? `點亮時的燈輝 ${G.sys.glow && G.sys.glow.harbor != null ? G.sys.glow.harbor : '—'}%` : '燈輝越低，掌燈人越弱；但點亮時港口也越暗、星屑越少', 610, 130, { size: 10, align: 'right', color: COL.dim });
     panel(ctx, 14, 150, 300, 200);
     drawList(ctx, 36, 164, 264, this.list.map(id => { const m = MAPS[id]; return { label: (G.sys.cleared[id] ? '✓ ' : '　') + m.name, right: m.hub ? '據點' : `敵Rank ${mapRank(id) + 1}` }; }), this.i, { rh: 28, size: 16 });
     const m = MAPS[this.list[this.i]]; panel(ctx, 326, 150, 300, 200);
     text(ctx, m.name, 346, 176, { size: 17, bold: true, color: '#fff3c4' });
     if (m.hub) { ['可以使用工作台製作、強化裝備，', '並查看已獲得的星燈特權。', '回到小屋時全員回復。'].forEach((l, k) => text(ctx, l, 346, 210 + k * 22, { size: 13 })); }
-    else { [['魔力基礎值', `${m.manaBase}〜${m.manaBase + 8}`], ['起始亮度', [...new Set([lightTier(m.manaBase), lightTier(m.manaBase + 8)])].map(t => LIGHT.names[t]).join('〜')], ['魔力回復量', `+${m.manaPlus} / 回合`], ['探索率', exploreRate(this.list[this.i]) + '%'], ['出沒', m.enemies.map(e => ENEMIES[e[0]].name).join('・')]].forEach((r, k) => { text(ctx, r[0], 346, 206 + k * 25, { size: 12, color: COL.gold }); text(ctx, r[1], 612, 206 + k * 25, { size: 13, align: 'right' }); }); }
+    else { [['起始燈油', `${m.manaBase}〜${m.manaBase + 8}`], ['起始亮度', [...new Set([lightTier(m.manaBase), lightTier(m.manaBase + 8)])].map(t => LIGHT.names[t]).join('〜')], ['燈油消耗', `−${mapBurn(this.list[this.i])} / 回合`], ['探索率', exploreRate(this.list[this.i]) + '%'], ['出沒', m.enemies.map(e => ENEMIES[e[0]].name).join('・')]].forEach((r, k) => { text(ctx, r[0], 346, 206 + k * 25, { size: 12, color: COL.gold }); text(ctx, r[1], 612, 206 + k * 25, { size: 13, align: 'right' }); }); }
     goldBox(ctx, 496, 360);
   }
 }
