@@ -4,7 +4,7 @@
 // 演出（粒子、鏡頭、傷害數字）在 battlefx.js
 class Battler {
   constructor(side) {
-    this.side = side; this.states = {}; this.guard = false; this.osActive = false; this.osUsed = false; this.pose = 'stand';
+    this.side = side; this.states = {}; this.guard = false; this.trim = false; this.osActive = false; this.osUsed = false; this.pose = 'stand';
     // 演出用：hx/hy 是固定站位，x/y 是目前位置，z 是跳躍高度，kb 受擊後退，sq 擠壓變形
     this.x = 0; this.y = 0; this.hx = 0; this.hy = 0; this.z = 0; this.mv = null; this.kb = 0; this.sq = 0; this.flash = 0; this.fade = 1; this.trail = []; this.trailOn = 0; this.h = 50; this.big = false;
   }
@@ -201,7 +201,7 @@ class BattleScene {
   }
 
   startTurn() {
-    for (const b of this.all()) { b.guard = false; b.osActive = false; b.osUsed = false; b.jit = rnd(10); }
+    for (const b of this.all()) { b.guard = false; b.trim = false; b.osActive = false; b.osUsed = false; b.jit = rnd(10); }
     this.escFail = false; this.cmds = new Map(); this.autoSpent = 0; this.pendCost = 0;
     // 燈火：這回合的亮度現在定下來，之後不管燒掉多少燈油都等下回合才變
     { const nl = lightTier(G.sys.mana), old = this.light; this.light = nl;
@@ -239,15 +239,16 @@ class BattleScene {
     const l = this.eActs.map((a, k) => ({ user: a.user, kind: a.kind, sid: a.sid, speed: this.speedOf(a), ord: k }));
     for (const b of this.alive('p')) {
       if (!b.canAct()) continue;
-      const c = this.cmds.get(b), hv = hover && hover.b === b ? hover : null, g = hv ? !!hv.guard : !!(c && c.kind === 'guard');
+      const c = this.cmds.get(b), hv = hover && hover.b === b ? hover : null;
+      const gk = hv ? (hv.trim ? 'trim' : hv.guard ? 'guard' : null) : c && (c.kind === 'guard' || c.kind === 'trim') ? c.kind : null, g = !!gk;      // 防禦和挑燈都排在最後
       const e = { user: b, ord: 100 + b.idx, guard: g, hov: !!hv };
-      if (g) e.kind = 'guard'; else if (hv) { e.kind = hv.sid ? 'skill' : 'pend'; e.sid = hv.sid; e.target = hv.target; } else if (c) { e.kind = c.kind; e.sid = c.sid; e.target = c.target; e.bag = c.bag; } else e.kind = 'pend';
+      if (g) e.kind = gk; else if (hv) { e.kind = hv.sid ? 'skill' : 'pend'; e.sid = hv.sid; e.target = hv.target; } else if (c) { e.kind = c.kind; e.sid = c.sid; e.target = c.target; e.bag = c.bag; } else e.kind = 'pend';
       e.speed = g ? -4000 : this.speedOf({ user: b, sid: e.kind === 'pend' ? 'attack' : e.sid }); e.lab = this.planLabel(e);
       l.push(e);
     }
     this.plan = l.sort((a, b) => b.speed - a.speed || a.ord - b.ord); this.linkPlan(this.plan);
   }
-  planLabel(e) { return e.guard || e.kind === 'guard' ? '防禦' : e.kind === 'pend' ? '…' : e.kind === 'item' ? ((ITEMS[G.bag[e.bag]] || {}).name || '道具') : e.kind === 'flee' ? '逃走' : SKILLS[e.sid].name; }
+  planLabel(e) { return e.kind === 'trim' ? '挑燈' : e.guard || e.kind === 'guard' ? '防禦' : e.kind === 'pend' ? '…' : e.kind === 'item' ? ((ITEMS[G.bag[e.bag]] || {}).name || '道具') : e.kind === 'flee' ? '逃走' : SKILLS[e.sid].name; }
   // 算出我方哪幾招會接成連擊（規則與 perform 相同），接不上的地方記下原因。敵方的招式不公開，所以不算
   linkPlan(list) {
     const tac = Battle.tac(), cs = e => e.user.side === 'p' && this.isComboSkill(e), ok = e => this.affordable(e) && e.user.canAct();
@@ -285,10 +286,10 @@ class BattleScene {
   wouldLink(b, sid) { const keep = this.plan; this.previewOrder({ b, sid }); const i = this.plan.findIndex(e => e.user === b), r = i >= 0 && (this.plan[i].link || (i > 0 && this.plan[i - 1].link)); this.plan = keep; return !!r; }
   makeOrders() {
     const list = this.eActs.slice(); list.forEach((a, k) => a.ord = k);
-    if (!this.escFail) for (const [b, c] of this.cmds) { if (c.kind === 'guard') { b.guard = true; continue; } const a = Object.assign({ user: b, ord: 100 + b.idx }, c); a.lab = this.planLabel(a); list.push(a); }
+    if (!this.escFail) for (const [b, c] of this.cmds) { if (c.kind === 'guard') { b.guard = true; continue; } if (c.kind === 'trim') { b.trim = true; continue; } const a = Object.assign({ user: b, ord: 100 + b.idx }, c); a.lab = this.planLabel(a); list.push(a); }
     list.forEach(a => { a.speed = this.speedOf(a); a.st = 0; });
     list.sort((a, b) => b.speed - a.speed || a.ord - b.ord);
-    this.plan = list.concat(this.party.filter(b => b.guard).map(b => ({ user: b, kind: 'guard', guard: true, lab: '防禦' }))); this.linkPlan(this.plan);
+    this.plan = list.concat(this.party.filter(b => b.guard || b.trim).map(b => ({ user: b, kind: b.trim ? 'trim' : 'guard', guard: true, lab: b.trim ? '挑燈' : '防禦' }))); this.linkPlan(this.plan);
     return list;
   }
 
@@ -313,7 +314,7 @@ class BattleScene {
   }
   repeatCmd(b) {
     const l = this.last[b.a.id], en = this.alive('e');
-    if (!l || l.kind !== 'skill') return l && l.kind === 'guard' ? { kind: 'guard' } : { kind: 'skill', sid: 'attack', target: en[0] };
+    if (!l || l.kind !== 'skill') return l && (l.kind === 'guard' || l.kind === 'trim') ? { kind: l.kind } : { kind: 'skill', sid: 'attack', target: en[0] };
     const sk = SKILLS[l.sid], c = Object.assign({}, l);
     if (sk.scope === 'one' && (!c.target || !c.target.alive)) c.target = en[0];
     return c;
@@ -390,11 +391,13 @@ class BattleScene {
       if (arts.length) cmds.push({ id: 'arts', label: '武技', help: '消耗精神使用武技。連續出招可形成連擊' });
       if (magic.length) cmds.push({ id: 'magic', label: '魔法', help: '消耗隊伍共用的魔力（燈油）施展魔法。燒得越多，下回合越暗' });
       cmds.push({ id: 'guard', label: '防禦', help: '本回合受到的傷害−30%，行動順序排到最後' });
+      cmds.push({ id: 'trim', label: '挑燈', help: `這回合不行動，把燈芯挑亮：回合結束時燈油 +${TRIM_OIL}。行動順序排到最後` });
       if (bagItems.length) cmds.push({ id: 'item', label: '道具', help: '使用戰鬥道具欄中的消耗品' });
       if (this.canEscape) cmds.push({ id: 'escape', label: '喝退', help: `威嚇敵人結束戰鬥（成功率 ${this.escRate()}%）。失敗則本回合無法行動` });
       ci = Math.min(ci, cmds.length - 1); let hov = -1;
       const r = yield* this.pick(cmds.length, ci, i => {
-        if (i !== hov) { hov = i; this.previewOrder({ b, guard: cmds[i].id === 'guard' }); }
+        if (i !== hov) { hov = i; this.previewOrder({ b, guard: cmds[i].id === 'guard', trim: cmds[i].id === 'trim' }); }
+        this.pendCost = cmds[i].id === 'trim' ? -TRIM_OIL : 0;          // 燈籠旁的「下回合亮度」跟著預覽
         this.ui = { actor: b, cmd: { items: cmds, idx: i }, help: cmds[i].help + (b.os >= 100 ? '　【Ctrl：燃魂】' : ''), stance: true, tacHint: TACTICS_ON && leader, shiftMenu: Input.hold('shift') && !shiftIgnore };
       }, () => {
         // Shift：放開＝重複上回合；按住再按方向＝全員指令
@@ -416,6 +419,7 @@ class BattleScene {
       if (r === -1) return 'back';
       ci = r; const c = cmds[r].id;
       if (c === 'guard') return { kind: 'guard', ci };
+      if (c === 'trim') return { kind: 'trim', ci };
       if (c === 'escape') { yield* this.tryEscape(); return 'end'; }
       if (c === 'attack') { const t = yield* this.pickTarget_('one', b, 'attack'); if (t !== -1) return { kind: 'skill', sid: 'attack', target: t, ci }; continue; }
       if (c === 'arts' || c === 'magic') {
@@ -433,8 +437,9 @@ class BattleScene {
         this.menuT0 = this.rt; continue;
       }
       if (c === 'item') {
-        const k = yield* this.pick(bagItems.length, 0, i => { this.ui = { actor: b, list: { title: '道具', items: bagItems, idx: i }, help: ITEMS[bagItems[i].id].desc }; });
-        if (k === -1) continue;
+        const k = yield* this.pick(bagItems.length, 0, i => { this.ui = { actor: b, list: { title: '道具', items: bagItems, idx: i }, help: ITEMS[bagItems[i].id].desc }; this.pendCost = -(ITEMS[bagItems[i].id].oil || 0); });
+        this.pendCost = 0; if (k === -1) continue;
+        if (ITEMS[bagItems[k].id].oil) return { kind: 'item', bag: bagItems[k].k, target: b, ci };          // 燈油瓶是倒進隊伍的燈裡，不用選對象
         const t = yield* this.pickTarget_('ally', b, null);
         if (t !== -1) return { kind: 'item', bag: bagItems[k].k, target: t, ci };
       }
@@ -443,7 +448,7 @@ class BattleScene {
   // 預估下回合開始時的燈油：扣掉其他人這回合已經排好的魔法，再扣掉回合結束時燈自己燒掉的。extra 是正要選的這一招
   projMana(b, extra) {
     let m = G.sys.mana - (extra || 0);
-    for (const [q, c] of this.cmds) { if (q === b || c.kind !== 'skill') continue; const s = SKILLS[c.sid]; if (s.type === 'magic') m -= skillCost(q.a, c.sid) + (s.damp || 0); }
+    for (const [q, c] of this.cmds) { if (q === b) continue; if (c.kind === 'trim') m += TRIM_OIL; if (c.kind === 'item') m += (ITEMS[G.bag[c.bag]] || {}).oil || 0; if (c.kind !== 'skill') continue; const s = SKILLS[c.sid]; if (s.type === 'magic') m -= skillCost(q.a, c.sid) + (s.damp || 0); }
     return clamp(clamp(m, 0, MAX_MANA) - mapBurn(this.o.mapId), 0, MAX_MANA);
   }
   skillHelp(sk) { const cb = ['', '【連擊↕】', '【連擊↓起手】', '【連擊↑收尾】'][sk.combo || 0]; return (sk.pow ? `[威力]${sk.pow} ` : '') + cb + ' ' + (sk.desc || ''); }
@@ -475,6 +480,7 @@ class BattleScene {
   *resolve(orders) {
     this.phase = 'act'; this.acc = 0; this.queue = orders; this.fx.camReset(0.2);
     for (const b of this.party) if (b.guard) { this.pop(b, '防禦', '#9fd0ff'); this.fx.add('ring', b.x - 14, b.y - 26, { life: 14, size: 8, r1: 26, col: '#9fd0ff', w: 3 }); }
+    for (const b of this.party) if (b.trim) this.pop(b, '挑燈', COL.gold);
     yield wt(8);
     while (this.queue.length && !this.result) {
       const act = this.queue.shift(); this.acting = [act]; act.st = 1;
@@ -758,6 +764,7 @@ class BattleScene {
     if (it.hp) { t.hp = Math.min(t.mhp, t.hp + it.hp); this.pop(t, '+' + it.hp, '#8ff0a0', true); this.fx.heal(t.x, t.y); }
     if (it.sp) { t.sp = Math.min(t.a.msp, t.sp + it.sp); this.pop(t, '精神+' + it.sp, COL.sp, true); this.fx.buff(t.x, t.y, COL.sp); }
     if (it.cure) { for (const k in t.states) if (STATES[k].bad) delete t.states[k]; this.pop(t, '異常解除', '#8ff0a0'); this.fx.heal(t.x, t.y); }
+    if (it.oil) { addMana(it.oil); this.pop(u, `燈油 +${it.oil}`, COL.gold, true); this.fx.add('ring', u.x - 14, u.y - 26, { life: 16, size: 8, r1: 30, col: '#ffe08a', w: 3 }); }
     SE.heal(); yield wt(12); this.goHome(u, 8, 0);
   }
   checkEnd() { if (!this.alive('e').length) this.result = 'win'; else if (!this.alive('p').length) this.result = 'lose'; }
@@ -768,6 +775,8 @@ class BattleScene {
       if (b.states.poison) { const d = Math.max(1, Math.round(b.mhp * 0.12)); b.hp = Math.max(0, b.hp - d); this.pop(b, d, STATES.poison.color); b.flash = 5; b.pShake = 6; this.fx.status(b.x, b.y - b.h * 0.5, STATES.poison.color); any = true; if (!b.alive) this.kill(b); }
       for (const k in b.states) { if (--b.states[k].turns <= 0) delete b.states[k]; }
     }
+    // 挑燈：整回合沒被打倒、也還能動的人，把燈芯挑亮
+    for (const b of this.party) if (b.trim && b.alive && b.canAct()) { addMana(TRIM_OIL); this.pop(b, `燈油 +${TRIM_OIL}`, COL.gold, true); this.fx.add('ring', b.x - 14, b.y - 26, { life: 16, size: 8, r1: 30, col: '#ffe08a', w: 3 }); SE.get(); any = true; }
     addMana(-mapBurn(this.o.mapId));          // 燈在燒：每回合結束消耗燈油
     this.checkEnd(); yield wt(any ? 16 : 8);
   }
@@ -836,7 +845,7 @@ class BattleScene {
     }
     shadow(ctx, b.x, b.y + 2, 14 * (1 - Math.min(0.5, b.z / 160)));
     if (b.osActive && b.alive) ell(ctx, b.x, b.y - 24, 28 + Math.sin(this.t * 0.3) * 3, 34, 'rgba(244,197,66,0.2)');
-    const hoverGuard = u.actor === b && u.cmd && u.cmd.items[u.cmd.idx].id === 'guard';
+    const hoverGuard = u.actor === b && u.cmd && u.cmd.items[u.cmd.idx].id === 'guard';      // 挑燈不擺防禦姿勢：它沒有減傷
     let pose = !b.alive ? 'down' : (b.guard && !b.mv && b.pose === 'stand') || hoverGuard ? 'guard' : b.pose; const dir = -1;
     if (pose === 'stand') pose = Math.abs(b.kb) > 2 || b.pShake > 4 ? 'hurt' : 'ready';
     if (b.vic && b.alive && Art.hasPose(b.look.art, 'victory')) pose = 'victory';

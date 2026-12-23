@@ -140,7 +140,8 @@ const ITEMS = {
   i_hp: { name: '生命露', hp: 100, rank: 1, desc: '回復 1 人生命 100' },
   i_sp: { name: '靜心茶', sp: 20, rank: 1, desc: '回復 1 人精神 20' },
   i_cure: { name: '中和劑', cure: true, rank: 1, desc: '解除 1 人的異常狀態' },
-  i_hp2: { name: '大生命露', hp: 200, rank: 2, desc: '回復 1 人生命 200' }
+  i_hp2: { name: '大生命露', hp: 200, rank: 2, desc: '回復 1 人生命 200' },
+  i_oil: { name: '燈油瓶', oil: 15, rank: 1, desc: '燈油 +15（不用選對象）' }
 };
 // 素材六系（以 Lv1 單位計數，每 4 個可視為高一階）
 const MATS = { ore: '原石', branch: '枝條', thread: '絲線', powder: '粉末', hide: '皮革', oil: '油脂' };
@@ -153,9 +154,10 @@ const RECIPES = {
   w_st1: { kind: 'weapon', mats: ['branch', 'powder'] }, w_st2: { kind: 'weapon', mats: ['branch', 'ore'] }, w_st3: { kind: 'weapon', mats: ['powder', 'ore'] },
   a_b1: { kind: 'armor', mats: ['thread', 'hide'] }, a_b2: { kind: 'armor', mats: ['thread', 'oil'] }, a_b3: { kind: 'armor', mats: ['ore', 'hide'] },
   a_a1: { kind: 'armor', mats: ['powder', 'thread'] }, a_a2: { kind: 'armor', mats: ['ore', 'oil'] }, a_a3: { kind: 'armor', mats: ['powder', 'oil'] },
-  i_hp: { kind: 'item', mats: ['branch', 'oil'] }, i_sp: { kind: 'item', mats: ['powder', 'branch'] }, i_cure: { kind: 'item', mats: ['oil', 'powder'] }, i_hp2: { kind: 'item', mats: ['branch', 'oil'] }
+  i_hp: { kind: 'item', mats: ['branch', 'oil'] }, i_sp: { kind: 'item', mats: ['powder', 'branch'] }, i_cure: { kind: 'item', mats: ['oil', 'powder'] }, i_hp2: { kind: 'item', mats: ['branch', 'oil'] },
+  i_oil: { kind: 'item', mats: ['oil', 'thread'] }       // 油脂加上一段燈芯
 };
-const RECIPE_INIT = ['w_sw1', 'w_bw1', 'w_st1', 'a_b1', 'a_a1', 'i_hp', 'i_sp', 'i_cure'];
+const RECIPE_INIT = ['w_sw1', 'w_bw1', 'w_st1', 'a_b1', 'a_a1', 'i_hp', 'i_sp', 'i_cure', 'i_oil'];
 const CRAFT_EXP_NEED = [0, 100, 300, 800, 2000, 7000];       // 製作 Lv1→6
 const CRAFT_EXP_RANK = [0, 5, 10, 20];
 
@@ -250,7 +252,8 @@ function mapOpen(id) { const m = MAPS[id]; return !m.needFlag || !!G.sys.flags[m
 // 劇情用的路人外觀
 const NPC_LOOK = { xiaoyu: { hair: '#3b2f2a', hair2: '#55443a', style: 'short', cloth: '#5f8fb0', cloth2: '#f4efe2', boots: '#3a2a22', skin: '#f6dcc6', eye: '#3b2f2a' } };
 // 潮巷的燈油店
-const OIL_SHOP = { first: 50, add: 15, cost: 30, cap: 60 };
+const OIL_SHOP = { first: 50, add: 15, cost: 30, cap: 60, bottle: 40 };      // bottle：燈油瓶的售價
+const TRIM_OIL = 6;      // 挑燈：這回合不行動，回合結束時補回的燈油
 // 地面輪廓：[[起始格, 結束格, 高度px], …]，其餘為 0。高低差 <25px 可直接走過，否則要用跳的
 function groundOf(def) { const g = new Array(ROOM_TILES).fill(0); (def || []).forEach(([a, b, h]) => { for (let i = a; i <= b; i++) g[i] = h; }); return g; }
 const MAPS = {

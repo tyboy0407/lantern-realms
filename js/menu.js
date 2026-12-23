@@ -167,7 +167,13 @@ class ItemScene {
     }
     if (Input.rep('left')) { this.tab = (this.tab + 4) % 5; this.i = 0; SE.cursor(); } if (Input.rep('right')) { this.tab = (this.tab + 1) % 5; this.i = 0; SE.cursor(); }
     const r = this.rows(); this.i = moveCursor(this.i, r.length);
-    if (Input.press('cancel')) { SE.cancel(); Scenes.pop(); } else if (Input.press('ok') && this.tab === 0 && r.length) { SE.ok(); this.pick = 0; this.msg = ''; }
+    if (Input.press('cancel')) { SE.cancel(); Scenes.pop(); } else if (Input.press('ok') && this.tab === 0 && r.length) {
+      const it = ITEMS[G.bag[this.i]];
+      if (it.oil) {          // 燈油瓶：直接倒進隊伍的燈裡，不用選人。在小屋用不到（出發時燈油會重添）
+        if (MAPS[G.loc.map].hub || G.sys.mana >= MAX_MANA) { SE.buzz(); this.msg = MAPS[G.loc.map].hub ? '在小屋用不到：出發時燈油會重新添滿' : '燈已經滿了'; }
+        else { addMana(it.oil); G.bag.splice(this.i, 1); SE.heal(); this.msg = `使用了 ${it.name}（燈油 ${G.sys.mana}）`; this.i = Math.max(0, Math.min(this.i, G.bag.length - 1)); }
+      } else { SE.ok(); this.pick = 0; this.msg = ''; }
+    }
   }
   draw(ctx) {
     dim(ctx); helpBar(ctx, this.msg || ['戰鬥道具欄（最多 8 格，整袋直接帶進戰鬥）。Z：使用', '素材：擊退敵人或在地圖上採集取得，用於製作', '已學會的配方。可在小屋的工作台製作', '庫存中的武器', '庫存中的防具與飾品'][this.tab]);

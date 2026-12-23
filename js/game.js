@@ -15,10 +15,10 @@ const mkArmor = id => ({ id, plus: 0, flv: 0, fpts: 0 });
 
 function newGame() {
   G = {
-    party: PARTY_INIT.slice(), actors: {}, gold: 50, gems: {}, bag: ['i_hp', 'i_hp', 'i_hp', 'i_hp', 'i_sp', 'i_cure'],
+    party: PARTY_INIT.slice(), actors: {}, gold: 50, gems: {}, bag: ['i_hp', 'i_hp', 'i_hp', 'i_hp', 'i_sp', 'i_cure', 'i_oil'],
     mats: {}, weapons: [], armors: [], recipes: RECIPE_INIT.slice(),
     sys: {
-      ver: 2, rank: 1, mana: 30, worth: { harbor: 999 }, glow: {}, flags: {}, mapRank: {}, cleared: {}, priv: { forge: true }, battles: 0, frames: 0,
+      ver: 3, rank: 1, mana: 30, worth: { harbor: 999 }, glow: {}, flags: {}, mapRank: {}, cleared: {}, priv: { forge: true }, battles: 0, frames: 0,
       craftLv: 1, craftExp: 0, tactics: ['combo', 'free', 'guard'], tacEquip: ['combo', 'free', 'guard'], tac: 0,
       explored: {}, chests: {}, rooms: {}, dash: true, kills: 0, tut: {}
     },
@@ -91,10 +91,15 @@ function keeperRank(world) { return G.sys.rank + 2 + KEEPER.add[keeperLevel(worl
 function glowReward(pct) { return pct * 8; }
 // 舊存檔：以前打倒潮鐘守衛會讓世界 Rank +1、頭目會大扣燈輝。換算成現在的規則
 function migrateSave() {
-  const s = G.sys; if ((s.ver || 1) >= 2) return; s.ver = 2; s.glow = s.glow || {};
-  if (!s.flags.boss_vela && s.rank > 1) s.rank = 1;
-  s.worth.harbor = Math.max(s.rank * 10, 999 - 20 * (s.kills || 0));
-  if (s.flags.boss_vela) s.glow.harbor = worthPct('harbor');
+  const s = G.sys, v = s.ver || 1;
+  if (v < 2) {
+    s.glow = s.glow || {};
+    if (!s.flags.boss_vela && s.rank > 1) s.rank = 1;
+    s.worth.harbor = Math.max(s.rank * 10, 999 - 20 * (s.kills || 0));
+    if (s.flags.boss_vela) s.glow.harbor = worthPct('harbor');
+  }
+  if (v < 3 && !G.recipes.includes('i_oil')) G.recipes.push('i_oil');      // 燈油瓶的配方一開始就會
+  s.ver = 3;
 }
 function enemyRank(mapId, enemyId) {
   const d = ENEMIES[enemyId], r = mapRank(mapId);

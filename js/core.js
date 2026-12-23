@@ -214,6 +214,22 @@ class MessageScene {
   }
 }
 // 是/否 確認
+// 多選一：opts = [{ label, go }]，最後一項通常是「離開」。取消鍵等於不選
+class ChoiceScene {
+  constructor(msg, opts) { this.msg = msg; this.opts = opts; this.i = 0; this.overlay = true; this.t = 0; }
+  update() {
+    this.t++; this.i = moveCursor(this.i, this.opts.length);
+    if (this.t < 6) return;
+    if (Input.press('ok')) { SE.ok(); Scenes.pop(); const o = this.opts[this.i]; if (o.go) o.go(); }
+    else if (Input.press('cancel')) { SE.cancel(); Scenes.pop(); }
+  }
+  draw(ctx) {
+    const lines = this.msg.split('\n'), h = 44 + lines.length * 22 + this.opts.length * 28;
+    panel(ctx, 140, 130, 360, h);
+    lines.forEach((l, k) => text(ctx, l, 320, 156 + k * 22, { size: 15, align: 'center' }));
+    drawList(ctx, 164, 150 + lines.length * 22, 312, this.opts, this.i, { rh: 28, size: 15 });
+  }
+}
 class ConfirmScene {
   constructor(msg, onYes, onNo) { this.msg = msg; this.onYes = onYes; this.onNo = onNo; this.i = 0; this.overlay = true; this.t = 0; }
   update() {

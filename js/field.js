@@ -185,11 +185,19 @@ class FieldScene {
   oilShop() {
     SE.ok(); const f = G.sys.flags, S = OIL_SHOP, x = this.shop.px;
     if (!f.ev_oilshop) { Scenes.push(new MessageScene(STORY.oilShop.first(), () => { f.ev_oilshop = true; G.sys.mana = Math.max(G.sys.mana, S.first); SE.get(); this.popAt(x, 80, '燈油添滿了', COL.gold); Save.auto(); })); return; }
-    if (G.sys.mana >= S.cap) { Scenes.push(new MessageScene(STORY.oilShop.full())); return; }
-    Scenes.push(new ConfirmScene(`添燈油嗎？（燈油 +${S.add}）\n需要星屑 ${S.cost}　持有 ${G.gold}`, () => {
-      if (G.gold < S.cost) { Scenes.push(new MessageScene(STORY.oilShop.poor())); return; }
-      G.gold -= S.cost; addMana(S.add); SE.get(); this.popAt(x, 80, `燈油 +${S.add}`, COL.gold);
-    }));
+    Scenes.push(new ChoiceScene(`燈油店　持有星屑 ${G.gold}`, [
+      { label: `添燈油（+${S.add}）`, right: `${S.cost} 星屑`, go: () => {
+        if (G.sys.mana >= S.cap) { Scenes.push(new MessageScene(STORY.oilShop.full())); return; }
+        if (G.gold < S.cost) { Scenes.push(new MessageScene(STORY.oilShop.poor())); return; }
+        G.gold -= S.cost; addMana(S.add); SE.get(); this.popAt(x, 80, `燈油 +${S.add}`, COL.gold);
+      } },
+      { label: '買燈油瓶（帶著走）', right: `${S.bottle} 星屑`, go: () => {
+        if (G.bag.length >= MAX_BAG) { Scenes.push(new MessageScene(STORY.oilShop.bagFull())); return; }
+        if (G.gold < S.bottle) { Scenes.push(new MessageScene(STORY.oilShop.poor())); return; }
+        G.gold -= S.bottle; G.bag.push('i_oil'); SE.get(); this.popAt(x, 80, '買了燈油瓶', COL.gold);
+      } },
+      { label: '離開' }
+    ]));
   }
 
   // ───────── 敵人符號 ─────────
