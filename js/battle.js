@@ -213,6 +213,8 @@ class BattleScene {
       if (e.os >= 100) { e.os = 0; e.osActive = true; this.pop(e, '燃魂！', COL.os, true); this.fx.lines(e.x, e.y - e.h / 2, '#f4c542', 10); }
       let ap = e.d.ap, n = 0; const used = {};
       if (e.d.snuff && !e.snuffed && e.hp <= e.mhp * e.d.snuff.at) { const sid = e.d.snuff.sid; e.snuffed = true; used[sid] = true; ap -= SKILLS[sid].ap || 100; this.eActs.push({ user: e, kind: 'skill', sid, target: null, n, jit: rnd(10) }); n++; }
+      // 蓄壓：壓力滿了，這一回合一定先放那一招（鍋爐守的「洩壓」）。真的放出來才歸零，被暈住的話下一回合照放
+      if (e.d.charge && (e.charge || 0) >= e.d.charge.at) { const sid = e.d.charge.sid; used[sid] = true; ap -= SKILLS[sid].ap || 100; this.eActs.push({ user: e, kind: 'skill', sid, target: null, n, jit: rnd(10) }); n++; }
       while (ap > 0 && n < 8) {
         // 同一回合不重複同一招；整個敵隊每回合只放一次全體魔法
         const opts = [['attack', e.d.rates.attack || 0]].concat(e.d.skills.filter(([id]) => !used[id] && !(allMagic && SKILLS[id].scope === 'all' && SKILLS[id].magic)));
@@ -607,6 +609,13 @@ class BattleScene {
     const st = { u, sk, sid, f, magic, weak, cx, heavy: !!f.heavy, anyHit: false };
     if (u.osActive && !u.osUsed && isAtk) { u.trailOn = 40; fx.lines(u.x, u.y - 24, '#f4c542', 8); }
     yield* this.animate(st, targets, (t, i, n) => this.strike(st, t, rolls.get(t), i, n));
+    if (u.side === 'e' && u.d.charge && sid === u.d.charge.sid) u.charge = 0;
+    // 蓄壓的招式（添煤）：壓力 +1，滿了就預告下一回合的大招
+    if (u.side === 'e' && sk.charge && u.d.charge && u.alive) {
+      const c = u.d.charge; u.charge = Math.min(c.at, (u.charge || 0) + sk.charge); const full = u.charge >= c.at;
+      this.pop(u, `${c.name} ${u.charge}/${c.at}`, full ? COL.coral : '#ffd678', true); u.flash = 6; SE.tone(full ? 140 : 110, 0.3, 'sawtooth', 0.05, full ? 260 : 120);
+      if (full) { this.say(`${u.name}的${c.name}到頂了——下一回合會${SKILLS[c.sid].name}`, 80); fx.lines(u.x, u.y - u.h / 2, '#f0806f', 12); yield wt(24); }
+    }
     // 普通攻擊命中後看準時機按 Z 可以追擊（需要「躍動的祝福」）
     if (sid === 'attack' && u.side === 'p' && G.sys.priv.leap && !cx.chain && !cx.counter && !this.auto && !this.mode && !Game.fast && st.anyHit && targets[0].alive) yield* this.selfCombo(st, targets[0]);
     if (u.side === 'p' && sk.kindle && st.anyHit && !weak) addMana(sk.kindle);   // 火魔法命中：濺出的火星補回一點燈油
@@ -879,6 +888,8 @@ class BattleScene {
     if (L <= 1) { if (b.gHp != null) gauge(ctx, bx, by, 44, 5, b.gHp / b.mhp, '#fff'); gauge(ctx, bx, by, 44, 5, b.hp / b.mhp, COL.hp, b.gHp != null ? 'rgba(0,0,0,0)' : null); }
     else if (L === 2) { const r = b.hp / b.mhp; text(ctx, r > 0.6 ? '充足' : r > 0.25 ? '一半' : '危險', b.hx, by + 3, { size: 10, bold: true, align: 'center', color: r > 0.6 ? '#8ff0a0' : r > 0.25 ? '#ffd678' : '#ff9a8a', outline: COL.navy, ow: 3 }); }
     this.drawStates(ctx, b, b.x, b.y - b.h - 10); if (b.osActive) text(ctx, '燃魂', b.hx, b.hy + 22, { size: 10, align: 'center', color: COL.os, outline: COL.navy });
+    // 蓄壓（爐壓）：爐火自己會發光，所以多暗都看得到
+    if (b.d.charge) { const c = b.d.charge, n = b.charge || 0, y = b.hy + (b.osActive ? 36 : 23), w = 30 + c.at * 12; rr(ctx, b.hx - w / 2 - 4, y - 8, w + 8, 16, 8); ctx.fillStyle = 'rgba(20,16,40,0.8)'; ctx.fill(); text(ctx, c.name, b.hx - w / 2, y, { size: 10, bold: true, color: n >= c.at ? COL.coral : '#ffd678' }); for (let i = 0; i < c.at; i++) { const px = b.hx - w / 2 + 34 + i * 12, on = i < n; ell(ctx, px, y, 4, 4, on ? (n >= c.at && Math.floor(this.rt / 8) % 2 ? '#fff3c4' : '#f0806f') : '#3a3658'); } }
     if (!G.sys.priv.sight || this.result || (this.phase !== 'input' && this.phase !== 'act')) return;
     const acts = this.plan.filter(e => e.user === b && e.st !== 2 && (e.kind === 'skill' || e.kind === 'flee')); if (!acts.length) return;
     const chips = L >= 2 ? [{ s: '？', c: '#8a86b8' }] : acts.map(e => { const sk = SKILLS[e.sid], mg = sk.type === 'magic' || !!sk.magic, c = e.kind === 'flee' ? '#c8c8e8' : mg ? '#8ab4ff' : '#ffb08a'; return { s: e.kind === 'flee' ? (L ? '？' : '逃走') : L ? (mg ? '魔法' : '物理') + '・' + (sk.scope === 'all' ? '全體' : '單體') : sk.name, c, now: e.st === 1 }; });

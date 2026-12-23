@@ -146,6 +146,65 @@ function drawEnemy(ctx, kind, x, y, o) {
       ctx.strokeStyle = '#33435a'; ctx.lineWidth = 4; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(9, -24 + sw); ctx.lineTo(16, -9 + sw * 2); ctx.stroke(); ell(ctx, 16, -8 + sw * 2, 2.6, 2.6, '#9fb0c4');
       break;
     }
+    case 'cough': {       // 咳影：外環的工人。駝著背，摀著嘴，咳出來的是煤灰
+      const sw = Math.sin(t * 0.08) * 1.5, c = Math.sin(t * 0.21) > 0.55 ? 2 : 0;
+      ctx.translate(c, 0);
+      ctx.fillStyle = '#4a4640'; ctx.beginPath(); ctx.moveTo(-11, 0); ctx.quadraticCurveTo(-18, -22, -8, -36 + sw); ctx.quadraticCurveTo(4, -44 + sw, 13, -34 + sw); ctx.quadraticCurveTo(14, -16, 10, 0); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = '#6b6258'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-6, -32 + sw); ctx.lineTo(-3, -6); ctx.moveTo(6, -34 + sw); ctx.lineTo(7, -6); ctx.stroke();
+      ell(ctx, 10, -40 + sw, 8, 8, '#3a3632'); ctx.fillStyle = '#5c5248'; ctx.beginPath(); ctx.ellipse(11, -46 + sw, 9, 3.5, 0.1, 0, 7); ctx.fill(); ctx.fillRect(12, -47 + sw, 10, 2.5);
+      ell(ctx, 14, -40 + sw, 2.2, 2.6, '#ffd9a0');
+      ctx.strokeStyle = '#3a3632'; ctx.lineWidth = 4; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(6, -27 + sw); ctx.lineTo(16, -34 + sw); ctx.stroke();
+      for (let i = 0; i < 4; i++) { const u = (t * 0.02 + i * 0.25) % 1; ell(ctx, 20 + u * 18, -36 + sw - u * 10 + Math.sin(i * 2 + t * 0.05) * 2, 2 + u * 4, 2 + u * 3, `rgba(40,36,34,${0.5 * (1 - u)})`); }
+      break;
+    }
+    case 'geardog': {     // 齒輪犬：工廠的看門人。肩上的齒輪一直在轉
+      const run = Math.sin(t * 0.3) * 3;
+      [[-15, run], [-7, -run], [8, -run], [15, run]].forEach(([lx, o]) => { ctx.fillStyle = '#474b58'; ctx.fillRect(lx - 2, -12, 4, 12 - Math.max(0, o)); });
+      ctx.strokeStyle = '#8a8f9c'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-20, -22); for (let i = 1; i <= 5; i++) ctx.lineTo(-20 - i * 3, -22 - i * 2 + (i % 2 ? 3 : -3)); ctx.stroke();
+      ctx.fillStyle = '#7a8090'; rr(ctx, -20, -26, 38, 16, 7); ctx.fill();
+      ctx.fillStyle = '#8a5a3a'; ctx.fillRect(-14, -26, 4, 16); ctx.fillRect(5, -26, 4, 16);
+      ctx.save(); ctx.translate(-4, -23); ctx.rotate(t * 0.1); ctx.fillStyle = '#c9a35a'; for (let i = 0; i < 8; i++) { ctx.rotate(Math.PI / 4); ctx.fillRect(-2, -10, 4, 5); } ell(ctx, 0, 0, 7, 7, '#c9a35a'); ell(ctx, 0, 0, 3, 3, '#3a3530'); ctx.restore();
+      ctx.fillStyle = '#565b68'; ctx.beginPath(); ctx.moveTo(15, -33); ctx.lineTo(18, -43); ctx.lineTo(23, -33); ctx.fill();
+      ctx.fillStyle = '#6a7080'; rr(ctx, 13, -35, 18, 15, 5); ctx.fill(); ctx.fillStyle = '#565b68'; rr(ctx, 26, -29, 12, 8, 3); ctx.fill();
+      { const jaw = 1.5 + Math.sin(t * 0.15) * 1.5; ctx.fillStyle = '#474b58'; rr(ctx, 24, -20 + jaw, 13, 4, 2); ctx.fill(); ctx.fillStyle = '#e8e2d0'; for (let i = 0; i < 3; i++) ctx.fillRect(27 + i * 3.5, -21 + jaw, 2, 2); }
+      ell(ctx, 24, -29, 5, 5, 'rgba(255,138,90,0.25)'); ell(ctx, 24, -29, 2.6, 2.6, '#ff8a5a');
+      break;
+    }
+    case 'fluecrow': {    // 煙囪鴉：掃煙囪的工人。腳上還綁著一段繩子
+      ctx.translate(0, -14 + bob); const fl = Math.sin(t * 0.28);
+      for (let i = 0; i < 3; i++) { const u = (t * 0.03 + i / 3) % 1; ell(ctx, -14 - u * 16, 4 + u * 8, 1.5 + u * 2.5, 1.5 + u * 2.5, `rgba(30,28,30,${0.45 * (1 - u)})`); }
+      ctx.strokeStyle = '#b8a27a'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(0, 6); ctx.quadraticCurveTo(-3, 12, 2 + Math.sin(t * 0.1) * 2, 18); ctx.stroke();
+      ctx.fillStyle = '#26232e'; ctx.beginPath(); ctx.moveTo(-4, -4); ctx.quadraticCurveTo(-22, -16 - fl * 14, -30, -2 - fl * 10); ctx.quadraticCurveTo(-16, -2, -4, 4); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(-10, 0); ctx.lineTo(-23, 5); ctx.lineTo(-21, -2); ctx.fill();
+      ctx.fillStyle = '#34303e'; ctx.beginPath(); ctx.ellipse(0, 0, 12, 8, -0.2, 0, 7); ctx.fill();
+      ctx.fillStyle = '#26232e'; ctx.beginPath(); ctx.moveTo(2, -4); ctx.quadraticCurveTo(10, -22 - fl * 12, 22, -14 - fl * 12); ctx.quadraticCurveTo(12, -4, 4, 4); ctx.fill();
+      ell(ctx, 11, -6, 6.5, 6, '#34303e'); ctx.fillStyle = '#c9a35a'; ctx.beginPath(); ctx.moveTo(16, -8); ctx.lineTo(25, -5); ctx.lineTo(16, -3); ctx.fill();
+      ell(ctx, 13, -7, 1.8, 1.8, '#ffd678');
+      break;
+    }
+    case 'boiler': {      // 鍋爐守：全身是鍋爐的巨漢，到死都在添煤
+      const br = Math.sin(t * 0.06) * 1.5, glow = 0.55 + 0.25 * Math.sin(t * 0.13), arm = Math.sin(t * 0.07) * 4;
+      ctx.fillStyle = '#3a3440'; rr(ctx, -30, -22, 20, 22, 5); ctx.fill(); rr(ctx, 10, -22, 20, 22, 5); ctx.fill();
+      ctx.fillStyle = '#4a4450'; ctx.fillRect(-38, -128 + br, 12, 60); ctx.fillStyle = '#2e2a34'; ctx.fillRect(-41, -132 + br, 18, 6);
+      for (let i = 0; i < 4; i++) { const u = (t * 0.012 + i / 4) % 1; ell(ctx, -32 - u * 14, -136 + br - u * 40, 6 + u * 10, 5 + u * 8, `rgba(60,56,60,${0.5 * (1 - u)})`); }
+      ctx.strokeStyle = '#4a3c38'; ctx.lineWidth = 13; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(-40, -92 + br); ctx.lineTo(-48, -60 + br); ctx.stroke();
+      { const g = ctx.createLinearGradient(-44, 0, 44, 0); g.addColorStop(0, '#5a4a44'); g.addColorStop(0.5, '#8a6e5a'); g.addColorStop(1, '#4a3c38'); ctx.fillStyle = g; rr(ctx, -44, -104 + br, 88, 86, 26); ctx.fill(); }
+      ctx.strokeStyle = '#3a2e2a'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(-42, -80 + br); ctx.lineTo(42, -80 + br); ctx.moveTo(-42, -36 + br); ctx.lineTo(42, -36 + br); ctx.stroke();
+      for (let i = 0; i < 7; i++) { ell(ctx, -36 + i * 12, -80 + br, 1.8, 1.8, '#c9a35a'); ell(ctx, -36 + i * 12, -36 + br, 1.8, 1.8, '#c9a35a'); }
+      ell(ctx, 9, -57 + br, 32, 26, `rgba(255,150,70,${0.18 * glow})`); ctx.fillStyle = '#2a2024'; rr(ctx, -8, -71 + br, 34, 27, 6); ctx.fill();
+      ctx.fillStyle = `rgba(255,${Math.round(130 + 60 * glow)},60,${0.75 + 0.25 * glow})`; rr(ctx, -4, -67 + br, 26, 19, 4); ctx.fill();
+      ctx.strokeStyle = '#2a2024'; ctx.lineWidth = 2; for (let i = 1; i < 4; i++) { ctx.beginPath(); ctx.moveTo(-4 + i * 6.5, -67 + br); ctx.lineTo(-4 + i * 6.5, -48 + br); ctx.stroke(); }
+      ell(ctx, -26, -58 + br, 8, 8, '#e8e2d0'); ctx.strokeStyle = '#3a2e2a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(-26, -58 + br, 8, 0, 7); ctx.stroke();
+      ctx.strokeStyle = '#c0392b'; ctx.beginPath(); ctx.moveTo(-26, -58 + br); ctx.lineTo(-26 + Math.cos(-2.4 + glow * 1.6) * 6, -58 + br + Math.sin(-2.4 + glow * 1.6) * 6); ctx.stroke();
+      ell(ctx, 6, -114 + br, 13, 12, '#3a3440'); ctx.fillStyle = '#5c5248'; ctx.beginPath(); ctx.ellipse(8, -123 + br, 14, 5, 0.05, 0, 7); ctx.fill(); ctx.fillRect(10, -125 + br, 16, 3);
+      ell(ctx, 10, -114 + br, 3, 3.4, '#ffb070'); ell(ctx, 17, -114 + br, 2.4, 3, '#ffb070');
+      ctx.strokeStyle = '#4a3c38'; ctx.lineWidth = 13; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(38, -92 + br); ctx.lineTo(54, -62 + br + arm); ctx.stroke();
+      ctx.save(); ctx.translate(54, -60 + br + arm); ctx.rotate(-0.5 + Math.sin(t * 0.07) * 0.12);
+      ctx.strokeStyle = '#8a6a4a'; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(-10, -34); ctx.lineTo(8, 36); ctx.stroke();
+      ctx.fillStyle = '#9aa0ac'; ctx.beginPath(); ctx.moveTo(0, 34); ctx.lineTo(20, 36); ctx.lineTo(22, 56); ctx.quadraticCurveTo(10, 64, -2, 54); ctx.closePath(); ctx.fill(); ell(ctx, 10, 46, 6, 4, '#2a2428');
+      ctx.restore();
+      break;
+    }
     case 'lampgran': {    // 提著熄掉的燈籠找人的老婦人
       const br = Math.sin(t * 0.07) * 1.5, sw = Math.sin(t * 0.05) * 0.12;
       for (let i = 0; i < 6; i++) ell(ctx, -30 + i * 12, -3 + Math.sin(t * 0.09 + i) * 2, 12, 6, 'rgba(58,50,92,0.6)');
@@ -182,7 +241,7 @@ function drawEnemy(ctx, kind, x, y, o) {
   }
   ctx.restore();
 }
-const ENEMY_H = { blob: 30, crane: 34, moth: 36, anchor: 40, mist: 38, crab: 26, lucky: 30, netman: 48, bell: 116, lampgran: 104, vela: 84 };
+const ENEMY_H = { blob: 30, crane: 34, moth: 36, anchor: 40, mist: 38, crab: 26, lucky: 30, netman: 48, cough: 48, geardog: 44, fluecrow: 40, bell: 116, lampgran: 104, boiler: 134, vela: 84 };
 // 區域燈（街燈）。lit = 已經點亮
 function drawLampPost(ctx, x, y, lit, t) {
   ctx.fillStyle = '#2a2440'; ctx.fillRect(x - 3, y - 118, 6, 118); rr(ctx, x - 11, y - 8, 22, 8, 3); ctx.fill(); ctx.fillRect(x - 3, y - 120, 22, 4);
@@ -198,6 +257,31 @@ function drawOilStall(ctx, x, y, t) {
   ['#f4c542', '#e6a04e', '#f4c542', '#fbf3dc'].forEach((c, i) => { const jx = x - 38 + i * 24; ell(ctx, jx, y - 52, 13, 13, 'rgba(255,214,120,0.10)'); ctx.fillStyle = c; rr(ctx, jx - 7, y - 60, 14, 20, 5); ctx.fill(); ctx.fillStyle = '#5a4636'; ctx.fillRect(jx - 4, y - 64, 8, 5); });
   ell(ctx, x, y - 132, 26, 26, `rgba(255,214,120,${0.14 + Math.sin(t * 0.08) * 0.04})`); ctx.fillStyle = '#ffd678'; rr(ctx, x - 7, y - 142, 14, 20, 5); ctx.fill();
   panel(ctx, x - 26, y - 92, 52, 20, { r: 5 }); text(ctx, '燈油', x, y - 82, { size: 12, align: 'center', bold: true, color: COL.gold });
+}
+// 煤鐘城的燈油街：湯攤、燈油攤、雜貨攤排成一排，上面掛滿油燈（x = 燈油攤的位置）
+function drawStreet(ctx, x, y, t) {
+  for (let i = -3; i <= 3; i++) { const lx = x + i * 74 + 37, ly = y - 168 + Math.abs(i) * 3; ell(ctx, lx, ly, 20, 20, `rgba(255,214,120,${0.13 + Math.sin(t * 0.06 + i) * 0.03})`); ctx.fillStyle = ['#f4c542', '#f0a060', '#fbf3dc'][(i + 6) % 3]; rr(ctx, lx - 5, ly - 7, 10, 14, 4); ctx.fill(); ctx.fillStyle = '#3a2a36'; ctx.fillRect(lx - 3, ly - 10, 6, 3); }
+  ctx.strokeStyle = '#2a2030'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x - 190, y - 176); ctx.quadraticCurveTo(x + 37, y - 150, x + 264, y - 176); ctx.stroke();
+  // 湯攤
+  { const sx = x - 150; ctx.fillStyle = '#5a4034'; ctx.fillRect(sx - 44, y - 32, 88, 32); ctx.fillStyle = '#7a5a3e'; ctx.fillRect(sx - 48, y - 38, 96, 8);
+    ctx.fillStyle = '#3a2a36'; ctx.fillRect(sx - 46, y - 104, 4, 68); ctx.fillRect(sx + 42, y - 104, 4, 68);
+    for (let i = 0; i < 5; i++) { ctx.fillStyle = i % 2 ? '#f4efe2' : '#c0503e'; ctx.beginPath(); ctx.moveTo(sx - 50 + i * 20, y - 108); ctx.lineTo(sx - 30 + i * 20, y - 108); ctx.lineTo(sx - 32 + i * 20, y - 92); ctx.lineTo(sx - 48 + i * 20, y - 92); ctx.closePath(); ctx.fill(); }
+    ctx.fillStyle = '#2e2a34'; rr(ctx, sx - 20, y - 58, 40, 22, 8); ctx.fill(); ctx.fillStyle = '#e8c88a'; ctx.beginPath(); ctx.ellipse(sx, y - 57, 17, 4, 0, 0, 7); ctx.fill();
+    for (let i = 0; i < 3; i++) { const u = (t * 0.015 + i / 3) % 1; ell(ctx, sx - 8 + i * 8 + Math.sin(t * 0.05 + i) * 3, y - 62 - u * 30, 4 + u * 5, 3 + u * 4, `rgba(255,250,235,${0.32 * (1 - u)})`); }
+    panel(ctx, sx - 22, y - 88, 44, 20, { r: 5 }); text(ctx, '熱湯', sx, y - 78, { size: 12, align: 'center', bold: true, color: COL.gold }); }
+  // 雜貨攤（裝飾）
+  { const sx = x + 190; ctx.fillStyle = '#463a4e'; ctx.fillRect(sx - 40, y - 30, 80, 30); ctx.fillStyle = '#6e5a70'; ctx.fillRect(sx - 44, y - 36, 88, 8);
+    ctx.fillStyle = '#3a2a36'; ctx.fillRect(sx - 42, y - 100, 4, 66); ctx.fillRect(sx + 38, y - 100, 4, 66);
+    for (let i = 0; i < 4; i++) { ctx.fillStyle = i % 2 ? '#f4efe2' : '#5fa8a0'; ctx.beginPath(); ctx.moveTo(sx - 44 + i * 22, y - 104); ctx.lineTo(sx - 22 + i * 22, y - 104); ctx.lineTo(sx - 24 + i * 22, y - 88); ctx.lineTo(sx - 42 + i * 22, y - 88); ctx.closePath(); ctx.fill(); }
+    ['#9aa6b8', '#c9a35a', '#d98a6a', '#8fb8a0'].forEach((c, i) => { ctx.fillStyle = c; rr(ctx, sx - 34 + i * 18, y - 50 - (i % 2) * 4, 12, 14 + (i % 2) * 4, 3); ctx.fill(); }); }
+  drawOilStall(ctx, x, y, t);
+}
+// 煙霧房間：整個畫面是濃煙，只在主角身邊留一小圈看得見的地方。a = 濃度 0–1
+function drawSmoke(ctx, cx, cy, t, a) {
+  const g = ctx.createRadialGradient(cx, cy, 58, cx, cy, 170); g.addColorStop(0, 'rgba(72,66,56,0)'); g.addColorStop(0.55, `rgba(72,66,56,${0.78 * a})`); g.addColorStop(1, `rgba(66,60,52,${0.95 * a})`);
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  const R = srand(53);
+  for (let i = 0; i < 16; i++) { const bx = R() * (W + 240), by = 60 + R() * 300, sp = 0.12 + R() * 0.25, r = 46 + R() * 50, x = ((bx + t * sp) % (W + 240)) - 120, d = Math.hypot(x - cx, by - cy); if (d < 110) continue; ell(ctx, x, by + Math.sin(t * 0.01 + i) * 8, r, r * 0.5, `rgba(150,140,118,${0.10 * a})`); }
 }
 // 全黑頁面上的插圖（MessageScene 的 pic）
 const PICS = {
@@ -259,6 +343,41 @@ function drawBackdrop(ctx, theme, camX, seed) {
     }
     for (let i = -1; i < 5; i++) { const px = i * 240 - (camX * 0.55) % 240; ctx.strokeStyle = '#1c1630'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(px, 30); ctx.quadraticCurveTo(px + 120, 78, px + 240, 30); ctx.stroke(); for (let n = 1; n < 6; n++) { const u = n / 6, lx = px + 240 * u, ly = 30 + 48 * 2 * u * (1 - u) + 6; if (lit) ell(ctx, lx, ly, 11, 11, 'rgba(255,220,150,0.18)'); ctx.fillStyle = lit ? ['#f4c542', '#f0806f', '#7fd6c8', '#fbf3dc'][(n + i + 8) % 4] : '#4a4666'; rr(ctx, lx - 5, ly - 6, 10, 12, 4); ctx.fill(); } }
     floorBand(ctx, camX, '#6d6787', '#57526f', '#3f3a56', 56);
+  } else if (theme === 'coal' || theme === 'coalst') {
+    // 煤鐘城外環：全遊戲最髒的天空。遠處是熔爐之塔的光，照不到這裡。coalst 是燈油街（近景換成亮著燈的店面）
+    const street = theme === 'coalst', lit = typeof G !== 'undefined' && G && G.sys.flags.boss_boiler;
+    const g = ctx.createLinearGradient(0, 0, 0, 284); g.addColorStop(0, '#2a2622'); g.addColorStop(0.55, '#4f4436'); g.addColorStop(1, '#8a6a44'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, 284);
+    // 熔爐之塔與它的光
+    { const tx = 520 - camX / 18; const hg = ctx.createRadialGradient(tx, 150, 10, tx, 150, 260); hg.addColorStop(0, 'rgba(255,196,110,0.50)'); hg.addColorStop(0.4, 'rgba(255,170,90,0.16)'); hg.addColorStop(1, 'rgba(255,170,90,0)'); ctx.fillStyle = hg; ctx.fillRect(0, 0, W, 284);
+      ctx.fillStyle = '#3a2f2a'; ctx.beginPath(); ctx.moveTo(tx - 26, 262); ctx.lineTo(tx - 16, 96); ctx.lineTo(tx + 16, 96); ctx.lineTo(tx + 26, 262); ctx.fill(); ctx.fillRect(tx - 22, 84, 44, 14);
+      ell(ctx, tx, 74, 30, 30, 'rgba(255,220,150,0.30)'); ell(ctx, tx, 74, 13, 15, '#ffe9b0'); for (let i = 0; i < 5; i++) { ctx.fillStyle = '#ffd98a'; ctx.fillRect(tx - 6, 116 + i * 28, 12, 6); } }
+    // 遠處的煙囪和煙
+    for (let i = 0; i < 8; i++) { const bx = i * 150 + R() * 70 - camX / 9 - 60, bh = 80 + R() * 90, bw = 14 + R() * 10; ctx.fillStyle = '#332c28'; ctx.fillRect(bx, 262 - bh, bw, bh); ctx.fillRect(bx - 3, 262 - bh, bw + 6, 5);
+      for (let k = 0; k < 4; k++) { const u = (Game.frame * 0.004 + k / 4 + i * 0.13) % 1; ell(ctx, bx + bw / 2 - u * 46, 256 - bh - u * 60, 10 + u * 22, 7 + u * 14, `rgba(58,52,46,${0.55 * (1 - u)})`); } }
+    ctx.fillStyle = '#2c2622'; for (let i = 0; i < 10; i++) { const bx = i * 120 + R() * 40 - camX / 6 - 70, bh = 36 + R() * 50; ctx.fillRect(bx, 262 - bh, 96, bh + 22); }
+    // 近景
+    for (let i = -1; i < 5; i++) {
+      const sx = i * 230 - (camX * 0.8) % 230, k = ((i + Math.floor(camX * 0.8 / 230)) % 3 + 3) % 3;
+      if (street) {      // 燈油街：亮著燈的店面
+        ctx.fillStyle = '#5a4638'; ctx.fillRect(sx + 6, 104, 218, 180); ctx.fillStyle = '#7a4a34'; ctx.beginPath(); ctx.moveTo(sx - 4, 108); ctx.lineTo(sx + 234, 108); ctx.lineTo(sx + 216, 82); ctx.lineTo(sx + 14, 82); ctx.closePath(); ctx.fill();
+        [30, 96, 162].forEach(wx => { ell(ctx, sx + wx + 18, 150, 34, 32, 'rgba(255,214,120,0.12)'); ctx.fillStyle = '#ffd98a'; rr(ctx, sx + wx, 128, 36, 44, 4); ctx.fill(); ctx.strokeStyle = '#3a2a26'; ctx.lineWidth = 3; ctx.stroke(); ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(sx + wx + 18, 128); ctx.lineTo(sx + wx + 18, 172); ctx.moveTo(sx + wx, 150); ctx.lineTo(sx + wx + 36, 150); ctx.stroke(); });
+        ctx.fillStyle = '#4a382e'; ctx.fillRect(sx + 6, 196, 218, 88);
+      } else if (k === 2) {      // 輸送帶
+        ctx.fillStyle = '#3a342e'; ctx.fillRect(sx + 20, 150, 8, 134); ctx.fillRect(sx + 196, 190, 8, 94);
+        ctx.strokeStyle = '#4a433c'; ctx.lineWidth = 12; ctx.beginPath(); ctx.moveTo(sx + 10, 150); ctx.lineTo(sx + 214, 190); ctx.stroke(); ctx.strokeStyle = '#2a2622'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(sx + 10, 144); ctx.lineTo(sx + 214, 184); ctx.stroke();
+        for (let n = 0; n < 5; n++) { const u = ((Game.frame * 0.004 + n / 5) % 1), cx2 = sx + 10 + u * 204, cy2 = 144 + u * 40 - 6; ctx.fillStyle = '#1c1a1a'; rr(ctx, cx2 - 7, cy2 - 5, 14, 9, 3); ctx.fill(); }
+      } else {      // 半塌的工人宿舍：外環燈點亮以前窗戶是黑的
+        const h = k ? 150 : 120; ctx.fillStyle = '#4a3f38'; ctx.fillRect(sx + 10, 284 - h - 40, 200, h + 40);
+        ctx.fillStyle = '#3a312c'; ctx.beginPath(); ctx.moveTo(sx + 10, 284 - h - 40); ctx.lineTo(sx + 70, 284 - h - 58); ctx.lineTo(sx + 96, 284 - h - 34); ctx.lineTo(sx + 150, 284 - h - 52); ctx.lineTo(sx + 210, 284 - h - 40); ctx.lineTo(sx + 210, 284 - h - 28); ctx.lineTo(sx + 10, 284 - h - 28); ctx.fill();
+        ctx.strokeStyle = 'rgba(20,16,14,0.3)'; ctx.lineWidth = 1; for (let yy = 284 - h - 20; yy < 284; yy += 12) { ctx.beginPath(); ctx.moveTo(sx + 10, yy); ctx.lineTo(sx + 210, yy); ctx.stroke(); }
+        for (let r2 = 0; r2 < 2; r2++) for (let c = 0; c < 4; c++) { const wx = sx + 26 + c * 46, wy = 284 - h - 10 + r2 * 54, on = lit && ((c + r2 + i + 8) % 3 !== 0); if (on) ell(ctx, wx + 12, wy + 14, 22, 20, 'rgba(255,214,120,0.10)'); ctx.fillStyle = on ? '#ffd98a' : '#1f1b1a'; rr(ctx, wx, wy, 24, 28, 3); ctx.fill(); ctx.strokeStyle = '#2a2420'; ctx.lineWidth = 2; ctx.stroke(); }
+      }
+    }
+    // 壞掉的路燈（外環燈點亮後會亮）
+    if (!street) for (let i = -1; i < 4; i++) { const lx = i * 300 + 150 - (camX * 0.8) % 300; ctx.fillStyle = '#26211e'; ctx.fillRect(lx - 2, 170, 4, 114); ctx.fillRect(lx - 2, 168, 18, 4); if (lit) ell(ctx, lx + 14, 182, 26, 26, 'rgba(255,214,120,0.16)'); ctx.fillStyle = lit ? '#ffd678' : '#4a443e'; rr(ctx, lx + 8, 172, 12, 16, 4); ctx.fill(); }
+    // 一層薄薄的煙
+    for (let i = 0; i < 6; i++) { const x0 = ((R() * 900 + Game.frame * (0.1 + R() * 0.12) - camX * 0.3) % 860 + 860) % 860 - 110, y0 = 120 + R() * 140; ell(ctx, x0, y0, 90 + R() * 60, 14 + R() * 10, `rgba(120,108,90,${street ? 0.05 : 0.10})`); }
+    floorBand(ctx, camX, street ? '#8a735e' : '#6a6058', street ? '#74604e' : '#564d46', '#3a332e', 52);
   } else if (theme === 'tower') {
     const g = ctx.createLinearGradient(0, 0, 0, 284); g.addColorStop(0, '#2c2442'); g.addColorStop(1, '#5a4672'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, 284);
     ctx.strokeStyle = 'rgba(20,14,36,0.35)'; ctx.lineWidth = 1; for (let r = 0; r < 12; r++) { const yy = r * 24; ctx.beginPath(); ctx.moveTo(0, yy); ctx.lineTo(W, yy); ctx.stroke(); for (let c = -1; c < 12; c++) { const xx = c * 64 + (r % 2) * 32 - (camX * 0.8) % 64; ctx.beginPath(); ctx.moveTo(xx, yy); ctx.lineTo(xx, yy + 24); ctx.stroke(); } }
@@ -286,7 +405,7 @@ function floorBand(ctx, camX, c1, c2, c3, plank) {
 }
 // 高起的地面（木箱/石台）。g = 30 格高度陣列
 function drawBlocks(ctx, g, camX, theme) {
-  const pal = { tower: ['#a69cc0', '#6f6788', '#4c4660'], alley: ['#b8684e', '#5d5378', '#3a3254'] }[theme] || ['#d0a878', '#a07850', '#6e5038'], top = pal[0], side = pal[1], line = pal[2];
+  const pal = { tower: ['#a69cc0', '#6f6788', '#4c4660'], alley: ['#b8684e', '#5d5378', '#3a3254'], coal: ['#8a7f70', '#5a5048', '#36302c'], coalst: ['#a08468', '#6a5646', '#3a302a'] }[theme] || ['#d0a878', '#a07850', '#6e5038'], top = pal[0], side = pal[1], line = pal[2];
   for (let i = 0; i < g.length; i++) {
     const h = g[i]; if (!h) continue; const x = i * TILE - camX; if (x < -TILE || x > W) continue;
     ctx.fillStyle = side; ctx.fillRect(x, GROUND_Y - h, TILE, h + 10);

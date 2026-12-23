@@ -54,20 +54,32 @@ class MainMenu {
 }
 
 class MapSelectScene {
-  constructor() { this.overlay = true; this.list = ['hub'].concat(WORLDS.harbor.maps.filter(mapOpen)); this.i = Math.max(0, this.list.indexOf(G.loc.map)); }
+  // 開放的燈境不只一座時，←→ 切換。預設停在上次出發的那一座；新的燈境剛開放時停在新的
+  constructor() {
+    this.overlay = true; this.worlds = Object.keys(WORLDS).filter(worldOpen);
+    const here = MAPS[G.loc.map], cur = here.hub ? (this.worlds.includes(G.sys.world) ? G.sys.world : this.worlds[this.worlds.length - 1]) : here.world;
+    this.w = Math.max(0, this.worlds.indexOf(cur)); this.setWorld(); this.i = Math.max(0, this.list.indexOf(G.loc.map));
+  }
+  get world() { return this.worlds[this.w]; }
+  setWorld() { this.list = ['hub'].concat(WORLDS[this.world].maps.filter(mapOpen)); this.i = Math.min(this.list.length - 1, 1); }
   update() {
     this.i = moveCursor(this.i, this.list.length);
+    if (this.worlds.length > 1) { const d = Input.press('left') ? -1 : Input.press('right') ? 1 : 0; if (d) { SE.cursor(); this.w = (this.w + d + this.worlds.length) % this.worlds.length; this.setWorld(); } }
     if (Input.press('cancel')) { SE.cancel(); Scenes.pop(); return; }
-    if (Input.press('ok')) { SE.ok(); const id = this.list[this.i], m = MAPS[id]; recoverAll(); if (!m.hub) G.sys.mana = Math.min(MAX_MANA, m.manaBase + rnd(9)); Scenes.stack = [Field]; Field.mapId = null; Field.loadRoom(id, m.entrance, m.hub ? 20 : 26, -1); }
+    if (Input.press('ok')) { SE.ok(); const id = this.list[this.i], m = MAPS[id]; recoverAll(); if (!m.hub) { G.sys.mana = Math.min(MAX_MANA, m.manaBase + rnd(9)); G.sys.world = m.world; } Scenes.stack = [Field]; Field.mapId = null; Field.loadRoom(id, m.entrance, m.hub ? 20 : 26, -1); }
   }
   draw(ctx) {
-    dim(ctx); helpBar(ctx, '選擇目的地。出發時全員回復，燈油也會重新添到該地圖的起始量。');
-    const w = WORLDS.harbor; panel(ctx, 14, 48, 612, 92);
-    text(ctx, w.name, 36, 76, { size: 24, bold: true, color: COL.coral }); text(ctx, `掌燈人：${w.keeper}　星燈：${w.lantern}`, 36, 108, { size: 12, color: COL.dim });
-    text(ctx, '燈輝（世界的價值）', 300, 70, { size: 11, color: COL.gold }); gauge(ctx, 300, 82, 200, 10, G.sys.worth.harbor / 999, COL.gold); text(ctx, worthPct('harbor') + '%', 610, 86, { size: 18, bold: true, align: 'right' });
+    const many = this.worlds.length > 1, wid = this.world, w = WORLDS[wid], kb = w.boss;
+    dim(ctx); helpBar(ctx, (many ? '←→ 切換燈境。' : '選擇目的地。') + '出發時全員回復，燈油也會重新添到該地圖的起始量。');
+    panel(ctx, 14, 48, 612, 92);
+    text(ctx, (many ? '◀ ' : '') + w.name + (many ? ' ▶' : ''), 36, 76, { size: 24, bold: true, color: w.color || COL.coral }); text(ctx, `掌燈人：${w.keeper}　星燈：${w.lantern}`, 36, 108, { size: 12, color: COL.dim });
+    if (many) text(ctx, `${this.w + 1} / ${this.worlds.length}`, 36, 128, { size: 10, color: COL.dim });
+    text(ctx, '燈輝（世界的價值）', 300, 70, { size: 11, color: COL.gold }); gauge(ctx, 300, 82, 200, 10, G.sys.worth[wid] / 999, COL.gold); text(ctx, worthPct(wid) + '%', 610, 86, { size: 18, bold: true, align: 'right' });
     ctx.fillStyle = COL.navy; [25, 50, 75].forEach(p => ctx.fillRect(300 + p * 2 - 1, 80, 2, 14));          // 四段的分界
-    { const lv = keeperLevel('harbor'), done = G.sys.flags.boss_vela; text(ctx, done ? '掌燈人已擊敗' : '掌燈人：', 300, 114, { size: 13, color: '#ffb0a0' }); if (!done) { text(ctx, KEEPER.names[lv], 358, 114, { size: 14, bold: true, color: KEEPER.col[lv] }); text(ctx, lv ? `再擊退 ${Math.ceil((G.sys.worth.harbor - KEEPER.min[lv] * 10 + 1) / 20)} 隻會變弱` : '已經是最弱', 400, 114, { size: 11, color: COL.dim }); } }
-    text(ctx, G.sys.flags.boss_vela ? `點亮時的燈輝 ${G.sys.glow && G.sys.glow.harbor != null ? G.sys.glow.harbor : '—'}%` : '燈輝越低，掌燈人越弱；但點亮時港口也越暗、星屑越少', 610, 130, { size: 10, align: 'right', color: COL.dim });
+    if (kb) {
+      const lv = keeperLevel(wid), done = G.sys.flags['boss_' + kb]; text(ctx, done ? '掌燈人已擊敗' : '掌燈人：', 300, 114, { size: 13, color: '#ffb0a0' }); if (!done) { text(ctx, KEEPER.names[lv], 358, 114, { size: 14, bold: true, color: KEEPER.col[lv] }); text(ctx, lv ? `再擊退 ${Math.ceil((G.sys.worth[wid] - KEEPER.min[lv] * 10 + 1) / 20)} 隻會變弱` : '已經是最弱', 400, 114, { size: 11, color: COL.dim }); }
+      text(ctx, done ? `點亮時的燈輝 ${G.sys.glow && G.sys.glow[wid] != null ? G.sys.glow[wid] : '—'}%` : '燈輝越低，掌燈人越弱；但點亮時港口也越暗、星屑越少', 610, 130, { size: 10, align: 'right', color: COL.dim });
+    } else { text(ctx, w.note || '', 300, 114, { size: 13, color: '#ffb0a0' }); text(ctx, '打倒的怪物越多，這一帶的燈輝越低', 610, 130, { size: 10, align: 'right', color: COL.dim }); }
     panel(ctx, 14, 150, 300, 200);
     drawList(ctx, 36, 164, 264, this.list.map(id => { const m = MAPS[id]; return { label: (G.sys.cleared[id] ? '✓ ' : '　') + m.name, right: m.hub ? '據點' : `敵Rank ${mapRank(id) + 1}` }; }), this.i, { rh: 28, size: 16 });
     const m = MAPS[this.list[this.i]]; panel(ctx, 326, 150, 300, 200);

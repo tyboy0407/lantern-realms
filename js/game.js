@@ -18,7 +18,7 @@ function newGame() {
     party: PARTY_INIT.slice(), actors: {}, gold: 50, gems: {}, bag: ['i_hp', 'i_hp', 'i_hp', 'i_hp', 'i_sp', 'i_cure', 'i_oil'],
     mats: {}, weapons: [], armors: [], recipes: RECIPE_INIT.slice(),
     sys: {
-      ver: 3, rank: 1, mana: 30, worth: { harbor: 999 }, glow: {}, flags: {}, mapRank: {}, cleared: {}, priv: { forge: true }, battles: 0, frames: 0,
+      ver: 4, rank: 1, mana: 30, worth: { harbor: 999, coal: 999 }, glow: {}, flags: {}, mapRank: {}, cleared: {}, priv: { forge: true }, battles: 0, frames: 0,
       craftLv: 1, craftExp: 0, tactics: ['combo', 'free', 'guard'], tacEquip: ['combo', 'free', 'guard'], tac: 0,
       explored: {}, chests: {}, rooms: {}, dash: true, kills: 0, tut: {}
     },
@@ -41,8 +41,39 @@ function newGame() {
 // 夥伴加入隊伍。已經被隊上其他人裝著的晶石不會重複裝（還沒加入的人，晶石算在庫存裡，隊上的人可以先拿去用）
 function joinParty(id) {
   if (G.party.includes(id) || !G.actors[id]) return false;
-  const a = G.actors[id]; a.gems = a.gems.map(g => (g && gemHolder(g)) ? null : g); a.hp = a.mhp; a.sp = a.msp; a.pale = 0;
+  const a = G.actors[id]; a.gems = a.gems.map(g => (g && gemHolder(g)) ? null : g);
+  // 本來帶著魔法晶石的人（緹可）：晶石如果被隊友先拿去用了，就換上庫存裡沒人用的魔法晶石，免得法師沒有魔法
+  { const want = ACTORS[id].gems.filter(g => GEMS[g].cat === 'magic').length, have = () => a.gems.filter(g => g && GEMS[g].cat === 'magic').length;
+    for (const g in GEMS) { if (have() >= want) break; if (GEMS[g].cat !== 'magic' || !G.gems[g] || gemHolder(g) || a.gems.includes(g)) continue; const k = a.gems.indexOf(null); if (k < 0) break; a.gems[k] = g; } }
+  a.hp = a.mhp; a.sp = a.msp; a.pale = 0;
   G.party.push(id); if (typeof Voice !== 'undefined') Voice.preload([id]); return true;
+}
+
+// 中途加入的夥伴跟上隊伍的成長（緹可在第二章加入時用）。這個遊戲沒有等級，所以照「隊上的人平均長了多少」補：
+// 生命、精神照比例；六能力補一樣多的點數，照她自己的適性分配；熟練度、學會的武技數、裝備的階級也跟上
+function catchUp(id) {
+  const a = G.actors[id], d = ACTORS[id], others = partyActors().filter(o => o.id !== id); if (!a || !others.length) return;
+  const avg = f => others.reduce((t, o) => t + f(o), 0) / others.length;
+  a.mhp = Math.max(a.mhp, Math.round(d.base[0] * avg(o => o.mhp / ACTORS[o.id].base[0])));
+  a.msp = Math.max(a.msp, Math.round(d.base[1] * avg(o => o.msp / ACTORS[o.id].base[1])));
+  const gain = o => STAT_KEYS.reduce((t, k, i) => t + o.stats[k] - ACTORS[o.id].base[2 + i], 0);
+  let pts = Math.round(avg(gain)) - gain(a);
+  if (pts > 0) {
+    const wg = WTYPES[WEAPONS[d.weapon].type].grow, w = STAT_KEYS.map((k, i) => wg[i] + d.grow[i]), tot = w.reduce((s, x) => s + x, 0);
+    const share = w.map(x => pts * x / tot), add = share.map(Math.floor); let left = pts - add.reduce((s, x) => s + x, 0);
+    share.map((x, i) => [x - add[i], i]).sort((p, q) => q[0] - p[0]).forEach(([, i]) => { if (left > 0) { add[i]++; left--; } });
+    STAT_KEYS.forEach((k, i) => { a.stats[k] = Math.min(50, a.stats[k] + add[i]); });
+  }
+  const prof = avg(o => o.prof[actorWType(o)] || 0), wt = WEAPONS[d.weapon].type;
+  a.prof[wt] = Math.max(a.prof[wt] || 0, Math.round(prof));
+  d.gems.forEach(g => { const el = GEMS[g].el; if (el) a.prof[el] = Math.max(a.prof[el] || 0, Math.round(prof * 0.7)); });
+  const arts = Math.round(avg(o => o.skills.filter(s => SKILLS[s].type === 'arts').length));
+  ARTS_BY_W[wt].slice(0, arts).forEach(s => { if (!a.skills.includes(s)) a.skills.push(s); });
+  const tier = (f, pre) => { const t = clamp(Math.round(avg(f)), 1, 3); return pre + t; };
+  const wid = tier(o => WEAPONS[o.weapon.id].rank, 'w_' + { sword: 'sw', bow: 'bw', staff: 'st' }[wt]); if (WEAPONS[wid] && WEAPONS[wid].rank > WEAPONS[a.weapon.id].rank) a.weapon = mkWeapon(wid);
+  const bid = tier(o => ARMORS[o.body.id].rank, 'a_b'); if (ARMORS[bid] && ARMORS[bid].rank > ARMORS[a.body.id].rank) a.body = mkArmor(bid);
+  a.weapon.plus = Math.max(a.weapon.plus, Math.floor(avg(o => o.weapon.plus))); a.body.plus = Math.max(a.body.plus, Math.floor(avg(o => o.body.plus)));
+  a.hp = a.mhp; a.sp = a.msp;
 }
 
 // ───────── 取值 ─────────
@@ -66,6 +97,7 @@ function skillCost(a, sid) { const s = SKILLS[sid]; if (s.type === 'magic') retu
 // 燒芯施法：燈油不夠時魔法照樣放，缺的部分改燒施法者的生命。oil 是輪到他時燈裡還剩多少
 // 回傳 need（要燒掉的燈油，含水魔法多耗的）、short（缺幾點）、hp（要付的生命）
 function wickCost(a, sid, oil) { const s = SKILLS[sid], need = skillCost(a, sid) + (s.damp || 0), short = Math.max(0, need - Math.max(0, oil)); return { need, short, hp: short ? Math.ceil(a.mhp * WICK_HP / 100 * short) : 0 }; }
+function healParty() { partyActors().forEach(a => { a.hp = a.mhp; a.sp = a.msp; }); }      // 喝湯：生命、精神回滿（燃魂褪掉的顏色要回小屋才會回來）
 function recoverAll() { partyActors().forEach(a => { a.hp = a.mhp; a.sp = a.msp; a.pale = 0; }); }   // 回小屋休息：燃魂褪掉的顏色也一起回來
 function addMat(k, n) { G.mats[k] = Math.min(99999, (G.mats[k] || 0) + n); }
 function matText(n) { const hi = Math.floor(n / 4), lo = n % 4; return hi ? `${hi}組+${lo}` : String(lo); }
@@ -102,7 +134,8 @@ function migrateSave() {
     if (s.flags.boss_vela) s.glow.harbor = worthPct('harbor');
   }
   if (v < 3 && !G.recipes.includes('i_oil')) G.recipes.push('i_oil');      // 燈油瓶的配方一開始就會
-  s.ver = 3;
+  if (s.worth.coal == null) s.worth.coal = 999;      // 第二章・煤鐘城
+  s.ver = 4;
 }
 function enemyRank(mapId, enemyId) {
   const d = ENEMIES[enemyId], r = mapRank(mapId);
