@@ -209,7 +209,7 @@ class MessageScene {
     let named = false;
     if (obj && pg.face) { const e = Math.min(1, (this.ft || 0) / 9), k = 1 - (1 - e) * (1 - e); named = Art.bust(ctx, pg.face, pg.exp, 114 - (1 - k) * 26, this.o.top ? y + h - 4 : H + 8, this.o.top ? 336 : 352, { alpha: k }); }   // 立繪靠左邊緣，下緣超出畫面底部，身體才不會像斷在畫面裡
     panel(ctx, 60, y, 520, h);
-    if (named) { const nm = ACTORS[pg.face].name; panel(ctx, 232, y - 15, 30 + nm.length * 16, 26, { r: 13, fill: COL.navy2 }); text(ctx, nm, 247, y - 2, { size: 14, bold: true, color: '#fff3c4' }); }
+    if (named) { const nm = pg.who || (ACTORS[pg.face] ? ACTORS[pg.face].name : ''); /* 隊員以外有立繪的人（薇菈），名字寫在 who */ panel(ctx, 232, y - 15, 30 + nm.length * 16, 26, { r: 13, fill: COL.navy2 }); text(ctx, nm, 247, y - 2, { size: 14, bold: true, color: '#fff3c4' }); }
     if (obj && pg.who && !named) { const nm = pg.who; panel(ctx, 76, y - 15, 30 + nm.length * 16, 26, { r: 13, fill: COL.navy2 }); text(ctx, nm, 91, y - 2, { size: 14, bold: true, color: blank ? '#c8c8e8' : '#fff3c4' }); }
     lines.forEach((l, k) => text(ctx, l, 84, y + 28 + k * 24, { size: 16 }));
     if (Math.floor(Game.frame / 20) % 2) text(ctx, '▼', 560, y + h - 14, { size: 11, color: COL.gold, align: 'center' });

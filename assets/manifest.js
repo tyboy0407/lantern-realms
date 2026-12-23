@@ -1023,5 +1023,60 @@ const ART_MANIFEST = {
     "wk8"
    ]
   }
+ },
+ "vela": {
+  "bust": {
+   "w": 768,
+   "h": 1152,
+   "files": {
+    "normal": "assets/vela/bust.webp",
+    "happy": "assets/vela/bust_happy.webp",
+    "battle": "assets/vela/bust_battle.webp",
+    "hurt": "assets/vela/bust_hurt.webp"
+   },
+   "face": {
+    "cx": 0.5,
+    "cy": 0.4,
+    "r": 0.26
+   }
+  },
+  "sheet": {
+   "file": "assets/vela/sheet.webp",
+   "standH": 237,
+   "frames": {
+    "stand": {
+     "x": 2,
+     "y": 2,
+     "w": 105,
+     "h": 237,
+     "ax": 59.5,
+     "ay": 237
+    },
+    "attack": {
+     "x": 109,
+     "y": 2,
+     "w": 186,
+     "h": 228,
+     "ax": 85.0,
+     "ay": 228
+    },
+    "cast": {
+     "x": 297,
+     "y": 2,
+     "w": 164,
+     "h": 254,
+     "ax": 78.9,
+     "ay": 254
+    },
+    "hurt": {
+     "x": 463,
+     "y": 2,
+     "w": 138,
+     "h": 238,
+     "ax": 74.6,
+     "ay": 238
+    }
+   }
+  }
  }
 };

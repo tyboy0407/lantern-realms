@@ -79,6 +79,14 @@ CHARS = {
         # 走路的第 5、6 格眼睛半閉，改用姿勢相同的第 1、2 格代替
         'walk': ['wk1', 'wk2', 'wk3', 'wk4', 'wk1', 'wk2', 'wk7', 'wk8'],
     },
+    # 薇菈是頭目，不是隊員：動作表只有一排 4 個姿勢（站、揮燈、舉燈施法、受傷）
+    'vela': {
+        'dir': '薇菈',
+        'bust': {'normal': '提燈守望者：銀髮海軍少女.png', 'happy': '銀髮軍裝少女與閃耀提燈.png',
+                 'battle': '銀燈怒喝的女軍官.png', 'hurt': 'Designer.png'},
+        'face': {'cx': 0.50, 'cy': 0.40, 'r': 0.26},
+        'sheet': {'file': 'Designer (1).png', 'cols': 4, 'rows': 1, 'poses': ['stand', 'attack', 'cast', 'hurt']},
+    },
 }
 
 

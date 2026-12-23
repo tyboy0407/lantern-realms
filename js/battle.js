@@ -892,8 +892,9 @@ class BattleScene {
     if (b.side === 'e') {
       if (b.fade <= 0) return;
       shadow(ctx, b.x, b.y + 2, (b.big ? 40 : 16) * (1 - Math.min(0.5, b.z / 160)), 0.25 * b.fade);
-      b.trail.forEach((g, i) => drawEnemy(ctx, b.d.draw, g.x, g.y, { t: this.t + b.hx, dir: 1, alpha: 0.1 + i * 0.07 }));
-      ctx.save(); ctx.translate(x, y); ctx.scale(sqx, sqy); drawEnemy(ctx, b.d.draw, 0, 0, { t: this.t + b.hx, dir: 1, flash: fl, alpha: b.fade }); ctx.restore();
+      const ep = b.pose === 'stand' && Math.abs(b.kb) > 2 ? 'hurt' : b.pose;      // 有動作圖的敵人（薇菈）才會用到姿勢，其他敵人照舊
+      b.trail.forEach((g, i) => drawEnemy(ctx, b.d.draw, g.x, g.y, { t: this.t + b.hx, dir: 1, alpha: 0.1 + i * 0.07, pose: g.pose }));
+      ctx.save(); ctx.translate(x, y); ctx.scale(sqx, sqy); drawEnemy(ctx, b.d.draw, 0, 0, { t: this.t + b.hx, dir: 1, flash: fl, alpha: b.fade, pose: ep }); ctx.restore();
       return;
     }
     shadow(ctx, b.x, b.y + 2, 14 * (1 - Math.min(0.5, b.z / 160)));

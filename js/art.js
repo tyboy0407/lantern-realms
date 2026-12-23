@@ -79,6 +79,8 @@ function drawBust(ctx, cx, cy, r, L, o) {
 }
 
 // ───────── 敵人（原點在腳底中央，預設面向右） ─────────
+// 戰鬥中的姿勢名稱 → 薇菈動作表上的四格
+const VELA_POSE = { cast: 'cast', hurt: 'hurt', dash: 'attack', windup: 'attack', attack: 'attack', attack2: 'attack', atk1: 'attack', atk2: 'attack', atk3: 'attack' };
 const VELA_LOOK = { hair: '#e8eef6', hair2: '#b9c6d8', style: 'long', cloth: '#27406b', cloth2: '#e6b450', boots: '#1c2242', skin: '#f4e0d2', acc: 'cap', eye: '#56bdb5', coat: '#1f3156' };
 function drawEnemy(ctx, kind, x, y, o) {
   o = o || {}; const t = o.t || 0, s = o.scale || 1, dir = o.dir || 1;
@@ -279,8 +281,13 @@ function drawEnemy(ctx, kind, x, y, o) {
     }
     case 'vela': {
       ctx.restore(); ctx.save();
-      ell(ctx, x + dir * 22 * s, y - 20 * s, 26 * s, 26 * s, 'rgba(120,220,210,0.12)');
-      ctx.restore(); drawChibi(ctx, x, y, VELA_LOOK, { scale: 1.55 * s, dir, frame: t, weapon: 'lamp', flash: o.flash, alpha: o.alpha, pose: o.pose }); return;
+      { const art = Art.hasPose('vela', 'stand'), still = !VELA_POSE[o.pose];      // 燈的光暈：美術圖的站姿把燈提在身後的手上，位置和程式畫的不一樣；揮燈、舉燈時圖上自己有光
+        if (!art) ell(ctx, x + dir * 22 * s, y - 20 * s, 26 * s, 26 * s, 'rgba(120,220,210,0.12)');
+        else if (still) ell(ctx, x - dir * 15 * s, y - 16 * s, 22 * s, 22 * s, 'rgba(255,214,120,0.14)'); }
+      ctx.restore();
+      // 有美術圖就用圖（站、揮燈、舉燈、受傷四個姿勢）；圖還沒載好才退回程式畫的
+      if (Art.sprite(ctx, 'vela', x, y, { pose: VELA_POSE[o.pose] || 'stand', scale: ENEMY_H.vela / SPRITE_H * s, dir, frame: t, flash: o.flash, alpha: o.alpha })) return;
+      drawChibi(ctx, x, y, VELA_LOOK, { scale: 1.55 * s, dir, frame: t, weapon: 'lamp', flash: o.flash, alpha: o.alpha, pose: o.pose }); return;
     }
   }
   ctx.restore();
