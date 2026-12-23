@@ -80,7 +80,7 @@ function drawBust(ctx, cx, cy, r, L, o) {
 
 // ───────── 敵人（原點在腳底中央，預設面向右） ─────────
 // 戰鬥中的姿勢名稱 → 薇菈動作表上的四格
-const VELA_POSE = { cast: 'cast', hurt: 'hurt', dash: 'attack', windup: 'attack', attack: 'attack', attack2: 'attack', atk1: 'attack', atk2: 'attack', atk3: 'attack' };
+const VELA_POSE = { cast: 'cast', hurt: 'hurt', dash: 'attack', windup: 'attack', attack: 'attack', attack2: 'attack', atk1: 'attack', atk2: 'attack', atk3: 'attack', toll2: 'cast' };
 const VELA_LOOK = { hair: '#e8eef6', hair2: '#b9c6d8', style: 'long', cloth: '#27406b', cloth2: '#e6b450', boots: '#1c2242', skin: '#f4e0d2', acc: 'cap', eye: '#56bdb5', coat: '#1f3156' };
 function drawEnemy(ctx, kind, x, y, o) {
   o = o || {}; const t = o.t || 0, s = o.scale || 1, dir = o.dir || 1;
@@ -224,15 +224,52 @@ function drawEnemy(ctx, kind, x, y, o) {
       break;
     }
     case 'bell': {
-      const sw = Math.sin(t * 0.06) * 0.05; ctx.rotate(sw);
-      ctx.fillStyle = '#5b6f8f'; ctx.fillRect(-34, -14, 10, 14); ctx.fillRect(24, -14, 10, 14);
+      // 潮鐘守衛：一座長了腳的鐘。o.pose 是戰鬥中的動作，o.kb 被打退的量，o.z 離地高度，o.hpk 剩下的生命比例，o.fall 倒下的進度
+      const P = o.pose, kb = o.kb || 0, hurt = Math.min(1, Math.abs(kb) / 9), hpk = o.hpk == null ? 1 : o.hpk, fall = o.fall || 0, air = (o.z || 0) > 2;
+      let rot = Math.sin(t * 0.06) * 0.07, sx = 1, sy = 1, legs = 0, ring = false, mouth = 0;
+      if (P === 'toll1' || P === 'windup') { rot = -0.24; mouth = 1; }                                    // 往後仰，蓄力
+      else if (P === 'toll2') { ring = true; rot = Math.sin(t * 1.15) * 0.14; mouth = 2; }               // 鐘鳴：整座鐘猛力擺動
+      else if (P === 'dash') { rot = 0.15; legs = 1; }
+      else if (P === 'attack' || P === 'attack2') { rot = 0.27; legs = 1; mouth = 2; }                   // 側身用鐘緣撞過去／砸落著地
+      else if (P === 'jump' && air) { rot = 0.07; sx = 0.92; sy = 1.1; legs = -1; }                      // 跳起來：鐘身拉長、腳縮起來
+      if (fall > 0) {
+        // 倒下：以後腳為軸慢慢往後傾，倒地時輕輕彈一下；之後沉下去
+        const k = Math.min(1, fall), ang = (Math.PI / 2 - 0.1) * k * k * k - (fall > 1 && fall < 1.25 ? Math.sin((fall - 1) / 0.25 * Math.PI) * 0.05 : 0);
+        if (fall > 1.4) ctx.translate(0, (fall - 1.4) / 0.6 * 18);
+        ctx.translate(-44, 0); ctx.rotate(-ang); ctx.translate(44, 0); rot = 0; legs = 0; mouth = 0;
+      } else if (hurt > 0.15) { rot += kb * 0.013; ctx.translate(Math.sin(t * 2.6) * hurt * 1.6, 0); }   // 被打：歪一下、抖幾下，像被敲響
+      ctx.rotate(rot); ctx.scale(sx, sy);
+      const body = () => { ctx.beginPath(); ctx.moveTo(-44, -12); ctx.quadraticCurveTo(-36, -30, -30, -70); ctx.quadraticCurveTo(-26, -104, 0, -106); ctx.quadraticCurveTo(26, -104, 30, -70); ctx.quadraticCurveTo(36, -30, 44, -12); ctx.closePath(); };
+      if (ring) { ctx.save(); ctx.strokeStyle = 'rgba(255,224,150,0.35)'; ctx.lineWidth = 2; for (const dx of [-5, 5]) { ctx.save(); ctx.translate(dx * Math.sin(t * 1.15 + 1), 0); ctx.scale(1.05, 1.02); body(); ctx.stroke(); ctx.restore(); } ctx.restore(); }
+      // 腳：平常站著，衝撞和著地時張開撐地，跳起來時縮短
+      ctx.fillStyle = '#5b6f8f';
+      if (legs > 0) { ctx.fillRect(-40, -14, 10, 14); ctx.fillRect(30, -14, 10, 14); ctx.fillRect(-44, -3, 14, 3); ctx.fillRect(30, -3, 14, 3); }
+      else if (legs < 0) { ctx.fillRect(-32, -14, 10, 8); ctx.fillRect(22, -14, 10, 8); }
+      else { ctx.fillRect(-34, -14, 10, 14); ctx.fillRect(24, -14, 10, 14); }
       const g = ctx.createLinearGradient(-40, 0, 40, 0); g.addColorStop(0, '#9a7440'); g.addColorStop(0.5, '#e2bd6c'); g.addColorStop(1, '#8a6436');
-      ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(-44, -12); ctx.quadraticCurveTo(-36, -30, -30, -70); ctx.quadraticCurveTo(-26, -104, 0, -106); ctx.quadraticCurveTo(26, -104, 30, -70); ctx.quadraticCurveTo(36, -30, 44, -12); ctx.fill();
+      ctx.fillStyle = g; body(); ctx.fill();
+      // 鐘舌：跟著鐘身的擺動慢半拍
+      { const cx = fall ? -4 : ring ? Math.sin(t * 1.15 - 1.2) * 15 : (P === 'toll1' || P === 'windup') ? -10 : Math.sin(t * 0.06 - 1.1) * 7 + kb * 0.5; ell(ctx, cx, -5, 7, 7, '#5b4a2a'); ell(ctx, cx - 2, -7, 2.2, 2.2, 'rgba(255,230,170,0.35)'); }
       ctx.fillStyle = '#7a5a30'; rr(ctx, -46, -16, 92, 8, 4); ctx.fill(); ctx.fillRect(-30, -74, 60, 4);
       ctx.strokeStyle = '#6b5a3a'; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(0, -110, 8, 0, 7); ctx.stroke();
-      ell(ctx, 8, -50, 9, 11, '#1c2242'); ell(ctx, 26, -50, 6, 10, '#1c2242'); ell(ctx, 9, -50, 4, 5, '#ffd678'); ell(ctx, 26, -50, 3, 4.5, '#ffd678');
-      ctx.fillStyle = '#1c2242'; ctx.fillRect(4, -32, 28, 3);
-      ell(ctx, 0, -6 + Math.sin(t * 0.06) * 2, 7, 7, '#5b4a2a');
+      // 裂縫：生命剩一半時出現在鐘的背面，剩四分之一時再裂開一道。縫裡透出來的光忽明忽暗
+      if (hpk <= 0.5) {
+        const gl = fall ? Math.max(0, 1 - fall * 1.5) : 0.45 + 0.35 * Math.sin(t * 0.83) * Math.sin(t * 0.31), path = () => { ctx.beginPath(); ctx.moveTo(-17, -98); ctx.lineTo(-10, -85); ctx.lineTo(-18, -73); ctx.lineTo(-8, -60); ctx.lineTo(-14, -47); if (hpk <= 0.25) { ctx.lineTo(-5, -36); ctx.lineTo(-11, -24); ctx.moveTo(-18, -73); ctx.lineTo(-27, -64); ctx.lineTo(-24, -54); } };
+        ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.strokeStyle = '#3a2812'; ctx.lineWidth = 3.2; path(); ctx.stroke();
+        ctx.strokeStyle = `rgba(255,214,120,${Math.max(0, gl).toFixed(2)})`; ctx.lineWidth = 1.2; path(); ctx.stroke();
+      }
+      // 眼睛：裡面的光就是他的燈火。偶爾眨眼、往隊伍那邊看；被打時瞇起來；裂開之後忽明忽暗；倒下時慢慢熄掉
+      {
+        const blink = !fall && (t % 230) < 6, squint = !fall && hurt > 0.25, look = 1 + Math.sin(t * 0.013) * 1.3;
+        let lit = hpk <= 0.5 ? 0.62 + 0.38 * Math.sin(t * 0.83) * Math.sin(t * 0.31) : 1; if (fall) lit = Math.max(0, 1 - fall * 1.5);
+        if (squint) { ctx.strokeStyle = '#1c2242'; ctx.lineWidth = 3; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(2, -56); ctx.lineTo(13, -50); ctx.lineTo(2, -44); ctx.moveTo(31, -56); ctx.lineTo(22, -50); ctx.lineTo(31, -44); ctx.stroke(); }
+        else if (blink || (fall >= 0.7)) { ctx.fillStyle = '#1c2242'; ctx.fillRect(0, -51, 17, 3); ctx.fillRect(21, -51, 11, 3); }
+        else {
+          ell(ctx, 8, -50, 9, 11, '#1c2242'); ell(ctx, 26, -50, 6, 10, '#1c2242');
+          if (lit > 0.02) { ctx.save(); ctx.globalAlpha *= Math.min(1, lit + 0.1); ell(ctx, 8 + look, -50, 4 * (0.6 + 0.4 * lit), 5 * (0.6 + 0.4 * lit), '#ffd678'); ell(ctx, 25 + look, -50, 3 * (0.6 + 0.4 * lit), 4.5 * (0.6 + 0.4 * lit), '#ffd678'); ctx.restore(); }
+        }
+      }
+      if (mouth === 2) ell(ctx, 18, -30, 11, 6, '#1c2242'); else if (mouth === 1) { ctx.fillStyle = '#1c2242'; ctx.fillRect(10, -32, 16, 3); } else { ctx.fillStyle = '#1c2242'; ctx.fillRect(4, -32, 28, 3); }
       break;
     }
     case 'minebug': {     // 礦燈蟲：頭上還戴著礦燈的礦工。燈一直亮著

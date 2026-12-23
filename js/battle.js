@@ -156,6 +156,13 @@ class BattleScene {
       if (b.poseT > 0 && --b.poseT === 0 && b.alive && !b.mv && b.pose === 'cast') b.pose = 'stand';
       if (b.appear) { b.fade = Math.min(1, b.fade + 0.09); if (b.fade >= 1) b.appear = false; }
       if (b.dying > 0 && --b.dying === 0) this.shatter(b);
+      if (b.fall > 0 && b.fall < 2) {      // 倒下：0〜1 傾倒，1 著地，1.4 之後沉下去
+        const f0 = b.fall; b.fall = Math.min(2, b.fall + (b.fall < 1 ? 1 / 54 : 1 / 80));
+        if (f0 < 1 && b.fall >= 1) { this.fx.shake(7, 16); this.fx.dust(b.x - 70, b.y, -1, 8); this.fx.dust(b.x - 30, b.y, 1, 5); SE.heavy(); SE.tone(98, 0.9, 'sine', 0.09); }
+        if (b.fall > 1.4) b.fade = Math.max(0, 1 - (b.fall - 1.4) / 0.6);
+      }
+      // 鐘身裂開：生命第一次掉到一半以下
+      if (b.side === 'e' && b.d.crack && !b.cracked && b.alive && b.hp <= b.mhp / 2) { b.cracked = true; if (!Game.fast) { this.fx.shake(5, 12); b.flash = 8; SE.tone(900, 0.06, 'square', 0.05); SE.tone(240, 0.4, 'triangle', 0.07, 120, 0.05); this.pop(b, '鐘身裂開了', '#ffd678', true, { delay: 6 }); } }
       if (b.gone && b.fade > 0) { b.fade = Math.max(0, b.fade - 0.07); b.x -= 6; }
       if (b.osActive && b.alive) this.fx.aura(b.x, b.y - 4, 'gold', 0.4);
       // 生命條：數值立刻變，條身留一段白色殘影再縮回去
@@ -686,6 +693,7 @@ class BattleScene {
         u.pose = seq ? 'atk3' : swAt(i);
         if (f.blur) { u.x = ax + (i % 2 ? 14 : -10) * -dir; u.trailOn = 5; }
         yield wt(2);
+        if (m === 'leap' && lastHit && u.side === 'e') u.sq = 1.3;      // 敵人跳起來砸下去：著地時壓扁一下再彈回
         targets.forEach(t => strike(t, i, hitsN));
         if (lastHit && f.quake) { fx.shock(hx, (multi ? my : one.hy) + 2, EL_FX.earth[1], 84); fx.shake(8, 16); SE.earth(); }
         if (!lastHit) { yield wt(2); u.pose = pre(i + 1); yield wt(Math.max(1, (f.gap || 5) - 2)); }
@@ -712,9 +720,10 @@ class BattleScene {
     }
     if (m === 'wave') {
       // 音波：以施放者為中心擴散的環
+      if (u.side === 'e') { u.pose = 'toll1'; yield wt(7); u.pose = 'toll2'; }
       u.sq = -0.6; for (let i = 0; i < 3; i++) fx.add('ring', u.x, u.y - u.h * 0.5, { life: 24, size: 12, r1: 230, col: (EL_FX[el] || EL_FX.gold)[1], w: 6, delay: i * 4 });
       SE.heavy(); SE.tone(196, 0.6, 'sine', 0.08); fx.shake(5, 18); yield wt(11);
-      targets.forEach(t => strike(t, 0, 1)); yield wt(10); return;
+      targets.forEach(t => strike(t, 0, 1)); yield wt(10); if (u.side === 'e' && u.alive) u.pose = 'stand'; return;
     }
     // cast：腳下魔法陣聚氣 → 單體飛彈、全體由近到遠依序爆發
     const big = !!f.heavy, ch = big ? 18 : 12;
@@ -766,6 +775,7 @@ class BattleScene {
     if (t.side === 'e') {
       this.killed++; t.flash = 6;
       if (t.d.human) { t.gone = true; this.pop(t, t.d.falls ? '倒下' : '退走', '#c8c8e8', true, { delay: 4 }); SE.dash(); }      // 人類敵人不會碎掉：退進黑暗裡
+      else if (t.d.topple && !Game.fast) { t.fall = 0.001; t.pose = 'stand'; t.mv = null; t.z = 0; }      // 慢慢倒下的頭目（潮鐘守衛）：不碎掉
       else t.dying = 5;
       if (t.d.oilDrop) { addMana(t.d.oilDrop); this.pop(t, `燈油 +${t.d.oilDrop}`, COL.gold, false, { delay: 12 }); }      // 礦燈蟲頭上的燈
       if (!this.alive('e').length && !Game.fast) { this.slowT = 30; fx.flash(0.3); fx.camFocus(t.x, t.y - 20, t.big ? 1.3 : 1.18, 0.3); fx.lines(t.x, t.y - t.h / 2, '#fff', 22); this.hitStop = Math.max(this.hitStop, 7); }   // 最後一擊：停格＋慢動作
@@ -835,6 +845,7 @@ class BattleScene {
   *finish() {
     this.ui = {}; this.phase = 'act'; this.acc = 0; const fx = this.fx; for (const b of this.all()) b.osActive = false;
     if (this.result === 'win') {
+      { const fl = this.enemies.find(e => e.fall > 0 && e.fall < 1.3); if (fl) while (fl.fall < 1.3) yield 1; }      // 等頭目倒到地上，才開始慶祝
       yield wt(22); this.phase = 'end'; fx.camReset(0.1);
       // 星屑 = rank×3×係數/10×(100+晶石+亂數)% ；素材每個掉落給「敵 rank」個
       let gold = 0; const drops = {}; let recipe = null, tactic = null;
@@ -890,11 +901,12 @@ class BattleScene {
   drawBattler(ctx, b, targeted) {
     const u = this.ui, sqx = 1 + b.sq * 0.22, sqy = 1 - b.sq * 0.22, x = b.x + b.kb, y = b.y - b.z, fl = b.flash > 0;
     if (b.side === 'e') {
+      if (b.d.leaves && b.fall >= 1) { const tw = 0.5 + 0.5 * Math.sin(this.t * 0.18), gx = b.x + 34, gy = b.y - 3; ell(ctx, gx, gy, 8 + tw * 4, 3 + tw * 1.5, `rgba(255,224,150,${(0.25 + tw * 0.3).toFixed(2)})`); ell(ctx, gx, gy, 3, 1.8, '#e8d9a8'); }      // 倒下後留在地上的東西（潮鐘守衛的徽章）
       if (b.fade <= 0) return;
       shadow(ctx, b.x, b.y + 2, (b.big ? 40 : 16) * (1 - Math.min(0.5, b.z / 160)), 0.25 * b.fade);
       const ep = b.pose === 'stand' && Math.abs(b.kb) > 2 ? 'hurt' : b.pose;      // 有動作圖的敵人（薇菈）才會用到姿勢，其他敵人照舊
       b.trail.forEach((g, i) => drawEnemy(ctx, b.d.draw, g.x, g.y, { t: this.t + b.hx, dir: 1, alpha: 0.1 + i * 0.07, pose: g.pose }));
-      ctx.save(); ctx.translate(x, y); ctx.scale(sqx, sqy); drawEnemy(ctx, b.d.draw, 0, 0, { t: this.t + b.hx, dir: 1, flash: fl, alpha: b.fade, pose: ep }); ctx.restore();
+      ctx.save(); ctx.translate(x, y); ctx.scale(sqx, sqy); drawEnemy(ctx, b.d.draw, 0, 0, { t: this.t + b.hx, dir: 1, flash: fl, alpha: b.fade, pose: ep, kb: b.kb, z: b.z, hpk: b.hp / b.mhp, fall: b.fall }); ctx.restore();
       return;
     }
     shadow(ctx, b.x, b.y + 2, 14 * (1 - Math.min(0.5, b.z / 160)));

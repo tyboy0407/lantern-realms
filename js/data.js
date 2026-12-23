@@ -267,7 +267,7 @@ const ENEMIES = {
   // 中頭目（boss:1）與掌燈人（boss:3）
   bell: { name: '潮鐘守衛', hp: 440, weapon: 28, armor: [30, 24], stats: E_STATS({ str: 21, vit: 21, agi: 14, mag: 18, luk: 20 }), el: { wind: 130 }, resist: { stun: 80, sleep: 80, poison: 70 },
     skills: [['e_toll', 35], ['e_drop', 40]], rates: { attack: 25 }, ap: 150, coef: 300, power: 999, boss: 1, tactic: 'first',
-    drops: [{ mat: 'ore', rate: 1000 }, { mat: 'oil', rate: 1000 }], map: { spd: 0, hit: [96, 200], route: 'wait' }, draw: 'bell' },
+    drops: [{ mat: 'ore', rate: 1000 }, { mat: 'oil', rate: 1000 }], map: { spd: 0, hit: [96, 200], route: 'wait' }, draw: 'bell', crack: true, topple: true, leaves: 'badge' },      // crack：生命過半時鐘身裂開；topple：倒下時不碎掉，慢慢傾倒後沉下去；leaves：倒下的地方留著徽章
   // 潮巷的區域頭目。手上的燈籠是熄的，會搶我方的燈火（借火），把戰場拖進暗處
   lampgran: { name: '提燈婆', hp: 520, weapon: 30, armor: [26, 32], stats: E_STATS({ str: 19, vit: 19, agi: 17, mag: 23, luk: 20 }), el: { water: 130, fire: 60 }, resist: { stun: 80, sleep: 85, poison: 60 },
     skills: [['e_swing', 30], ['e_borrow', 40], ['e_call', 18]], rates: { attack: 12 }, ap: 150, coef: 400, power: 999, boss: 1, light: 'drawn',
