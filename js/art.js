@@ -82,12 +82,75 @@ function drawBust(ctx, cx, cy, r, L, o) {
 // 戰鬥中的姿勢名稱 → 薇菈動作表上的四格
 const VELA_POSE = { cast: 'cast', hurt: 'hurt', dash: 'attack', windup: 'attack', attack: 'attack', attack2: 'attack', atk1: 'attack', atk2: 'attack', atk3: 'attack', toll2: 'cast' };
 const VELA_LOOK = { hair: '#e8eef6', hair2: '#b9c6d8', style: 'long', cloth: '#27406b', cloth2: '#e6b450', boots: '#1c2242', skin: '#f4e0d2', acc: 'cap', eye: '#56bdb5', coat: '#1f3156' };
+// 有美術圖的雜魚：圖本身是一張靜態圖，用位移、擠壓、傾斜做出動作。
+// h 畫面上的高度；lift 離地高度；bob 上下飄；squish 一脹一縮；hop 一跳一跳；tilt 左右微微傾斜；flap 拍翅（橫向縮放）；scuttle 左右碎步；glow 身上的光暈
+const ENEMY_SPR = {
+  blob: { h: 34, squish: 0.07 }, crane: { h: 40, lift: 8, bob: 3, tilt: 0.07, flap: 0.05 }, moth: { h: 44, lift: 8, bob: 3, flap: 0.06, glow: 'rgba(255,200,110,0.30)' },
+  anchor: { h: 46, hop: 5 }, mist: { h: 40, lift: 6, bob: 3, tilt: 0.04, alpha: 0.9 }, crab: { h: 32, scuttle: 1.6, squish: 0.03 }, lucky: { h: 36, lift: 10, bob: 4, tilt: 0.08, glow: 'rgba(255,220,120,0.30)' }
+};
+const BELL_ART_H = 130;
+// 敵人頭頂的高度（生命條、傷害數字的位置）：有美術圖時照圖的大小
+function enemyH(kind) {
+  if (kind === 'bell' && Art.enemyFrame('bell')) return BELL_ART_H + 8;
+  const m = ENEMY_SPR[kind]; return m && Art.enemyFrame(kind) ? m.h + (m.lift || 0) : (ENEMY_H[kind] || 30);
+}
+function drawEnemyArt(ctx, kind, t) {
+  const m = ENEMY_SPR[kind]; if (!m || !Art.enemyFrame(kind)) return false;
+  let x = 0, y = -(m.lift || 0) + (m.bob ? Math.sin(t * 0.12) * m.bob : 0), sx = 1, sy = 1;
+  if (m.hop) { const k = Math.abs(Math.sin(t * 0.13)); y -= k * m.hop; const q = (1 - k) * 0.06; sx += q; sy -= q; }      // 落地的瞬間壓扁一點
+  if (m.squish) { const q = Math.sin(t * 0.15) * m.squish; sx += q; sy -= q; }
+  if (m.flap) sx *= 1 - Math.abs(Math.sin(t * 0.33)) * m.flap;
+  if (m.scuttle) x = Math.sin(t * 0.3) * m.scuttle;
+  ctx.translate(x, y); if (m.alpha) ctx.globalAlpha *= m.alpha;
+  if (m.glow) { const r = m.h * 0.7, g = ctx.createRadialGradient(0, -m.h * 0.45, 2, 0, -m.h * 0.45, r); g.addColorStop(0, m.glow); g.addColorStop(1, m.glow.replace(/[\d.]+\)$/, '0)')); ctx.fillStyle = g; ctx.fillRect(-r, -m.h * 0.45 - r, r * 2, r * 2); }      // 柔和的光暈
+  if (m.tilt) { ctx.translate(0, -m.h / 2); ctx.rotate(Math.sin(t * 0.09) * m.tilt); ctx.translate(0, m.h / 2); }
+  ctx.scale(sx, sy); return Art.enemy(ctx, kind, m.h);
+}
+// 潮鐘守衛（美術圖版）：一口浮在半空的古鐘。動作和程式畫的版本一樣，套在整張圖上；眼睛的光和裂縫另外疊上去。
+// o.pose 戰鬥中的動作，o.kb 被打退的量，o.z 離地高度，o.hpk 剩下的生命比例，o.fall 倒下的進度
+function drawBellArt(ctx, o, t) {
+  const f = Art.enemyFrame('bell'), H = BELL_ART_H, k = H / f.h, W = f.w * k, X = u => (u * f.w - f.ax) * k, Y = v => -H + v * H;      // X、Y：圖上的比例位置 → 畫面座標
+  const P = o.pose, kb = o.kb || 0, hurt = Math.min(1, Math.abs(kb) / 9), hpk = o.hpk == null ? 1 : o.hpk, fall = o.fall || 0, air = (o.z || 0) > 2;
+  let lift = 7 + Math.sin(t * 0.07) * 3, rot = Math.sin(t * 0.05) * 0.06, sx = 1, sy = 1, ring = false, pv = -H * 0.92;      // pv：轉動的軸心。平常是頂上的吊環，像掛著的鐘在晃
+  if (P === 'toll1' || P === 'windup') rot = 0.24;                                                     // 蓄力：像鐘擺一樣整個往後拉
+  else if (P === 'toll2') { ring = true; rot = Math.sin(t * 1.15) * 0.17; }                            // 鐘鳴：猛力擺動
+  else if (P === 'dash') { rot = 0.14; pv = -H * 0.5; }
+  else if (P === 'attack' || P === 'attack2') { rot = 0.3; pv = -H * 0.5; }                            // 側身撞過去／砸落著地
+  else if (P === 'jump' && air) { rot = 0.06; sx = 0.93; sy = 1.08; }
+  if (fall > 0) {
+    // 倒下：先落到地上，再往後傾倒，最後沉下去
+    const e = Math.min(1, fall), ang = 1.15 * e * e * e - (fall > 1 && fall < 1.25 ? Math.sin((fall - 1) / 0.25 * Math.PI) * 0.05 : 0);
+    lift *= Math.max(0, 1 - fall * 3); rot = 0; if (fall > 1.4) ctx.translate(0, (fall - 1.4) / 0.6 * 22);
+    ctx.translate(-W * 0.34, 0); ctx.rotate(-ang); ctx.translate(W * 0.34, 0);
+  } else if (hurt > 0.15) { rot += kb * 0.013; ctx.translate(Math.sin(t * 2.6) * hurt * 1.6, 0); }     // 被打：歪一下、抖幾下，像被敲響
+  ctx.translate(0, -lift); ctx.translate(0, pv); ctx.rotate(rot); ctx.translate(0, -pv); ctx.scale(sx, sy);
+  if (ring) for (const dx of [-7, 7]) { ctx.save(); ctx.globalAlpha *= 0.22; ctx.translate(dx * Math.sin(t * 1.15 + 1), 0); Art.enemy(ctx, 'bell', H); ctx.restore(); }      // 震動的殘影
+  Art.enemy(ctx, 'bell', H);
+  // 裂縫：從鐘緣原本的缺口往上裂。生命剩一半時出現，剩四分之一時再往上、再分一道岔。縫裡透出來的光忽明忽暗
+  if (hpk <= 0.5) {
+    const gl = fall ? Math.max(0, 1 - fall * 1.5) : 0.5 + 0.4 * Math.sin(t * 0.83) * Math.sin(t * 0.31);
+    const path = () => { ctx.beginPath(); ctx.moveTo(X(0.365), Y(0.505)); ctx.lineTo(X(0.345), Y(0.455)); ctx.lineTo(X(0.385), Y(0.405)); ctx.lineTo(X(0.355), Y(0.345)); ctx.lineTo(X(0.40), Y(0.29)); ctx.lineTo(X(0.375), Y(0.235));
+      if (hpk <= 0.25) { ctx.lineTo(X(0.41), Y(0.19)); ctx.lineTo(X(0.39), Y(0.15)); ctx.moveTo(X(0.385), Y(0.405)); ctx.lineTo(X(0.44), Y(0.395)); ctx.lineTo(X(0.47), Y(0.355)); } };
+    ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.strokeStyle = '#10201c'; ctx.lineWidth = 3; path(); ctx.stroke();
+    ctx.strokeStyle = `rgba(140,255,240,${Math.max(0, gl).toFixed(2)})`; ctx.lineWidth = 1.1; path(); ctx.stroke();
+  }
+  // 眼睛：鐘裡那兩點光就是他的燈火。偶爾眨眼；被打時瞇起來；裂開之後忽明忽暗；倒下時慢慢熄掉
+  {
+    const blink = !fall && (t % 230) < 6, squint = !fall && hurt > 0.25;
+    let lit = hpk <= 0.5 ? 0.6 + 0.4 * Math.sin(t * 0.83) * Math.sin(t * 0.31) : 1; if (fall) lit = Math.max(0, 1 - fall * 1.5); if (blink || squint) lit = 0;
+    const eyes = [[0.557, 0.535, 0.047, 0.052], [0.655, 0.542, 0.04, 0.046]];
+    if (lit > 0.5) for (const [u, v, a, b] of eyes) ell(ctx, X(u), Y(v), a * W * 1.7, b * H * 1.7, `rgba(120,255,240,${(0.07 + 0.05 * Math.sin(t * 0.08)).toFixed(3)})`);
+    if (lit < 1) for (const [u, v, a, b] of eyes) ell(ctx, X(u), Y(v), a * W, b * H, `rgba(9,36,40,${(1 - lit).toFixed(2)})`);
+    if (squint) { ctx.strokeStyle = '#8ff5e6'; ctx.lineWidth = 1.8; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(X(0.525), Y(0.52)); ctx.lineTo(X(0.585), Y(0.545)); ctx.moveTo(X(0.685), Y(0.525)); ctx.lineTo(X(0.63), Y(0.548)); ctx.stroke(); }
+  }
+}
 function drawEnemy(ctx, kind, x, y, o) {
   o = o || {}; const t = o.t || 0, s = o.scale || 1, dir = o.dir || 1;
   ctx.save(); ctx.translate(x, y); ctx.scale(dir * s, s);
   if (o.alpha != null) ctx.globalAlpha = o.alpha;
   if (o.flash) ctx.filter = 'brightness(2.4)';
   const bob = Math.sin(t * 0.12) * 2;
+  if (drawEnemyArt(ctx, kind, t)) { ctx.restore(); return; }      // 有美術圖的雜魚用圖
   switch (kind) {
     case 'blob': {
       const w = 13 + Math.sin(t * 0.15) * 1.2, h = 22 - Math.sin(t * 0.15) * 1.5;
@@ -224,6 +287,7 @@ function drawEnemy(ctx, kind, x, y, o) {
       break;
     }
     case 'bell': {
+      if (Art.enemyFrame('bell')) { drawBellArt(ctx, o, t); break; }      // 有美術圖就用圖，動作套在圖上；下面是圖還沒載好時的程式畫版本
       // 潮鐘守衛：一座長了腳的鐘。o.pose 是戰鬥中的動作，o.kb 被打退的量，o.z 離地高度，o.hpk 剩下的生命比例，o.fall 倒下的進度
       const P = o.pose, kb = o.kb || 0, hurt = Math.min(1, Math.abs(kb) / 9), hpk = o.hpk == null ? 1 : o.hpk, fall = o.fall || 0, air = (o.z || 0) > 2;
       let rot = Math.sin(t * 0.06) * 0.07, sx = 1, sy = 1, legs = 0, ring = false, mouth = 0;

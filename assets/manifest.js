@@ -1080,3 +1080,70 @@ const ART_MANIFEST = {
   }
  }
 };
+// 敵人的圖：每一隻在圖集裡的位置。ax 是腳底的水平位置
+const ENEMY_ART = {
+ "blob": {
+  "file": "assets/enemy/harbor.webp",
+  "x": 2,
+  "y": 2,
+  "w": 131,
+  "h": 126,
+  "ax": 72.7
+ },
+ "crane": {
+  "file": "assets/enemy/harbor.webp",
+  "x": 135,
+  "y": 2,
+  "w": 155,
+  "h": 137,
+  "ax": 73.1
+ },
+ "moth": {
+  "file": "assets/enemy/harbor.webp",
+  "x": 292,
+  "y": 2,
+  "w": 144,
+  "h": 145,
+  "ax": 68.2
+ },
+ "anchor": {
+  "file": "assets/enemy/harbor.webp",
+  "x": 438,
+  "y": 2,
+  "w": 133,
+  "h": 143,
+  "ax": 65.0
+ },
+ "mist": {
+  "file": "assets/enemy/harbor.webp",
+  "x": 573,
+  "y": 2,
+  "w": 171,
+  "h": 127,
+  "ax": 99.0
+ },
+ "crab": {
+  "file": "assets/enemy/harbor.webp",
+  "x": 746,
+  "y": 2,
+  "w": 196,
+  "h": 131,
+  "ax": 100.3
+ },
+ "lucky": {
+  "file": "assets/enemy/harbor.webp",
+  "x": 944,
+  "y": 2,
+  "w": 223,
+  "h": 140,
+  "ax": 112.3
+ },
+ "bell": {
+  "file": "assets/enemy/bell.webp",
+  "x": 0,
+  "y": 0,
+  "w": 445,
+  "h": 430,
+  "ax": 222.3
+ }
+};

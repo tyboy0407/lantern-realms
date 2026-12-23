@@ -90,6 +90,16 @@ CHARS = {
 }
 
 
+# 敵人的圖：一張圖上有好幾隻的（照列、由左到右寫名字），和一張圖一隻的（頭目）
+ENEMY_SHEETS = [
+    {'file': os.path.join('怪物', '紙月港-怪物.png'), 'out': 'harbor', 'scale': 0.42,
+     'rows': [['blob', 'crane', 'moth', 'anchor'], ['mist', 'crab', 'lucky']]},
+]
+ENEMY_SINGLES = {
+    'bell': {'file': os.path.join('首領', '紙月港-鐘擺.png'), 'scale': 0.36},
+}
+
+
 def load_rgba(path):
     return Image.open(path).convert('RGBA') if Image.open(path).mode == 'RGBA' else Image.open(path).convert('RGB')
 
@@ -252,14 +262,65 @@ def build_sheet(key, cfg, man):
         if cfg.get(k): man['sheet'][k] = cfg[k]
 
 
+def cut_blobs(arr, rows):
+    """把一張圖上的幾隻怪物各自框出來。先把透明度膨脹，讓水花、亮點這些分開的小碎片併回本體，
+    再依重心分到各列，每一列由左到右對上名字。"""
+    a = arr[..., 3] > 40; H = a.shape[0]
+    lab, n = ndi.label(ndi.binary_dilation(a, iterations=14))
+    found = []
+    for i, sl in enumerate(ndi.find_objects(lab)):
+        m = (lab[sl] == i + 1) & a[sl]
+        if m.sum() < 400: continue
+        ys, xs = np.where(m); cy, cx = ndi.center_of_mass(m)
+        found.append({'x0': sl[1].start + xs.min(), 'x1': sl[1].start + xs.max() + 1, 'y0': sl[0].start + ys.min(), 'y1': sl[0].start + ys.max() + 1,
+                      'cx': sl[1].start + cx, 'cy': sl[0].start + cy, 'mask': (lab == i + 1)})
+    out = {}
+    for r, names in enumerate(rows):
+        row = sorted([f for f in found if int(f['cy'] // (H / len(rows))) == r], key=lambda f: f['cx'])
+        if len(row) != len(names): sys.exit(f'第 {r + 1} 列找到 {len(row)} 隻，應該是 {len(names)} 隻')
+        for name, f in zip(names, row): out[name] = f
+    return out
+
+
+def build_enemies():
+    out_dir = os.path.join(OUT, 'enemy'); os.makedirs(out_dir, exist_ok=True); man = {}
+    def tile(arr, f, k):
+        sub = arr[f['y0']:f['y1'], f['x0']:f['x1']].copy(); sub[..., 3] = np.where(f['mask'][f['y0']:f['y1'], f['x0']:f['x1']], sub[..., 3], 0)   # 只留這一隻自己的像素
+        t = Image.fromarray(sub, 'RGBA'); return t.resize((max(1, round(t.size[0] * k)), max(1, round(t.size[1] * k))), Image.LANCZOS), round((f['cx'] - f['x0']) * k, 1)
+    for sh in ENEMY_SHEETS:
+        path = os.path.join(SRC, sh['file'])
+        if not os.path.exists(path): continue
+        arr = np.array(Image.open(path).convert('RGBA')); arr[..., 3] = clean_alpha(arr[..., 3])
+        blobs = cut_blobs(arr, sh['rows']); pad = 2; x = pad; rowh = 0; pos = []; tiles = []
+        for names in sh['rows']:
+            for name in names:
+                t, ax = tile(arr, blobs[name], sh['scale']); tiles.append((name, t, ax)); pos.append(x); x += t.size[0] + pad; rowh = max(rowh, t.size[1])
+        atlas = Image.new('RGBA', (x, rowh + pad * 2), (0, 0, 0, 0)); fn = sh['out'] + '.webp'
+        for (name, t, ax), px in zip(tiles, pos):
+            atlas.paste(t, (px, pad)); man[name] = {'file': f'assets/enemy/{fn}', 'x': px, 'y': pad, 'w': t.size[0], 'h': t.size[1], 'ax': ax}
+        atlas.save(os.path.join(out_dir, fn), 'WEBP', quality=92, method=6)
+        print(f'  {sh["out"]} {len(tiles)} 隻 -> {fn} {atlas.size[0]}x{atlas.size[1]} ({os.path.getsize(os.path.join(out_dir, fn)) // 1024} KB)')
+    for name, cfg in ENEMY_SINGLES.items():
+        path = os.path.join(SRC, cfg['file'])
+        if not os.path.exists(path): continue
+        arr = np.array(Image.open(path).convert('RGBA')); arr[..., 3] = clean_alpha(arr[..., 3]); a = arr[..., 3] > 40
+        ys, xs = np.where(a); f = {'x0': xs.min(), 'x1': xs.max() + 1, 'y0': ys.min(), 'y1': ys.max() + 1, 'cx': (xs.min() + xs.max() + 1) / 2, 'mask': np.ones_like(a)}
+        t, ax = tile(arr, f, cfg['scale']); fn = name + '.webp'; t.save(os.path.join(out_dir, fn), 'WEBP', quality=92, method=6)
+        man[name] = {'file': f'assets/enemy/{fn}', 'x': 0, 'y': 0, 'w': t.size[0], 'h': t.size[1], 'ax': ax}
+        print(f'  {name} -> {fn} {t.size[0]}x{t.size[1]} ({os.path.getsize(os.path.join(out_dir, fn)) // 1024} KB)')
+    return man
+
+
 def main():
     manifest = {}
     for key, cfg in CHARS.items():
         print(key); man = manifest[key] = {}
         build_busts(key, cfg, man)
         if 'sheet' in cfg: build_sheet(key, cfg, man)
+    print('enemy'); enemies = build_enemies()
     with open(os.path.join(OUT, 'manifest.js'), 'w', encoding='utf-8', newline='\n') as f:
         f.write("'use strict';\n// 由 tools/build_art.py 產生，請不要手改\nconst ART_MANIFEST = " + json.dumps(manifest, ensure_ascii=False, indent=1) + ';\n')
+        f.write('// 敵人的圖：每一隻在圖集裡的位置。ax 是腳底的水平位置\nconst ENEMY_ART = ' + json.dumps(enemies, ensure_ascii=False, indent=1) + ';\n')
     print('manifest.js 已更新')
 
 

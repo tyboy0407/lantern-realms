@@ -19,6 +19,7 @@ const Art = {
       if (m.sheet) this.load(m.sheet.file);
       if (ACTORS[key]) ACTORS[key].look.art = key;
     }
+    if (typeof ENEMY_ART !== 'undefined') for (const k in ENEMY_ART) if (!this.img[ENEMY_ART[k].file]) this.load(ENEMY_ART[k].file);
   },
   load(src) { const im = new Image(); im.src = src; this.img[src] = im; },
   get(src) { const im = this.img[src]; return im && im.complete && im.naturalWidth ? im : null; },
@@ -62,6 +63,14 @@ const Art = {
     ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(im, fr.x, fr.y, fr.w, fr.h, -fr.ax, -fr.ay, fr.w, fr.h);
     ctx.restore(); return true;
+  },
+  // 敵人的圖（一隻一張靜態圖，面向右）。圖還沒載好就回傳 null／false，呼叫端退回程式畫的
+  enemyFrame(kind) { const f = typeof ENEMY_ART !== 'undefined' && ENEMY_ART[kind]; return f && this.get(f.file) ? f : null; },
+  // 原點在腳底，h 是畫面上的高度
+  enemy(ctx, kind, h) {
+    const f = this.enemyFrame(kind); if (!f) return false; const k = h / f.h;
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(this.get(f.file), f.x, f.y, f.w, f.h, -f.ax * k, -h, f.w * k, h); return true;
   },
   // 半身立繪：cx 是水平中心、bottom 是圖的下緣、h 是顯示高度。o: { flip, alpha }
   bust(ctx, key, exp, cx, bottom, h, o) {

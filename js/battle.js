@@ -108,7 +108,7 @@ class BattleScene {
     this.canEscape = !this.bossKind && !o.noEscape; this.canLose = true; this.escBonus = 0; this.killed = 0; this.last = {}; this.cnt = {}; this.forged = {};
     this.party.forEach((b, i) => { b.hx = 440 + i * 46; b.hy = 292 + i * 22; b.x = b.hx; b.y = b.hy; b.h = 54; b.idx = i; this.cnt[b.a.id] = { hp: 0, sp: 0, stat: 0 }; this.forged[b.a.id] = { w: 0, b: 0 }; });
     const pos = this.bossKind ? [[170, 342]] : [[214, 322], [128, 346], [150, 300], [66, 326]];
-    this.enemies.forEach((e, i) => { const p = pos[i % pos.length]; e.hx = p[0]; e.hy = p[1]; e.x = e.hx; e.y = e.hy; e.h = ENEMY_H[e.d.draw] || 30; e.big = !!e.d.boss; });
+    this.enemies.forEach((e, i) => { const p = pos[i % pos.length]; e.hx = p[0]; e.hy = p[1]; e.x = e.hx; e.y = e.hy; e.h = enemyH(e.d.draw); e.big = !!e.d.boss; });
     this.auto = !!o.auto || !!Game.autoBattle; this.plan = []; this.hits = []; this.acting = [];
     { const ov = this.overOf(); if (ov && G.sys.mana < ov.start) G.sys.mana = ov.start; }      // 超載戰：對手先替你「添滿」。不管帶多少燈油進來，都從明亮開始
     this.light = lightTier(G.sys.mana); this.lightA = LIGHT.dark[this.light]; this.lightT = -99; this.manaPops = []; this.autoSpent = 0;   // 燈火：亮度每回合開始判定一次
