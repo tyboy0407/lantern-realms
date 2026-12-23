@@ -65,7 +65,7 @@ function calcDamage(u, t, sk, o) {
   }
   if (sk.heal) return Math.max(1, Math.round(atk / 2 * (u.stat('mag') + 5) * sk.pow / 100 * (95 + Math.random() * 10) / 100));
   let d = Math.max(1, atk - def) * ability / 2;
-  d *= sk.pow / 100;
+  d *= sk.pow / 100; if (o.mul) d *= o.mul;
   if (o.weak) d /= 100;                                    // 魔力不足的魔法
   if (u.side === 'p') {                                     // 晶石威力補正
     if (sk.type === 'arts') d *= (100 + artsGemLv(u.a) * 10) / 100;
@@ -554,7 +554,7 @@ class BattleScene {
       if (sk.scope === 'one' && !o.counter) { const s = this.party.find(m => m !== t && m.alive && m.canAct() && rnd(100) < gemVal(m.a, 'g_cover')); if (s) return { type: 'cover', saver: s }; }
       if (sk.ev && this.light <= 1 && t.canAct() && equippedGemLv(t.a, 'g_evade') && (t.a.seen || []).includes(sid)) return { type: 'evade' };   // 看不清楚就看不破
     }
-    const r = calcDamage(u, t, sk, { k: o.k, weak: o.weak }); r.type = 'dmg'; r.left = r.dmg; return r;
+    const r = calcDamage(u, t, sk, { k: o.k, weak: o.weak, mul: sk.darkPow && this.light >= 2 ? 1 + sk.darkPow / 100 : 1 }); r.type = 'dmg'; r.left = r.dmg; return r;
   }
   *exec(act, cx) {
     const u = act.user, fx = this.fx; let sid = act.sid, sk = SKILLS[sid], sparked = false, weak = false;
@@ -583,6 +583,7 @@ class BattleScene {
       if (sk.type === 'magic') { const c = skillCost(u.a, sid); if (G.sys.mana < c) weak = true; else { G.sys.mana -= c; if (sk.damp) addMana(-sk.damp); } }
     }
     if (u.side === 'e' && sk.damp) addMana(-sk.damp);       // 敵人的水、霧招式會打濕燈芯
+    if (u.side === 'e' && sk.drain && G.sys.mana > (sk.drainFloor || 0)) { G.sys.mana = Math.max(sk.drainFloor || 0, G.sys.mana - sk.drain); SE.tone(330, 0.3, 'sine', 0.07, -150); }      // 收燈：一次收走一大截
     if (u.side === 'e' && sk.snuffTo != null && G.sys.mana > sk.snuffTo) { G.sys.mana = sk.snuffTo; SE.tone(330, 0.3, 'sine', 0.07, -150); }      // 熄燈招：亮度下一回合才跟著變
     if (u.side === 'p' && !cx.counter && !sparked) Voice.play(u.a.id, cx.chain && cx.last ? 'combo' : sid === 'attack' ? 'attack' : sk.type === 'magic' ? 'magic' : 'arts');
     if (sid !== 'attack' && !cx.chain && !sparked) this.say(sk.name + (weak ? '（燈油不足）' : ''), 44);
@@ -687,7 +688,7 @@ class BattleScene {
     const fx = this.fx, { u, sk, f, cx } = st, last = i === n - 1, dir = u.side === 'p' ? -1 : 1, px = t.x, py = t.y - t.h * 0.5;
     if (r.type === 'heal') { r.done = true; t.hp = Math.min(t.mhp, t.hp + r.v); fx.heal(t.x, t.y); this.pop(t, '+' + r.v, '#8ff0a0', true); SE.heal(); return; }
     if (r.type === 'buff') { r.done = true; this.addState(t, sk.buff, u); fx.buff(t.x, t.y, STATES[sk.buff].color); SE.heal(); return; }
-    if (r.type === 'state') { r.done = true; fx.burst(px, py, f.el || 'dark'); SE.magic(); if (t.alive) this.tryState(u, t, sk, st.weak); return; }
+    if (r.type === 'state') { r.done = true; fx.burst(px, py, f.el || 'dark'); SE.magic(); if (t.alive && sk.state) this.tryState(u, t, sk, st.weak); return; }
     if (r.type === 'miss') { r.done = true; this.pop(t, '落空', '#c8c8e8', true); SE.tone(520, 0.13, 'sine', 0.05, -330); t.kb = -dir * 5; return; }   // 不扣血，受擊者的燃魂也不累積
     if (r.type === 'block') { r.done = true; this.pop(t, '格擋！', '#9fd0ff', true); fx.hitSpark(px - dir * 16, py, { el: 'water' }); SE.guard(); t.kb = dir * 6; this.stop(3); return; }
     if (r.type === 'evade') { r.done = true; this.pop(t, '看破！', '#9ff0c8', true); SE.dash(); this.move(t, t.hx + dir * 36, t.hy, 8, { arc: 20, trail: true, land: () => { t.homeT = 6; } }); if (t.side === 'p') t.pose = 'jump'; return; }

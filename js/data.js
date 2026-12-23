@@ -68,11 +68,14 @@ const SKILLS = {
   e_swing: { name: '燈籠揮擊', type: 'enemy', ev: 40, pow: 150, scope: 'one', combo: 1, ap: 100, cn: ['揮', '揮擊'] },
   e_borrow: { name: '借火', type: 'enemy', magic: true, pow: 80, scope: 'one', combo: 0, ap: 100 },      // 把你燈裡的火借走：燈油大減
   e_call: { name: '呼喚', type: 'enemy', magic: true, pow: 75, scope: 'all', combo: 0, ap: 150 },
+  // 收燈：不傷人，只把燈油收走一大截（drain），但至少留下 drainFloor。掌燈人生命剩一半時一定會用一次
+  e_gather: { name: '收燈', type: 'enemy', magic: true, pow: 0, scope: 'all', combo: 0, ap: 50, drain: 15, drainFloor: 12 },      // ap 低：收完燈，同一回合她還會出手
   e_snuff: { name: '吹熄', type: 'enemy', magic: true, pow: 45, scope: 'all', combo: 0, ap: 150, snuffTo: 13 }   // 熄燈招：燈油直接掉到 13（昏暗）。燈還會繼續燒，所以不掉到太低
 };
 // 屬性與光：火魔法命中會濺出火星（kindle：燈油 +1）；水與霧會打濕燈芯（damp：額外熄燈）
 for (const id in SKILLS) { const s = SKILLS[id]; if (s.type !== 'magic') continue; if (s.el === 'fire' && s.pow > 0 && !s.heal) { s.kindle = 1; s.desc += '　命中時燈油 +1'; } if (s.el === 'water') { s.damp = 1; s.desc += '　多耗 1 燈油'; } }
 SKILLS.e_chill.damp = 2; SKILLS.e_tide.damp = 2; SKILLS.e_horn.damp = 2; SKILLS.e_lull.damp = 1; SKILLS.e_borrow.damp = 4;
+SKILLS.e_tide.darkPow = 30;      // 潮湧：昏暗以下威力 +30%（薇菈收燈之後，潮水更重）
 const ARTS_BY_W = { sword: ['sw1', 'sw2', 'sw3', 'sw4', 'sw5', 'sw6'], bow: ['bw1', 'bw2', 'bw3', 'bw4', 'bw5', 'bw6'], staff: ['st1', 'st2', 'st3', 'st4', 'st5', 'st6'] };
 const MAGIC_BY_EL = { fire: ['fi1', 'fi2', 'fi3'], water: ['wa1', 'wa2', 'wa3'], wind: ['wi1', 'wi2', 'wi3'], earth: ['ea1', 'ea2', 'ea3'] };
 // 靈光機率表（萬分比）：難度 → 基礎值
@@ -219,6 +222,7 @@ const ENEMIES = {
     drops: [{ mat: 'oil', rate: 1000 }, { mat: 'thread', rate: 1000 }], map: { spd: 0, hit: [96, 200], route: 'wait' }, draw: 'lampgran' },
   vela: { name: '掌燈人 薇菈', hp: 680, weapon: 38, armor: [34, 34], stats: E_STATS({ str: 24, dex: 24, agi: 21, vit: 22, mag: 24, luk: 24 }), el: { earth: 125, water: 50 }, resist: { stun: 85, sleep: 90, poison: 70 },
     skills: [['e_tide', 30], ['e_horn', 12], ['e_chain', 35]], rates: { attack: 23 }, ap: 250, coef: 800, power: 999, boss: 3, tactic: 'train',
+    snuff: { at: 0.5, sid: 'e_gather' },      // 生命剩一半時收燈，下半場是暗戰
     drops: [{ mat: 'thread', rate: 1000 }, { mat: 'powder', rate: 1000 }, { mat: 'hide', rate: 1000 }], map: { spd: 0, hit: [96, 200], route: 'wait' }, draw: 'vela' }
 };
 

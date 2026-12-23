@@ -80,10 +80,10 @@ function refreshGemUnlocks() { const got = []; for (const gid in GEMS) if (!G.ge
 //   區域點亮後，留下來的怪物強一級（只影響回頭重打）。
 // ・掌燈人：世界 Rank ＋ 燈輝的加成。燈輝分四段，每段大約是 12 隻雜魚。
 //   加成故意給得很小：少打怪的隊伍本來就比較弱，兩件事會疊在一起。
-//   （自動戰鬥各 100 輪，薇菈的勝率：擊退 41 隻 98%、29 隻 71%、19 隻 41%、8 隻 18%）
+//   （自動戰鬥，含收燈，薇菈的勝率：擊退 41 隻 98%、29 隻 80%、19 隻 48%、8 隻 17%）
 function mapRank(mapId) { return G.sys.cleared[mapId] ? G.sys.mapRank[mapId] : G.sys.rank + (MAPS[mapId].baseRank || 1) - 1; }
 function clearMap(mapId) { if (G.sys.cleared[mapId]) return; G.sys.mapRank[mapId] = mapRank(mapId) + 1; G.sys.cleared[mapId] = true; }
-const KEEPER = { names: ['衰微', '轉弱', '強盛', '全盛'], min: [0, 25, 50, 75], add: [-0.2, 0.08, 0.15, 0.22], col: ['#9aa0c0', '#e6b450', '#f0a070', '#f0806f'] };
+const KEEPER = { names: ['衰微', '轉弱', '強盛', '全盛'], min: [0, 25, 50, 75], add: [-0.2, 0.12, 0.15, 0.22], col: ['#9aa0c0', '#e6b450', '#f0a070', '#f0806f'] };
 function worthPct(world) { return Math.floor(G.sys.worth[world] / 10); }
 function keeperLevel(world) { const p = G.sys.worth[world] / 10; return p >= KEEPER.min[3] ? 3 : p >= KEEPER.min[2] ? 2 : p >= KEEPER.min[1] ? 1 : 0; }
 function keeperRank(world) { return G.sys.rank + 2 + KEEPER.add[keeperLevel(world)]; }

@@ -216,7 +216,7 @@ const SKILL_FX = {
   fi3: { m: 'cast', el: 'fire', heavy: true }, wa1: { m: 'cast', el: 'heal' }, wa3: { m: 'cast', el: 'heal' }, wi3: { m: 'cast', el: 'wind', heavy: true }, ea3: { m: 'cast', el: 'earth', heavy: true, quake: true },
   e_peck: { m: 'melee', cuts: [null], fast: true }, e_dust: { m: 'cast', el: 'dark' }, e_sink: { m: 'leap', cuts: [null], heavy: true, quake: true }, e_lull: { m: 'cast', el: 'none' },
   e_pinch: { m: 'melee', cuts: ['x'] }, e_toll: { m: 'wave', el: 'gold' }, e_drop: { m: 'leap', cuts: [null], heavy: true, high: true, quake: true },
-  e_tide: { m: 'cast', el: 'water', heavy: true }, e_horn: { m: 'wave', el: 'none' }, e_chain: { m: 'melee', cuts: ['h', 'v'], gap: 6, heavy: true }
+  e_tide: { m: 'cast', el: 'water', heavy: true }, e_horn: { m: 'wave', el: 'none' }, e_gather: { m: 'wave', el: 'gold' }, e_chain: { m: 'melee', cuts: ['h', 'v'], gap: 6, heavy: true }
 };
 function skillFx(u, sid, sk) {
   const f = SKILL_FX[sid]; if (f) return f;
