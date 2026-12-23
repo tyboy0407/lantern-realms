@@ -63,6 +63,9 @@ function partyPower() { const p = partyActors(); return Math.round(p.reduce((t, 
 function usableArts(a) { if (!artsGemLv(a)) return []; const w = actorWType(a); return ARTS_BY_W[w].filter(s => a.skills.includes(s)); }
 function usableMagic(a) { const out = []; for (const el in MAGIC_BY_EL) { const lv = magicGemLv(a, el); if (lv) MAGIC_BY_EL[el].forEach(s => { if (SKILLS[s].lv <= lv) out.push(s); }); } return out; }
 function skillCost(a, sid) { const s = SKILLS[sid]; if (s.type === 'magic') return Math.max(1, s.cost - (magicGemLv(a, s.el) - 1)); return s.cost; }
+// 燒芯施法：燈油不夠時魔法照樣放，缺的部分改燒施法者的生命。oil 是輪到他時燈裡還剩多少
+// 回傳 need（要燒掉的燈油，含水魔法多耗的）、short（缺幾點）、hp（要付的生命）
+function wickCost(a, sid, oil) { const s = SKILLS[sid], need = skillCost(a, sid) + (s.damp || 0), short = Math.max(0, need - Math.max(0, oil)); return { need, short, hp: short ? Math.ceil(a.mhp * WICK_HP / 100 * short) : 0 }; }
 function recoverAll() { partyActors().forEach(a => { a.hp = a.mhp; a.sp = a.msp; a.pale = 0; }); }   // 回小屋休息：燃魂褪掉的顏色也一起回來
 function addMat(k, n) { G.mats[k] = Math.min(99999, (G.mats[k] || 0) + n); }
 function matText(n) { const hi = Math.floor(n / 4), lo = n % 4; return hi ? `${hi}組+${lo}` : String(lo); }

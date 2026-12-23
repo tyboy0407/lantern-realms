@@ -316,6 +316,7 @@ class BattleScene {
     const l = this.last[b.a.id], en = this.alive('e');
     if (!l || l.kind !== 'skill') return l && (l.kind === 'guard' || l.kind === 'trim') ? { kind: l.kind } : { kind: 'skill', sid: 'attack', target: en[0] };
     const sk = SKILLS[l.sid], c = Object.assign({}, l);
+    if (sk.type === 'magic' && wickCost(b.a, l.sid, this.oilFor(b)).short) return { kind: 'skill', sid: 'attack', target: en[0] };      // 重複指令不會自己去燒芯
     if (sk.scope === 'one' && (!c.target || !c.target.alive)) c.target = en[0];
     return c;
   }
@@ -426,11 +427,11 @@ class BattleScene {
         const list = c === 'arts' ? arts : magic; let si = Math.max(0, list.indexOf(c === 'arts' ? this.last[a.id + ':arts'] : this.last[a.id + ':magic']));
         this.menuT0 = this.rt;
         for (;;) {
-          const items = list.map(s => { const sk = SKILLS[s], cost = skillCost(a, s), lack = c === 'arts' ? a.sp < cost : G.sys.mana < cost; const chain = G.sys.priv.tide && !lack && this.wouldLink(b, s); const nx = c === 'magic' && !lack ? lightTier(this.projMana(b, cost + (sk.damp || 0))) : this.light, drop = nx > this.light; return { label: sk.name, right: drop ? `${cost} →${LIGHT.names[nx]}` : cost, rcolor: drop ? LIGHT.col[nx] : null, drop: drop ? nx : 0, dim: lack, sid: s, lack, tag: ['', '連', '起', '收'][sk.combo || 0], all: sk.scope === 'all' || sk.scope === 'allies', chain, color: chain ? '#ffe08a' : null }; });
+          const items = list.map(s => { const sk = SKILLS[s], cost = skillCost(a, s), wk = c === 'magic' ? wickCost(a, s, this.oilFor(b)) : null, lack = c === 'arts' ? a.sp < cost : wk.short > 0 && a.hp <= wk.hp, wick = !!wk && wk.short > 0 && !lack ? wk.hp : 0; const chain = G.sys.priv.tide && !lack && this.wouldLink(b, s); const nx = c === 'magic' && !lack ? lightTier(this.projMana(b, cost + (sk.damp || 0))) : this.light, drop = nx > this.light; return { label: sk.name, right: wick ? `${cost} 生命−${wick}` : drop ? `${cost} →${LIGHT.names[nx]}` : cost, rcolor: wick ? COL.coral : drop ? LIGHT.col[nx] : null, drop: drop ? nx : 0, dim: lack, sid: s, lack, wick, tag: ['', '連', '起', '收'][sk.combo || 0], all: sk.scope === 'all' || sk.scope === 'allies', chain, color: chain ? '#ffe08a' : null }; });
           let hs = -1;
-          const k = yield* this.pick(items.length, si, i => { const sk = SKILLS[items[i].sid]; this.pendCost = c === 'magic' && !items[i].lack ? skillCost(a, items[i].sid) + (sk.damp || 0) : 0; if (i !== hs) { hs = i; this.previewOrder({ b, sid: items[i].sid }); } this.ui = { actor: b, list: { title: c === 'arts' ? `武技（${WTYPES[actorWType(a)].name}）　消耗精神` : '魔法　消耗魔力', items, idx: i }, help: this.skillHelp(sk) + (items[i].lack ? (c === 'arts' ? '　※精神不足' : '　※魔力不足：效果極低') : items[i].drop ? `　※下回合燈火轉為${LIGHT.names[items[i].drop]}` : '') }; });
+          const k = yield* this.pick(items.length, si, i => { const sk = SKILLS[items[i].sid]; this.pendCost = c === 'magic' && !items[i].lack ? skillCost(a, items[i].sid) + (sk.damp || 0) : 0; if (i !== hs) { hs = i; this.previewOrder({ b, sid: items[i].sid }); } this.ui = { actor: b, list: { title: c === 'arts' ? `武技（${WTYPES[actorWType(a)].name}）　消耗精神` : '魔法　消耗魔力', items, idx: i }, help: this.skillHelp(sk) + (items[i].lack ? (c === 'arts' ? '　※精神不足' : '　※燈油和生命都不夠') : items[i].wick ? `　※燒芯：損失 ${items[i].wick} 生命` : items[i].drop ? `　※下回合燈火轉為${LIGHT.names[items[i].drop]}` : '') }; });
           if (k === -1) { this.pendCost = 0; break; } si = k;
-          if (c === 'arts' && items[k].lack) { SE.buzz(); continue; }
+          if (items[k].lack) { SE.buzz(); continue; }          // 精神不足；或是燈油不足、生命又不夠燒芯
           const sk = SKILLS[items[k].sid], t = yield* this.pickTarget_(sk.scope, b, items[k].sid);
           if (t !== -1) { this.pendCost = 0; this.last[a.id + ':' + c] = items[k].sid; return { kind: 'skill', sid: items[k].sid, target: t, ci }; }
         }
@@ -445,6 +446,8 @@ class BattleScene {
       }
     }
   }
+  // 輪到 b 出手時燈裡大概還剩多少：扣掉其他人這回合已經排好的魔法（不知道順序，所以算保守一點）
+  oilFor(b) { let m = G.sys.mana; for (const [q, c] of this.cmds) { if (q === b || c.kind !== 'skill') continue; const s = SKILLS[c.sid]; if (s.type === 'magic') m -= skillCost(q.a, c.sid) + (s.damp || 0); } return Math.max(0, m); }
   // 預估下回合開始時的燈油：扣掉其他人這回合已經排好的魔法，再扣掉回合結束時燈自己燒掉的。extra 是正要選的這一招
   projMana(b, extra) {
     let m = G.sys.mana - (extra || 0);
@@ -563,7 +566,7 @@ class BattleScene {
     const r = calcDamage(u, t, sk, { k: o.k, weak: o.weak, mul: sk.darkPow && this.light >= 2 ? 1 + sk.darkPow / 100 : 1 }); r.type = 'dmg'; r.left = r.dmg; return r;
   }
   *exec(act, cx) {
-    const u = act.user, fx = this.fx; let sid = act.sid, sk = SKILLS[sid], sparked = false, weak = false;
+    const u = act.user, fx = this.fx; let sid = act.sid, sk = SKILLS[sid], sparked = false, weak = false, wick = 0;
     if (!u.canAct()) return;
     u.poseT = 0;
     let targets = this.targetsOf(u, sk, act.target); if (!targets.length) return;
@@ -586,13 +589,19 @@ class BattleScene {
     }
     if (u.side === 'p' && !sparked) {
       if (sk.type === 'arts') { const c = skillCost(u.a, sid); if (u.sp < c) { sid = 'attack'; sk = SKILLS.attack; targets = this.targetsOf(u, sk, act.target); } else u.sp -= c; }
-      if (sk.type === 'magic') { const c = skillCost(u.a, sid); if (G.sys.mana < c) weak = true; else { G.sys.mana -= c; if (sk.damp) addMana(-sk.damp); } }
+      if (sk.type === 'magic') {
+        // 燒芯施法：燈油不夠就燒自己。輪到他時才結算，所以同一回合先倒進燈油瓶就不用燒
+        const w = wickCost(u.a, sid, G.sys.mana);
+        if (w.short && u.hp <= w.hp) { this.say(sk.name + '（燒不起來）', 44); this.pop(u, '生命不足', '#c8c8e8', true); SE.buzz(); yield wt(22); return; }
+        addMana(-w.need); if (w.short) { wick = w.hp; u.hp -= wick; }
+      }
     }
     if (u.side === 'e' && sk.damp) addMana(-sk.damp);       // 敵人的水、霧招式會打濕燈芯
     if (u.side === 'e' && sk.drain && G.sys.mana > (sk.drainFloor || 0)) { G.sys.mana = Math.max(sk.drainFloor || 0, G.sys.mana - sk.drain); SE.tone(330, 0.3, 'sine', 0.07, -150); }      // 收燈：一次收走一大截
     if (u.side === 'e' && sk.snuffTo != null && G.sys.mana > sk.snuffTo) { G.sys.mana = sk.snuffTo; SE.tone(330, 0.3, 'sine', 0.07, -150); }      // 熄燈招：亮度下一回合才跟著變
     if (u.side === 'p' && !cx.counter && !sparked) Voice.play(u.a.id, cx.chain && cx.last ? 'combo' : sid === 'attack' ? 'attack' : sk.type === 'magic' ? 'magic' : 'arts');
-    if (sid !== 'attack' && !cx.chain && !sparked) this.say(sk.name + (weak ? '（燈油不足）' : ''), 44);
+    if (sid !== 'attack' && !cx.chain && !sparked) this.say(sk.name + (wick ? '（燒芯）' : weak ? '（燈油不足）' : ''), 44);
+    if (wick) { this.pop(u, `燒芯 −${wick}`, COL.coral, true); u.flash = 8; u.pShake = 6; fx.lines(u.x, u.y - 24, '#f0806f', 10); SE.tone(196, 0.28, 'sawtooth', 0.05, 240); yield wt(14); }
     const magic = sk.type === 'magic' || !!sk.magic, isAtk = sk.pow > 0 && !sk.heal, f = skillFx(u, sid, sk);
     const rolls = new Map(); for (const t of targets) rolls.set(t, this.roll(u, t, sk, sid, { k: cx.k, weak, chain: cx.chain, counter: cx.counter }));
     const st = { u, sk, sid, f, magic, weak, cx, heavy: !!f.heavy, anyHit: false };

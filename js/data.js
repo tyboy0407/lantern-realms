@@ -253,6 +253,7 @@ function mapOpen(id) { const m = MAPS[id]; return !m.needFlag || !!G.sys.flags[m
 const NPC_LOOK = { xiaoyu: { hair: '#3b2f2a', hair2: '#55443a', style: 'short', cloth: '#5f8fb0', cloth2: '#f4efe2', boots: '#3a2a22', skin: '#f6dcc6', eye: '#3b2f2a' } };
 // 潮巷的燈油店
 const OIL_SHOP = { first: 50, add: 15, cost: 30, cap: 60, bottle: 40 };      // bottle：燈油瓶的售價
+const WICK_HP = 4;       // 燒芯施法：燈油每缺 1 點，施法者損失最大生命的 4%
 const TRIM_OIL = 6;      // 挑燈：這回合不行動，回合結束時補回的燈油
 // 地面輪廓：[[起始格, 結束格, 高度px], …]，其餘為 0。高低差 <25px 可直接走過，否則要用跳的
 function groundOf(def) { const g = new Array(ROOM_TILES).fill(0); (def || []).forEach(([a, b, h]) => { for (let i = a; i <= b; i++) g[i] = h; }); return g; }
