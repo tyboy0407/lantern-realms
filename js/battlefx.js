@@ -206,9 +206,10 @@ class BattleFx {
 // m: melee 衝到目標前揮擊 / leap 躍起下劈 / sweep 衝進敵陣橫掃 / shot 原地射擊 / rain 從天而降 / cast 詠唱 / wave 音波
 // cuts: 每一段攻擊的刀光（h 橫、v 縱、u 上撩、x 交叉、spin 迴旋、thrust 突刺、null 只有撞擊）
 const SKILL_FX = {
-  sw1: { m: 'melee', cuts: ['spin'] }, sw2: { m: 'melee', cuts: ['h', 'u'], gap: 5 }, sw3: { m: 'melee', cuts: ['thrust'], fast: true },
-  sw4: { m: 'sweep', cuts: ['spin'], r: 72 }, sw5: { m: 'leap', cuts: ['v'], heavy: true, quake: true },
-  sw6: { m: 'melee', cuts: ['h', 'u', 'h', 'x', 'v'], gap: 4, heavy: true, el: 'gold', blur: true },
+  // act：劍技各自的打法（battle.js 的 swordAct）。只有我方角色會用到；沒有對應打法時照 m 的一般演出
+  sw1: { m: 'melee', cuts: ['spin'], act: 'turn' }, sw2: { m: 'melee', cuts: ['h', 'u'], gap: 5, act: 'twin' }, sw3: { m: 'melee', cuts: ['thrust'], fast: true, act: 'gale' },
+  sw4: { m: 'sweep', cuts: ['spin'], r: 72, act: 'wheel' }, sw5: { m: 'leap', cuts: ['v'], heavy: true, quake: true, act: 'star' },
+  sw6: { m: 'melee', cuts: ['h', 'u', 'h', 'x', 'v'], gap: 4, heavy: true, el: 'gold', blur: true, act: 'dance' },
   bw1: { m: 'shot' }, bw2: { m: 'shot', el: 'dark' }, bw3: { m: 'rain' }, bw4: { m: 'shot', heavy: true, big: true },
   bw5: { m: 'shot', heavy: true, big: true, charge: 16, el: 'gold' }, bw6: { m: 'rain', hits: 3, heavy: true, el: 'gold' },
   st1: { m: 'melee', cuts: ['v'] }, st2: { m: 'melee', cuts: ['v'], quake: true }, st3: { m: 'sweep', cuts: ['spin'], r: 66 }, st4: { m: 'melee', cuts: ['x'] },
@@ -223,6 +224,7 @@ const SKILL_FX = {
   e_brand: { m: 'melee', cuts: ['v'], heavy: true, el: 'fire' }, e_sear: { m: 'cast', el: 'fire', heavy: true }, e_glory: { m: 'wave', el: 'fire' }, e_flood: { m: 'wave', el: 'gold' }, e_overload: { m: 'wave', el: 'fire', heavy: true, quake: true },
   e_tide: { m: 'cast', el: 'water', heavy: true }, e_horn: { m: 'wave', el: 'none' }, e_gather: { m: 'wave', el: 'gold' }, e_chain: { m: 'melee', cuts: ['h', 'v'], gap: 6, heavy: true }
 };
+const SWORD_ACTS = ['turn', 'twin', 'gale', 'wheel', 'star', 'dance'];
 function skillFx(u, sid, sk) {
   const f = SKILL_FX[sid]; if (f) return f;
   if (sk.type === 'magic' || sk.magic) return { m: 'cast', el: sk.el || 'dark' };

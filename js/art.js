@@ -8,7 +8,8 @@ function shadow(ctx, x, y, w, a) { ell(ctx, x, y, w, w * 0.28, `rgba(20,16,40,${
 function drawChibi(ctx, x, y, L, o) {
   o = o || {};
   if (L.art && Art.sprite(ctx, L.art, x, y, o)) return;
-  const s = o.scale || 1, dir = o.dir || 1, pose = POSE_FALLBACK[o.pose] || o.pose || 'stand', f = o.frame || 0;
+  let pose = o.pose || 'stand'; while (POSE_FALLBACK[pose]) pose = POSE_FALLBACK[pose];
+  const s = o.scale || 1, dir = o.dir || 1, f = o.frame || 0;
   ctx.save(); ctx.translate(x, y); ctx.scale(dir * s, s);
   if (o.alpha != null) ctx.globalAlpha = o.alpha;
   if (o.flash) ctx.filter = 'brightness(2.4)';
@@ -85,12 +86,45 @@ const VELA_LOOK = { hair: '#e8eef6', hair2: '#b9c6d8', style: 'long', cloth: '#2
 // 有美術圖的雜魚：圖本身是一張靜態圖，用位移、擠壓、傾斜做出動作。
 // h 畫面上的高度；lift 離地高度；bob 上下飄；squish 一脹一縮；hop 一跳一跳；tilt 左右微微傾斜；flap 拍翅（橫向縮放）；scuttle 左右碎步；glow 身上的光暈
 // lean 出招、被打時身體傾斜的幅度（沒寫是 1；大隻的動得少）；lights 圖上會發光的點 [橫向比例, 縱向比例, 半徑, 顏色, 亮度]，施法時更亮
+// wings 拆出來拍動的翅膀 [部位名, 翅膀伸出去的方向, 拍動的時間差, 往下拍的角度]；flutter 像飛蟲一樣不規則地晃；wave 整個身體像霧一樣飄（尾巴擺得最大）
+// parts 拆出來各自晃的部位 { n 部位名, back 畫在本體後面, idle [幅度, 速度, 時間差], windup／attack／dash 那個動作時的角度, cast 施法時抖動的幅度, hurt 被打時甩動的程度, twitch [每幾格, 持續幾格, 幅度] 偶爾抽動一下, land 只在落地的瞬間出現 }
+//   角度正的是順時針（面向右的時候是往後）
+// motes 身邊飄的小東西 { n 幾顆, per 一輪幾格, c 顏色, mode fall 往下滴／rise 往上飄／twinkle 閃一下, x [左, 右]、y [上, 下] 出現的範圍（圖的比例）, r 大小, dist 移動的距離 }
 const ENEMY_SPR = {
-  netman: { h: 66, squish: 0.02, tilt: 0.03, lights: [[0.828, 0.287, 8, '255,226,140', 0.3]] },
-  lampgran: { h: 114, squish: 0.012, tilt: 0.018, lean: 0.55, lights: [[0.601, 0.209, 3.5, '255,196,120', 0.35], [0.628, 0.209, 3.5, '255,196,120', 0.35], [0.905, 0.515, 11, '255,150,70', 0.4]] },
-  blob: { h: 34, squish: 0.07 }, crane: { h: 40, lift: 8, bob: 3, tilt: 0.07, flap: 0.05 }, moth: { h: 44, lift: 8, bob: 3, flap: 0.06, glow: 'rgba(255,200,110,0.30)' },
-  anchor: { h: 46, hop: 5 }, mist: { h: 40, lift: 6, bob: 3, tilt: 0.04, alpha: 0.9 }, crab: { h: 32, scuttle: 1.6, squish: 0.03 }, lucky: { h: 36, lift: 10, bob: 4, tilt: 0.08, glow: 'rgba(255,220,120,0.30)' }
+  netman: { h: 66, squish: 0.02, tilt: 0.03, wave: [3.2, 2.4, 0.09, 3.2], lights: [[0.828, 0.287, 8, '255,226,140', 0.3]] },
+  lampgran: { h: 114, squish: 0.012, tilt: 0.018, lean: 0.55, parts: [{ n: 'lantern', idle: [0.1, 0.055, 0], windup: 0.42, attack: -0.7, dash: 0.3, cast: 0.2, hurt: 0.03 }],
+    lights: [[0.601, 0.209, 3.5, '255,196,120', 0.35], [0.628, 0.209, 3.5, '255,196,120', 0.35], [0.905, 0.515, 11, '255,150,70', 0.4, 'lantern']],
+    motes: { n: 5, per: 130, c: '168,138,214', mode: 'rise', x: [0.05, 0.6], y: [0.9, 0.99], r: 4.5, dist: 16 } },
+  blob: { h: 34, squish: 0.07, motes: { n: 2, per: 110, c: '34,36,84', mode: 'fall', x: [0.25, 0.75], y: [0.45, 0.6], r: 2.2, dist: 14 } },
+  crane: { h: 40, lift: 8, bob: 3, tilt: 0.05, parts: [{ n: 'wingF', back: true, idle: [0.2, 0.15, 0.5], windup: 0.2, dash: -0.3, attack: -0.15 }, { n: 'wingR', back: true, idle: [-0.2, 0.15, 0.5], windup: -0.2, dash: 0.3, attack: 0.15 }, { n: 'wingB', idle: [0.17, 0.15, 0], windup: 0.26, dash: -0.5, attack: -0.2, hurt: 0.02 }] },
+  moth: { h: 44, lift: 8, bob: 2, flutter: 3.5, glow: 'rgba(255,200,110,0.30)', wings: [['wingL', 2.99, 0.9, 0.34], ['wingU', -2.37, 0, 0.5]], motes: { n: 3, per: 80, c: '255,214,140', mode: 'fall', x: [0.2, 0.5], y: [0.75, 0.95], r: 1.3, dist: 16 } },
+  anchor: { h: 46, hop: 5, parts: [{ n: 'rope', idle: [0.3, 0.26, -1.2], windup: -0.4, dash: 0.6, attack: -0.5, hurt: 0.05 }, { n: 'dust', land: true }] },
+  mist: { h: 40, lift: 6, bob: 3, tilt: 0.03, alpha: 0.9, wave: [3.6, 1.4, 0.17, 4.4] },
+  crab: { h: 32, scuttle: 1.6, squish: 0.03, parts: [{ n: 'claw', idle: [0.06, 0.1, 0], twitch: [170, 18, 0.24], windup: -0.6, attack: 0.5, dash: -0.3, hurt: 0.02 }] },
+  lucky: { h: 36, lift: 10, bob: 4, tilt: 0.05, glow: 'rgba(255,220,120,0.30)', wave: [3, 1.5, 0.2, 4], motes: { n: 5, per: 60, c: '255,240,170', mode: 'twinkle', x: [-0.05, 1.05], y: [0.0, 1.0], r: 3.2, dist: 0 } }
 };
+// 拆開的部位現在該轉到哪個角度。pt 是這個姿勢擺了幾格：出手是從蓄力的位置甩過去，甩過頭再彈回一點
+function partAngle(p, P, t, pt, kb) {
+  let a = p.idle ? Math.sin(t * p.idle[1] + (p.idle[2] || 0)) * p.idle[0] : 0; const ez = 1 - Math.pow(1 - Math.min(1, pt / 4), 2);
+  if (P === 'windup' && p.windup != null) a = p.windup * ez;
+  else if ((P === 'attack' || P === 'attack2') && p.attack != null) { const w = p.windup || 0, q = Math.min(1, pt / 3); a = w + (p.attack - w) * q * q + (pt > 3 ? Math.exp(-(pt - 3) * 0.25) * Math.cos((pt - 3) * 0.9) * 0.2 * Math.sign(p.attack - w) : 0); }
+  else if ((P === 'dash' || P === 'spin') && p.dash != null) a = p.dash * ez;
+  else if (P === 'cast' && p.cast) a = Math.sin(t * 0.55) * p.cast;
+  else if (p.twitch && (t % p.twitch[0]) < p.twitch[1]) a += Math.sin((t % p.twitch[0]) / p.twitch[1] * Math.PI * 4) * p.twitch[2];
+  if (Math.abs(kb) > 2 && p.hurt) a += kb * p.hurt;
+  return a;
+}
+// 身邊飄的小東西（墨滴、亮粉、霧氣、水珠）。位置用時間算出來，不用另外記
+function drawMotes(ctx, f, h, m, t) {
+  const k = h / f.h, fr = v => v - Math.floor(v);
+  for (let i = 0; i < m.n; i++) {
+    const ph = t + i * m.per / m.n + i * 7, cyc = Math.floor(ph / m.per), q = (ph % m.per) / m.per, h1 = fr(Math.sin(cyc * 12.9898 + i * 78.233) * 43758.5453), h2 = fr(Math.sin(cyc * 39.346 + i * 11.135) * 24634.633);
+    const x = ((m.x[0] + (m.x[1] - m.x[0]) * h1) * f.w - f.ax) * k; let y = -h + (m.y[0] + (m.y[1] - m.y[0]) * h2) * h; const al = Math.sin(q * Math.PI);
+    if (m.mode === 'fall') { const g = Math.max(0, q - 0.35) / 0.65; y += g * g * m.dist; const grow = Math.min(1, q / 0.35), a2 = q > 0.92 ? (1 - q) / 0.08 : 1; ell(ctx, x, y, m.r * 0.75 * grow, m.r * (0.8 + g * 0.5) * grow, `rgba(${m.c},${a2.toFixed(2)})`); }      // 先在原地長大，再滴下去
+    else if (m.mode === 'rise') { const r = m.r * (0.6 + q * 0.9); ell(ctx, x + Math.sin(q * 5 + i) * 3, y - q * m.dist, r * 1.5, r, `rgba(${m.c},${(al * 0.4).toFixed(2)})`); }
+    else { const r = m.r * al; ctx.fillStyle = `rgba(${m.c},${al.toFixed(2)})`; ctx.beginPath(); ctx.moveTo(x, y - r); ctx.quadraticCurveTo(x, y, x + r, y); ctx.quadraticCurveTo(x, y, x, y + r); ctx.quadraticCurveTo(x, y, x - r, y); ctx.quadraticCurveTo(x, y, x, y - r); ctx.fill(); }      // 四角星
+  }
+}
 const BELL_ART_H = 130;
 // 敵人頭頂的高度（生命條、傷害數字的位置）：有美術圖時照圖的大小
 function enemyH(kind) {
@@ -103,20 +137,43 @@ function drawEnemyArt(ctx, kind, t, o) {
   let x = 0, y = -(m.lift || 0) + (m.bob ? Math.sin(t * 0.12) * m.bob : 0), sx = 1, sy = 1;
   if (m.hop) { const k = Math.abs(Math.sin(t * 0.13)); y -= k * m.hop; const q = (1 - k) * 0.06; sx += q; sy -= q; }      // 落地的瞬間壓扁一點
   if (m.squish) { const q = Math.sin(t * 0.15) * m.squish; sx += q; sy -= q; }
-  if (m.flap) sx *= 1 - Math.abs(Math.sin(t * 0.33)) * m.flap;
   if (m.scuttle) x = Math.sin(t * 0.3) * m.scuttle;
+  const pt = o.pt == null ? 99 : o.pt, act = P === 'windup' || P === 'dash' || P === 'spin' || P === 'attack' || P === 'attack2', mvk = P === 'dash' ? 1 : Math.min(1, Math.abs(o.mv || 0));      // mvk：正在移動的程度（地圖上追人、戰鬥中衝出去）
+  if (m.flutter && !act) { x += (Math.sin(t * 0.07) + Math.sin(t * 0.19 + 1) * 0.5) * m.flutter; y += Math.cos(t * 0.11) * m.flutter * 0.7; }
+  if (o.alert > 0) y -= Math.sin(Math.min(1, o.alert / 14) * Math.PI) * 7;      // 發現人的時候跳一下
   ctx.translate(x, y); if (m.alpha) ctx.globalAlpha *= m.alpha;
   if (m.glow) { const r = m.h * 0.7, g = ctx.createRadialGradient(0, -m.h * 0.45, 2, 0, -m.h * 0.45, r); g.addColorStop(0, m.glow); g.addColorStop(1, m.glow.replace(/[\d.]+\)$/, '0)')); ctx.fillStyle = g; ctx.fillRect(-r, -m.h * 0.45 - r, r * 2, r * 2); }      // 柔和的光暈
   if (m.tilt) { ctx.translate(0, -m.h / 2); ctx.rotate(Math.sin(t * 0.09) * m.tilt); ctx.translate(0, m.h / 2); }
   // 戰鬥中的動作：蓄力往後仰、衝出去和出手往前傾、被打往後歪
-  const lean = ((P === 'windup' ? -0.13 : P === 'dash' ? 0.1 : P === 'attack' || P === 'attack2' ? 0.2 : 0) + (Math.abs(kb) > 2 ? Math.max(-0.22, Math.min(0.22, kb * 0.016)) : 0)) * (m.lean || 1);
+  const lean = ((P === 'windup' ? -0.13 : P === 'dash' ? 0.1 : P === 'attack' || P === 'attack2' ? 0.2 : 0) + (o.mv ? Math.max(-1, Math.min(1, o.mv)) * 0.1 : 0) + (Math.abs(kb) > 2 ? Math.max(-0.22, Math.min(0.22, kb * 0.016)) : 0)) * (m.lean || 1);
   if (lean) { ctx.translate(0, -m.h * 0.3); ctx.rotate(lean); ctx.translate(0, m.h * 0.3); }
   if (cast) ctx.translate(0, -2 - Math.sin(t * 0.3) * 1.5);
-  ctx.scale(sx, sy); Art.enemy(ctx, kind, m.h);
+  if (P === 'spin') { ctx.translate(0, -m.h / 2); ctx.rotate(Math.min(1, pt / 12) * Math.PI * 2); ctx.translate(0, m.h / 2); }      // 整隻轉一圈甩過去
+  ctx.scale(sx, sy);
+  const pa = m.parts && f.parts ? m.parts.map(p => partAngle(p, P, t, pt, kb)) : null, landed = m.hop ? Math.abs(Math.sin(t * 0.13)) < 0.3 && !act : false;
+  const part = (p, i) => { if (p.land ? landed : true) Art.enemyPart(ctx, kind, p.n, m.h, pa[i]); };
+  if (pa) m.parts.forEach((p, i) => { if (p.back) part(p, i); });
+  if (m.wave) {
+    // 像霧、魚尾、漁網一樣飄：頭幾乎不動，越往尾巴擺得越大。移動的時候擺得更快、身體拉長。wave = [幅度, 往尾巴加大的程度, 速度, 波長]
+    const [wa, wp, ws, wk] = m.wave, amp = wa * (1 + mvk * 0.7), w = ws + mvk * 0.12; ctx.scale(1 + mvk * 0.1, 1 - mvk * 0.05);
+    Art.enemyWave(ctx, kind, m.h, u => Math.pow(1 - u, wp) * amp * Math.sin(t * w - (1 - u) * wk), amp);
+  } else Art.enemy(ctx, kind, m.h);
+  if (pa) m.parts.forEach((p, i) => { if (!p.back) part(p, i); });
+  if (m.motes && !o.small) drawMotes(ctx, f, m.h, m.motes, t);
+  if (m.wings && f.parts) {
+    // 翅膀：往下拍的同時往身體收。蓄力時張到最開停住，俯衝時收起來，施法時慢慢大幅拍動
+    for (const [name, axis, ph, down] of m.wings) {
+      const q = P === 'windup' ? 0 : P === 'dash' ? 0.85 : P === 'attack' || P === 'attack2' ? 0.15 : 0.5 - 0.5 * Math.cos(t * (cast ? 0.4 : 0.8) + ph);
+      Art.enemyPart(ctx, kind, name, m.h, -down * q + (P === 'windup' ? 0.12 : 0), { axis, len: 1 - 0.34 * q });
+    }
+  }
+  if (m.glow && cast) { const r = m.h * (0.8 + 0.15 * Math.sin(t * 0.4)), g = ctx.createRadialGradient(0, -m.h * 0.4, 2, 0, -m.h * 0.4, r); g.addColorStop(0, m.glow.replace(/[\d.]+\)$/, '0.55)')); g.addColorStop(1, m.glow.replace(/[\d.]+\)$/, '0)')); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = g; ctx.fillRect(-r, -m.h * 0.4 - r, r * 2, r * 2); ctx.globalCompositeOperation = 'source-over'; }
   if (m.lights) {
     const k = m.h / f.h; ctx.globalCompositeOperation = 'lighter';
-    for (const [u, v, r, c, a] of m.lights) {
-      const x0 = (u * f.w - f.ax) * k, y0 = -m.h + v * m.h, rr2 = r * (cast ? 1.9 : 1), al = Math.min(1, (a + 0.12 * Math.sin(t * 0.11 + u * 9) * Math.sin(t * 0.037)) * (cast ? 2 : 1));
+    for (const [u, v, r, c, a, on] of m.lights) {
+      let x0 = (u * f.w - f.ax) * k, y0 = -m.h + v * m.h;
+      if (on && pa) { const i = m.parts.findIndex(p => p.n === on), q = f.parts[on], cx = (q.px - f.ax) * k, cy = -m.h + q.py * k, co = Math.cos(pa[i]), si = Math.sin(pa[i]), dx = x0 - cx, dy = y0 - cy; x0 = cx + dx * co - dy * si; y0 = cy + dx * si + dy * co; }      // 長在部位上的光跟著部位轉
+      const rr2 = r * (cast ? 1.9 : 1), al = Math.min(1, (a + 0.12 * Math.sin(t * 0.11 + u * 9) * Math.sin(t * 0.037)) * (cast ? 2 : 1));
       const g = ctx.createRadialGradient(x0, y0, 0, x0, y0, rr2); g.addColorStop(0, `rgba(${c},${al.toFixed(2)})`); g.addColorStop(1, `rgba(${c},0)`); ctx.fillStyle = g; ctx.fillRect(x0 - rr2, y0 - rr2, rr2 * 2, rr2 * 2);
     }
     ctx.globalCompositeOperation = 'source-over';
@@ -143,6 +200,18 @@ function drawBellArt(ctx, o, t) {
   ctx.translate(0, -lift); ctx.translate(0, pv); ctx.rotate(rot); ctx.translate(0, -pv); ctx.scale(sx, sy);
   if (ring) for (const dx of [-7, 7]) { ctx.save(); ctx.globalAlpha *= 0.22; ctx.translate(dx * Math.sin(t * 1.15 + 1), 0); Art.enemy(ctx, 'bell', H); ctx.restore(); }      // 震動的殘影
   Art.enemy(ctx, 'bell', H);
+  // 鐘舌和兩條鎖鏈是另外拆出來的，各自掛著晃。aL 後面那條鎖鏈、aR 前面那條（出拳的手）、aC 鐘舌；正的角度是往後（順時針）
+  const pt = o.pt == null ? 99 : o.pt, ez = n => { const q = Math.min(1, pt / n); return 1 - (1 - q) * (1 - q); };
+  let aL = Math.sin(t * 0.05 - 1.2) * 0.09 - rot * 0.8, aR = Math.sin(t * 0.05 - 0.8) * 0.09 - rot * 0.8, aC = Math.sin(t * 0.07 - 0.9) * 0.13 - rot;      // 平常：身體晃過去，掛著的東西慢半拍跟上
+  if (fall > 0) { const e = Math.min(1, fall), ang = 1.15 * e * e * e; aL = ang * 0.7; aR = ang * 1.0; aC = ang * 0.9 + Math.sin(t * 0.2) * 0.1 * Math.max(0, 1 - fall); }      // 倒下：身體往後倒，鎖鏈和鐘舌還是往下垂
+  else if (P === 'toll1') { aC = -0.5 * ez(6); aL = aR = -0.16 * ez(6); }                             // 鐘鳴前：鐘舌拉到一邊
+  else if (P === 'toll2') { aC = -Math.sin(t * 1.15 - 0.7) * 0.6; aL = Math.sin(t * 1.15 - 1.6) * 0.2; aR = Math.sin(t * 1.15 - 2.1) * 0.2; }      // 鐘鳴：鐘舌來回猛敲
+  else if (P === 'windup') { aR = 0.85 * ez(5); aL = -0.25 * ez(5); aC = 0.3 * ez(5); }               // 出拳前：前面那隻錨往後拉
+  else if (P === 'attack' || P === 'attack2') { const q = Math.min(1, pt / 3), back = pt > 3 ? Math.exp(-(pt - 3) * 0.25) * Math.cos((pt - 3) * 0.9) * 0.22 : 0; aR = 0.85 + (-1.0 - 0.85) * q * q + back; aL = 0.55 * ez(4); aC = -0.4 * ez(3) + back; }      // 出拳：錨甩到正前方，甩過頭再彈回一點
+  else if (P === 'dash') { aR = 0.5 * ez(4); aL = 0.4 * ez(4); aC = 0.35 * ez(4); }                   // 衝出去：全部往後拖
+  else if (P === 'jump' && air) { aR = -0.55 * ez(6); aL = 0.6 * ez(6); aC = 0.1; }                   // 跳起來：兩隻錨往兩邊張開
+  if (!fall && hurt > 0.15) { aR += kb * 0.03; aL += kb * 0.035; aC += Math.sin(t * 2.6) * hurt * 0.45; }
+  const parts = () => { Art.enemyPart(ctx, 'bell', 'chainL', H, aL); Art.enemyPart(ctx, 'bell', 'chainR', H, aR); Art.enemyPart(ctx, 'bell', 'clapper', H, aC); };
   // 裂縫：從鐘緣原本的缺口往上裂。生命剩一半時出現，剩四分之一時再往上、再分一道岔。縫裡透出來的光忽明忽暗
   if (hpk <= 0.5) {
     const gl = fall ? Math.max(0, 1 - fall * 1.5) : 0.5 + 0.4 * Math.sin(t * 0.83) * Math.sin(t * 0.31);
@@ -160,10 +229,14 @@ function drawBellArt(ctx, o, t) {
     if (lit < 1) for (const [u, v, a, b] of eyes) ell(ctx, X(u), Y(v), a * W, b * H, `rgba(9,36,40,${(1 - lit).toFixed(2)})`);
     if (squint) { ctx.strokeStyle = '#8ff5e6'; ctx.lineWidth = 1.8; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(X(0.525), Y(0.52)); ctx.lineTo(X(0.585), Y(0.545)); ctx.moveTo(X(0.685), Y(0.525)); ctx.lineTo(X(0.63), Y(0.548)); ctx.stroke(); }
   }
+  parts();      // 最後畫：鐘舌晃過去時會擋到眼睛
+  if (!fall) drawMotes(ctx, f, H, { n: 3, per: 90, c: '120,200,240', mode: 'fall', x: [0.25, 0.75], y: [0.62, 0.7], r: 1.8, dist: 34 }, t);      // 滴下來的海水
 }
 function drawEnemy(ctx, kind, x, y, o) {
   o = o || {}; const t = o.t || 0, s = o.scale || 1, dir = o.dir || 1;
-  ctx.save(); ctx.translate(x, y); ctx.scale(dir * s, s);
+  // o.turn：地圖上轉身的過程（−1 朝左 ～ 1 朝右），中間會扁掉再翻面
+  const face = o.turn == null ? dir : (Math.abs(o.turn) < 0.12 ? (o.turn < 0 ? -0.12 : 0.12) : o.turn);
+  ctx.save(); ctx.translate(x, y); ctx.scale(face * s, s);
   if (o.alpha != null) ctx.globalAlpha = o.alpha;
   if (o.flash) ctx.filter = 'brightness(2.4)';
   const bob = Math.sin(t * 0.12) * 2;

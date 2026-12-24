@@ -5,7 +5,12 @@
 const SPRITE_H = 64;          // 站姿在畫面上的高度（邏輯像素）
 // 戰鬥專用姿勢（第二張動作表）。該角色還沒有這張圖時，依序退回基本八姿勢。
 // 連續動作格（第三張動作表）：atk1 預備 → atk2 揮到一半 → atk3 揮到底 → atk4 收招。沒有這張圖就退回單張姿勢。
-const POSE_FALLBACK = { ready: 'stand', dash: 'walk', windup: 'attack', cast: 'attack', hurt: 'stand', guard: 'crouch', victory: 'stand', attack2: 'attack', atk1: 'windup', atk2: 'windup', atk3: 'attack2', atk4: 'ready', run: 'walk' };
+const POSE_FALLBACK = { ready: 'stand', dash: 'walk', windup: 'attack', cast: 'attack', hurt: 'stand', guard: 'crouch', victory: 'stand', attack2: 'attack', atk1: 'windup', atk2: 'windup', atk3: 'attack2', atk4: 'ready', run: 'walk',
+  // 招式分鏡（一招 8 格）。圖還沒畫的時候先借用現有的姿勢：tn 回身斬、th 疾風突、wh 旋輪斬、st 碎星
+  tn1: 'atk1', tn2: 'windup', tn3: 'atk2', tn4: 'atk2', tn5: 'atk3', tn6: 'atk3', tn7: 'atk4', tn8: 'ready',
+  th1: 'windup', th2: 'crouch', th3: 'dash', th4: 'dash', th5: 'atk3', th6: 'atk3', th7: 'atk4', th8: 'ready',
+  wh1: 'crouch', wh2: 'atk3', wh3: 'attack2', wh4: 'atk3', wh5: 'windup', wh6: 'atk3', wh7: 'atk4', wh8: 'ready',
+  st1: 'crouch', st2: 'jump', st3: 'cast', st4: 'attack', st5: 'attack', st6: 'crouch', st7: 'atk4', st8: 'ready' };
 // 走路／跑步循環播完一輪要多久（單位和 o.frame 相同；地圖上步行模式的 frame 走得比較慢）
 const CYCLE_LEN = { walk: 17, run: 18 };
 const WALK_OLD = ['walk1', 'stand', 'walk2', 'stand'], WALK_SEQ = ['walkA', 'walkB', 'walkC', 'walkD'];
@@ -72,6 +77,25 @@ const Art = {
     const f = this.enemyFrame(kind); if (!f) return false; const k = h / f.h;
     ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(this.get(f.file), f.x, f.y, f.w, f.h, -f.ax * k, -h, f.w * k, h); return true;
+  },
+  // 敵人身上拆出來的部位（鐘舌、鎖鏈、翅膀）：畫在本體上原來的位置，繞著自己的軸心轉 rot。
+  // o.axis、o.len：沿著 axis 這個方向把部位縮成 len 倍（翅膀往身體收）
+  enemyPart(ctx, kind, name, h, rot, o) {
+    const f = this.enemyFrame(kind), p = f && f.parts && f.parts[name]; if (!p) return false; const k = h / f.h;
+    ctx.save(); ctx.translate((p.px - f.ax) * k, -h + p.py * k); if (rot) ctx.rotate(rot);
+    if (o && o.axis != null) { ctx.rotate(o.axis); ctx.scale(o.len == null ? 1 : o.len, 1); ctx.rotate(-o.axis); }
+    ctx.drawImage(this.get(f.file), p.x, p.y, p.w, p.h, (p.ox - p.px) * k, (p.oy - p.py) * k, p.w * k, p.h * k); ctx.restore(); return true;
+  },
+  // 把圖切成直條，每一條各自上下錯開，做出飄動的樣子。fn(u) 回傳那一條的位移，u 從 0（圖的左邊）到 1（右邊）；amp 是最大位移。
+  // 先畫在另一張畫布上再貼回來，半透明的時候直條之間才不會有接縫
+  enemyWave(ctx, kind, h, fn, amp) {
+    const f = this.enemyFrame(kind); if (!f) return false; const k = h / f.h, im = this.get(f.file), R = 2, w = f.w * k, pad = Math.ceil(amp) + 1;
+    const c = this._wc || (this._wc = document.createElement('canvas')), cw = Math.ceil(w * R), ch = Math.ceil((h + pad * 2) * R);
+    if (c.width < cw || c.height < ch) { c.width = Math.max(c.width, cw); c.height = Math.max(c.height, ch); }
+    const g = c.getContext('2d'); g.clearRect(0, 0, c.width, c.height); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+    const n = Math.ceil(w / 2), sw = f.w / n, dw = w * R / n;
+    for (let i = 0; i < n; i++) { const x0 = Math.round(i * dw), x1 = Math.round((i + 1) * dw); g.drawImage(im, f.x + i * sw, f.y, sw, f.h, x0, (pad + fn((i + 0.5) / n)) * R, x1 - x0, h * R); }
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(c, 0, 0, cw, ch, -f.ax * k, -h - pad, w, h + pad * 2); return true;
   },
   // 半身立繪：cx 是水平中心、bottom 是圖的下緣、h 是顯示高度。o: { flip, alpha }
   bust(ctx, key, exp, cx, bottom, h, o) {

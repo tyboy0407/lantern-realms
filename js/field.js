@@ -240,12 +240,18 @@ class FieldScene {
     const p = this.p, g = this.g;
     for (const s of this.symbols) {
       s.t++; const dx = p.px - s.px; s.dir = dx >= 0 ? 1 : -1;
+      // 還沒發現人的時候東張西望；第一次看到人會跳一下、頭上冒驚嘆號。轉身要花幾格（face 從 −1 滑到 1）
+      const chasing = s.kind !== 'boss' && ENEMIES[s.id].map.route === 'approach' && s.wait <= 0;
+      if (s.alert > 0) s.alert--; if (!s.seen && s.kind !== 'boss' && (Math.abs(dx) < 210 || chasing) && s.t > 20) { s.seen = true; s.alert = 34; s.wait = Math.max(s.wait || 0, 26); }
+      if (!s.seen && s.kind !== 'boss') s.dir = (s.t + (s.look == null ? (s.look = rnd(300)) : s.look)) % 300 < 170 ? 1 : -1;
+      s.face = s.face == null ? s.dir : s.face + clamp(s.dir - s.face, -0.22, 0.22);
       if (s.kind === 'boss') { if (Math.abs(dx) <= 96 && p.jt < 0 && !p.fall && !p.kick) { this.startBoss(s); return; } continue; }
       const d = ENEMIES[s.id].map, spd = d.spd * (s.fast ? 2.2 : 1);
       let mv = 0;
       if (d.route === 'approach') { if (s.wait > 0) s.wait--; else if (Math.abs(dx) > 6) mv = Math.sign(dx) * spd; }
       else if (d.route === 'flee') { if (G.sys.dash && Math.abs(dx) < 230) mv = -Math.sign(dx) * spd; }
       else if (d.route === 'hop') { if (s.hop < 0) { if (--s.wait <= 0) { s.hop = 0; s.hx = Math.sign(dx) * TILE / 20; } } else { s.hop++; mv = s.hx; if (s.hop >= 20) { s.hop = -1; s.wait = 50 + rnd(60); } } }
+      s.mvk = (s.mvk || 0) + ((mv ? Math.sign(mv) * s.dir * Math.min(1, Math.abs(mv) / 1.2) : 0) - (s.mvk || 0)) * 0.15;      // 正在往前移動的程度，畫的時候身體會前傾
       if (mv) { const nx = s.px + mv, nt = Math.round((nx - 16) / TILE); if (d.route === 'flee' && (nt < 0 || nt >= ROOM_TILES)) { s.dead = true; continue; } if (nt >= 0 && nt < ROOM_TILES && (d.fly || g[nt] <= s.alt + 24 || s.hop >= 0)) s.px = nx; }
       const st = clamp(Math.round((s.px - 16) / TILE), 0, ROOM_TILES - 1);
       if (d.fly) { const tg = Math.max(g[st] + 34, 40 + p.alt * 0.6); s.alt += (tg - s.alt) * 0.03; }
@@ -342,7 +348,8 @@ class FieldScene {
       for (const pk of this.picks) { if (pk.taken != null) continue; const x = pk.tx * TILE + 16 - cam, y = sy(this.pickAlt(pk)) + Math.sin(this.t * 0.08 + pk.tx) * 3; if (pk.kind === 'dust') drawDust(ctx, x, y, 8); else this.drawMat(ctx, x, y, pk.kind); }
       for (const s of this.symbols) {
         const x = s.px - cam, y = sy(s.alt), d = ENEMIES[s.id]; shadow(ctx, x, sy(this.g[clamp(Math.round((s.px - 16) / TILE), 0, 29)]) + 2, d.boss ? 40 : 14, 0.22);
-        drawEnemy(ctx, d.draw, x, y, { t: s.t, dir: s.dir });
+        drawEnemy(ctx, d.draw, x, y, d.boss ? { t: s.t, dir: s.dir } : { t: s.t, dir: s.dir, turn: s.face, mv: s.mvk, alert: s.alert });
+        if (s.alert > 8 && !d.boss) { const k = Math.min(1, (34 - s.alert) / 5), ay = y - enemyH(d.draw) - 10 - k * 6; text(ctx, '!', x, ay, { size: 17, bold: true, align: 'center', color: '#ffe27a', outline: COL.ink, ow: 4 }); }
         if (!d.boss) { text(ctx, d.name, x, y + 12, { size: 10, align: 'center', color: s.fast ? '#ffb0a0' : '#fff', outline: COL.ink, ow: 3 }); }
       }
     }

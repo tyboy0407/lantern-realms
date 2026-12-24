@@ -10,7 +10,7 @@
 """
 import json, os, sys
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw
 from scipy import ndimage as ndi
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -102,6 +102,37 @@ ENEMY_SINGLES = {
     'netman': {'file': os.path.join('怪物', '潮巷-網中人.png'), 'scale': 0.22, 'ax': 0.66},
 }
 
+
+# 要拆出來各自動的部位。座標都是原圖上的：poly 圈出這個部位，pivot 是它轉動的軸心。
+# fill：部位拿掉後本體上露出來的洞要怎麼補。box 範圍內的洞，每個點拿同一列 src_x 那一點（或同一行 src_y 那一點）的顏色
+ENEMY_PARTS = {
+    'bell': {
+        'chainL': {'pivot': (300, 590), 'poly': [(298, 548), (228, 562), (196, 598), (150, 598), (60, 640), (0, 640), (0, 1140), (300, 1140), (388, 1010), (388, 868), (240, 868), (246, 700), (262, 655), (298, 640)]},
+        'chainR': {'pivot': (885, 470), 'poly': [(885, 395), (885, 525), (935, 545), (970, 585), (970, 860), (1254, 860), (1254, 380), (950, 380)]},
+        'clapper': {'pivot': (598, 640), 'poly': [(565, 655), (642, 655), (655, 760), (690, 800), (750, 870), (762, 940), (735, 990), (690, 1035), (672, 1060), (652, 1085), (648, 1130), (600, 1180), (560, 1232), (480, 1232), (425, 1170), (430, 1095), (490, 1062), (560, 1052), (575, 1025), (545, 985), (535, 930), (540, 870), (570, 810), (560, 760)],
+                    'fill': [{'box': (555, 655, 652, 750), 'src_x': 654}, {'box': (555, 750, 668, 810), 'src_x': 670}]},
+    },
+    'crane': {
+        'wingB': {'pivot': (555, 343), 'poly': [(448, 138), (440, 150), (462, 305), (528, 397), (583, 292), (580, 278)]},
+        'wingF': {'pivot': (505, 360), 'poly': [(384, 284), (470, 316), (462, 305), (528, 397), (488, 404)]},
+        'wingR': {'pivot': (640, 365), 'poly': [(794, 284), (660, 320), (648, 336), (622, 402), (652, 402)]},
+    },
+    'anchor': {
+        'rope': {'pivot': (1315, 255), 'poly': [(1183, 213), (1250, 218), (1310, 232), (1326, 262), (1312, 282), (1270, 280), (1183, 278)]},
+        'dust': {'pivot': (1215, 430), 'poly': [(1195, 400), (1240, 400), (1240, 455), (1195, 455)]},
+    },
+    'crab': {
+        'claw': {'pivot': (805, 790), 'poly': [(770, 655), (790, 625), (820, 598), (862, 576), (918, 590), (932, 625), (954, 638), (967, 690), (964, 745), (937, 794), (880, 810), (835, 804), (812, 800), (795, 790), (800, 770), (790, 740), (772, 700)]},
+    },
+    'lampgran': {
+        'lantern': {'pivot': (1108, 345), 'poly': [(1075, 350), (1150, 350), (1160, 440), (1190, 455), (1254, 520), (1254, 700), (1180, 760), (1150, 965), (1065, 965), (1050, 760), (995, 700), (995, 520), (1055, 455), (1085, 430)]},
+    },
+    'moth': {
+        'wingL': {'pivot': (985, 292), 'poly': [(985, 292), (850, 258), (800, 264), (780, 300), (788, 350), (830, 363), (862, 360), (930, 344), (945, 320), (955, 298)],
+                  'fill': [{'box': (845, 316, 952, 358), 'src_y': 360, 'circle': (907, 387, 61)}]},
+        'wingU': {'pivot': (985, 292), 'poly': [(985, 292), (1002, 262), (992, 228), (962, 170), (905, 125), (840, 114), (803, 138), (795, 200), (810, 250), (800, 264), (850, 258)]},
+    },
+}
 
 # 背景圖：一張圖切成上半（牆、天空）和地板兩張。floor 是原圖上地板開始的那一條線，top 是上緣要裁掉多少。
 # 遊戲裡地板線固定在畫面的 284，所以上半縮到 284 高；地板另外放大鋪滿下半，跟角色一起捲動。
@@ -299,32 +330,59 @@ def cut_blobs(arr, rows):
 
 def build_enemies():
     out_dir = os.path.join(OUT, 'enemy'); os.makedirs(out_dir, exist_ok=True); man = {}
-    def tile(arr, f, k):
-        sub = arr[f['y0']:f['y1'], f['x0']:f['x1']].copy(); sub[..., 3] = np.where(f['mask'][f['y0']:f['y1'], f['x0']:f['x1']], sub[..., 3], 0)   # 只留這一隻自己的像素
-        t = Image.fromarray(sub, 'RGBA'); return t.resize((max(1, round(t.size[0] * k)), max(1, round(t.size[1] * k))), Image.LANCZOS), round((f['cx'] - f['x0']) * k, 1)
+    def scaled(sub, k):
+        t = Image.fromarray(sub, 'RGBA'); return t.resize((max(1, round(t.size[0] * k)), max(1, round(t.size[1] * k))), Image.LANCZOS)
+    def tiles_of(name, arr, f, k):
+        """一隻怪物要放進圖集的圖：本體，加上 ENEMY_PARTS 裡設定要拆出來的部位。回傳 [(部位名或 None, 圖, 資料)]"""
+        own = arr.copy(); own[..., 3] = np.where(f['mask'], own[..., 3], 0)      # 只留這一隻自己的像素
+        box = (f['x0'], f['y0'], f['x1'], f['y1']); res = []; cutm = np.zeros(arr.shape[:2], bool)
+        for pname, pc in ENEMY_PARTS.get(name, {}).items():
+            m = Image.new('L', (arr.shape[1], arr.shape[0]), 0); ImageDraw.Draw(m).polygon(pc['poly'], fill=255); m = np.array(m) > 0
+            part = own.copy(); part[..., 3] = np.where(m, part[..., 3], 0); ys, xs = np.where(part[..., 3] > 40)
+            if not len(xs): sys.exit(f'{name} 的部位 {pname} 是空的')
+            px0, py0, px1, py1 = xs.min(), ys.min(), xs.max() + 1, ys.max() + 1
+            res.append((pname, scaled(part[py0:py1, px0:px1], k), {'ox': round((px0 - box[0]) * k, 1), 'oy': round((py0 - box[1]) * k, 1), 'px': round((pc['pivot'][0] - box[0]) * k, 1), 'py': round((pc['pivot'][1] - box[1]) * k, 1)}))
+            hole = m & (own[..., 3] > 0); own[..., 3] = np.where(m, 0, own[..., 3]); cutm |= m
+            for fl in pc.get('fill', []):      # 部位拿掉後露出來的洞：拿旁邊的顏色補上
+                x0, y0, x1, y1 = fl['box']
+                for yy in range(y0, y1):
+                    for xx in range(x0, x1):
+                        if not hole[yy, xx]: continue
+                        if 'circle' in fl and (xx - fl['circle'][0]) ** 2 + (yy - fl['circle'][1]) ** 2 > fl['circle'][2] ** 2: continue
+                        src = arr[yy, fl['src_x']] if 'src_x' in fl else arr[fl['src_y'], xx]
+                        if src[3] > 128: own[yy, xx] = src
+        if cutm.any():      # 切口旁邊留下來的細屑（部位外框的殘邊）清掉：很細、又貼著切口的小碎片
+            solid = own[..., 3] > 40; lab, n = ndi.label(solid); core = ndi.binary_erosion(solid, iterations=4); near = ndi.binary_dilation(cutm, iterations=8)
+            for i, sl in enumerate(ndi.find_objects(lab)):
+                c = lab[sl] == i + 1
+                if not core[sl][c].any() and near[sl][c].any(): own[sl][..., 3] = np.where(c, 0, own[sl][..., 3])
+        body = scaled(own[box[1]:box[3], box[0]:box[2]], k)
+        return [(None, body, {'ax': round((f['cx'] - box[0]) * k, 1)})] + res
+    def pack(groups, fn):
+        """groups: [(怪物名, tiles_of 的結果)]，排成一橫列存成一張圖"""
+        pad = 2; x = pad; rowh = max(t.size[1] for _, ts in groups for _, t, _ in ts); atlas_parts = []
+        for name, ts in groups:
+            for pname, t, info in ts: atlas_parts.append((name, pname, t, info, x)); x += t.size[0] + pad
+        atlas = Image.new('RGBA', (x, rowh + pad * 2), (0, 0, 0, 0))
+        for name, pname, t, info, px in atlas_parts:
+            atlas.paste(t, (px, pad)); rec = dict({'x': px, 'y': pad, 'w': t.size[0], 'h': t.size[1]}, **info)
+            if pname is None: man[name] = dict({'file': f'assets/enemy/{fn}'}, **rec)
+            else: man[name].setdefault('parts', {})[pname] = rec
+        atlas.save(os.path.join(out_dir, fn), 'WEBP', quality=92, method=6)
+        print(f'  {fn} {atlas.size[0]}x{atlas.size[1]} ({os.path.getsize(os.path.join(out_dir, fn)) // 1024} KB)：' + '、'.join(n + ('+' + str(len(ts) - 1) + ' 部位' if len(ts) > 1 else '') for n, ts in groups))
     for sh in ENEMY_SHEETS:
         path = os.path.join(SRC, sh['file'])
         if not os.path.exists(path): continue
         arr = np.array(Image.open(path).convert('RGBA')); arr[..., 3] = clean_alpha(arr[..., 3])
-        blobs = cut_blobs(arr, sh['rows']); pad = 2; x = pad; rowh = 0; pos = []; tiles = []
-        for names in sh['rows']:
-            for name in names:
-                t, ax = tile(arr, blobs[name], sh['scale']); tiles.append((name, t, ax)); pos.append(x); x += t.size[0] + pad; rowh = max(rowh, t.size[1])
-        atlas = Image.new('RGBA', (x, rowh + pad * 2), (0, 0, 0, 0)); fn = sh['out'] + '.webp'
-        for (name, t, ax), px in zip(tiles, pos):
-            atlas.paste(t, (px, pad)); man[name] = {'file': f'assets/enemy/{fn}', 'x': px, 'y': pad, 'w': t.size[0], 'h': t.size[1], 'ax': ax}
-        atlas.save(os.path.join(out_dir, fn), 'WEBP', quality=92, method=6)
-        print(f'  {sh["out"]} {len(tiles)} 隻 -> {fn} {atlas.size[0]}x{atlas.size[1]} ({os.path.getsize(os.path.join(out_dir, fn)) // 1024} KB)')
+        blobs = cut_blobs(arr, sh['rows'])
+        pack([(name, tiles_of(name, arr, blobs[name], sh['scale'])) for names in sh['rows'] for name in names], sh['out'] + '.webp')
     for name, cfg in ENEMY_SINGLES.items():
         path = os.path.join(SRC, cfg['file'])
         if not os.path.exists(path): continue
         arr = np.array(Image.open(path).convert('RGBA')); arr[..., 3] = clean_alpha(arr[..., 3]); a = arr[..., 3] > 40
         ys, xs = np.where(a); f = {'x0': xs.min(), 'x1': xs.max() + 1, 'y0': ys.min(), 'y1': ys.max() + 1, 'cx': (xs.min() + xs.max() + 1) / 2, 'mask': np.ones_like(a)}
-        t, ax = tile(arr, f, cfg['scale']); fn = name + '.webp'
-        if 'ax' in cfg: ax = round(t.size[0] * cfg['ax'], 1)
-        t.save(os.path.join(out_dir, fn), 'WEBP', quality=92, method=6)
-        man[name] = {'file': f'assets/enemy/{fn}', 'x': 0, 'y': 0, 'w': t.size[0], 'h': t.size[1], 'ax': ax}
-        print(f'  {name} -> {fn} {t.size[0]}x{t.size[1]} ({os.path.getsize(os.path.join(out_dir, fn)) // 1024} KB)')
+        pack([(name, tiles_of(name, arr, f, cfg['scale']))], name + '.webp')
+        if 'ax' in cfg: man[name]['ax'] = round(man[name]['w'] * cfg['ax'], 1)
     return man
 
 
@@ -352,13 +410,19 @@ def build_backdrops():
 
 
 def main():
-    manifest = {}
-    for key, cfg in CHARS.items():
-        print(key); man = manifest[key] = {}
-        build_busts(key, cfg, man)
-        if 'sheet' in cfg: build_sheet(key, cfg, man)
+    # --enemy：只重做敵人的圖（角色和背景照用 manifest.js 裡現有的），調部位的切法時用，快很多
+    if '--enemy' in sys.argv:
+        txt = open(os.path.join(OUT, 'manifest.js'), encoding='utf-8').read()
+        grab = lambda name: json.JSONDecoder().raw_decode(txt, txt.index('const ' + name + ' = ') + len('const ' + name + ' = '))[0]
+        manifest, bgs = grab('ART_MANIFEST'), grab('BG_ART')
+    else:
+        manifest = {}
+        for key, cfg in CHARS.items():
+            print(key); man = manifest[key] = {}
+            build_busts(key, cfg, man)
+            if 'sheet' in cfg: build_sheet(key, cfg, man)
+        print('bg'); bgs = build_backdrops()
     print('enemy'); enemies = build_enemies()
-    print('bg'); bgs = build_backdrops()
     with open(os.path.join(OUT, 'manifest.js'), 'w', encoding='utf-8', newline='\n') as f:
         f.write("'use strict';\n// 由 tools/build_art.py 產生，請不要手改\nconst ART_MANIFEST = " + json.dumps(manifest, ensure_ascii=False, indent=1) + ';\n')
         f.write('// 敵人的圖：每一隻在圖集裡的位置。ax 是腳底的水平位置\nconst ENEMY_ART = ' + json.dumps(enemies, ensure_ascii=False, indent=1) + ';\n')

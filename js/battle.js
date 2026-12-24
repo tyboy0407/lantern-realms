@@ -125,8 +125,8 @@ class BattleScene {
   stop(n) { if (!Game.fast) this.hitStop = Math.max(this.hitStop, n); }
   // 場上座標 → 畫面座標（指令選單要跟著鏡頭貼在角色旁邊）
   scr(x, y) { const c = this.fx.cam; return [(x - W / 2 - c.x) * c.z + W / 2, (y - CAM_Y - c.y) * c.z + CAM_Y]; }
-  move(b, x, y, d, o) { o = o || {}; b.mv = { x0: b.x, y0: b.y, x1: x, y1: y, t: 0, d: Math.max(1, d), arc: o.arc || 0, ease: o.ease || Ease.out, end: o.end, land: o.land }; if (o.trail) b.trailOn = d + 3; }
-  goHome(b, d, arc) { if (Math.abs(b.x - b.hx) < 1 && Math.abs(b.y - b.hy) < 1) { if (b.alive && b.pose !== 'stand') b.pose = 'stand'; return; } if (b.alive) b.pose = arc === 0 ? 'walk' : 'jump'; this.move(b, b.hx, b.hy, d || 13, { arc: arc == null ? 16 : arc, ease: Ease.io, end: 'stand' }); }
+  move(b, x, y, d, o) { o = o || {}; b.mv = { x0: b.x, y0: b.y, x1: x, y1: y, t: 0, d: Math.max(1, d), arc: o.arc || 0, z0: o.z0 || 0, ease: o.ease || Ease.out, end: o.end, land: o.land };      /* z0：從半空中的這個高度降回地面 */ if (o.trail) b.trailOn = d + 3; }
+  goHome(b, d, arc) { b.flip = 1; if (Math.abs(b.x - b.hx) < 1 && Math.abs(b.y - b.hy) < 1) { if (b.alive && b.pose !== 'stand') b.pose = 'stand'; return; } if (b.alive) b.pose = arc === 0 ? 'walk' : 'jump'; this.move(b, b.hx, b.hy, d || 13, { arc: arc == null ? 16 : arc, ease: Ease.io, end: 'stand' }); }
 
   // ───────── 每格更新 ─────────
   // 行動演出階段才套用速度倍率、停格與慢動作；輸入階段固定每幀一格，按鍵判定才不會重複。
@@ -149,7 +149,8 @@ class BattleScene {
     this.t++;
     this.co.step();
     for (const b of this.all()) {
-      if (b.mv) { const m = b.mv; m.t++; const k = Math.min(1, m.t / m.d), e = m.ease(k); b.x = lerp(m.x0, m.x1, e); b.y = lerp(m.y0, m.y1, e); b.z = m.arc ? Math.sin(k * Math.PI) * m.arc : 0; if (k >= 1) { b.mv = null; b.z = 0; if (m.end && b.alive) b.pose = m.end; if (m.land) m.land(); } }
+      if (b.mv) { const m = b.mv; m.t++; const k = Math.min(1, m.t / m.d), e = m.ease(k); b.x = lerp(m.x0, m.x1, e); b.y = lerp(m.y0, m.y1, e); b.z = (m.arc ? Math.sin(k * Math.PI) * m.arc : 0) + m.z0 * (1 - e); if (k >= 1) { b.mv = null; b.z = 0; if (m.end && b.alive) b.pose = m.end; if (m.land) m.land(); } }
+      if (b.pose !== b.lastPose) { b.lastPose = b.pose; b.pt = 0; } else b.pt = (b.pt || 0) + 1;      // pt：這個姿勢擺了幾格（拆開的部位用它來做甩出去、彈回來的過程）
       if (b.trailOn > 0) { b.trailOn--; b.trail.push({ x: b.x, y: b.y - b.z, pose: b.pose }); if (b.trail.length > 4) b.trail.shift(); } else if (b.trail.length) b.trail.shift();
       b.kb *= 0.72; if (Math.abs(b.kb) < 0.3) b.kb = 0; b.sq *= 0.72; if (b.flash > 0) b.flash--; if (b.pShake > 0) b.pShake--;
       if (b.homeT > 0 && --b.homeT === 0) this.goHome(b, 10, 0);
@@ -664,6 +665,68 @@ class BattleScene {
       if (t.side === 'p' && t.canAct() && rnd(100) < gemVal(t.a, 'g_counter')) { this.say(`${t.name} 的反擊！`, 40); this.pop(t, '反擊！', '#ffd678', true); yield wt(6); yield* this.exec({ user: t, sid: 'attack', target: u, kind: 'skill' }, { k: 0, counter: true }); }
     }
   }
+  // 衝向對手時用哪個姿勢：有跑步循環圖的人用跑的，腳會動；沒有就用單張的衝刺姿勢
+  runPose(u) { return u.a && Art.hasPose(u.a.id, 'run1') ? 'run' : 'dash'; }
+  // 劍技各自的打法。姿勢名 tn／th／wh／st 是各招的 8 格分鏡，圖還沒畫的時候會借用現有的姿勢（見 sprites.js 的 POSE_FALLBACK）
+  //   借用的時候沒有「背對」的圖，所以用左右翻面代替轉身；等分鏡圖來了，轉身是畫在圖裡的，就不翻
+  *swordAct(act, st, targets, strike, g) {
+    const { u, f, cx } = st, fx = this.fx, { ax, ay, mx, my, multi, dir } = g, one = targets[0], el = g.el || 'phys', n = f.cuts.length;
+    const hx = (multi ? mx : one.x) - dir * 12, hy = (multi ? my : one.y) - (multi ? 24 : one.h * 0.5), hold = cx.chain ? 4 : 9, own = k => Art.hasPose(u.a.id, k + '1');
+    const hit = i => targets.forEach(t => strike(t, i, n)), cut = (kind, o) => { fx.slash(hx, hy, Object.assign({ dir, kind, el, r: 34 }, o)); SE.slash(); };
+    const turn = (k, back) => { u.flip = back && !own(k) ? -1 : 1; };
+    u.mv = null; u.flip = 1;
+    if (act !== 'gale' && act !== 'star') { fx.dust(u.x, u.y, dir, 5); SE.dash(); u.pose = this.runPose(u); this.move(u, ax, ay, 7, { trail: true }); yield wt(7); }
+    if (act === 'turn') {
+      // 回身斬：踩住煞車 → 轉身背對 → 借轉身的力道橫掃 → 揮過頭 → 收劍
+      u.pose = 'tn1'; fx.dust(ax, ay, -dir, 3); yield wt(2); turn('tn', true); u.pose = 'tn2'; yield wt(2); u.pose = 'tn3'; yield wt(1);
+      turn('tn'); u.pose = 'tn4'; this.move(u, ax + dir * 9, ay, 3); cut('spin'); yield wt(1); u.pose = 'tn5'; yield wt(1); hit(0);
+      u.pose = 'tn6'; yield wt(3); u.pose = 'tn7'; yield wt(hold >> 1); u.pose = 'tn8'; yield wt(hold - (hold >> 1));
+    } else if (act === 'twin') {
+      // 雙月：先一道橫的，踏前半步，再跳起來由下往上挑第二道
+      u.pose = 'tn3'; fx.dust(ax, ay, -dir, 3); yield wt(2); u.pose = 'tn4'; cut('h'); yield wt(1); u.pose = 'tn5'; yield wt(1); hit(0);
+      u.pose = 'tn6'; this.move(u, ax + dir * 8, ay, 3); yield wt(3); u.pose = 'windup'; u.sq = 1; yield wt(2);
+      u.pose = 'attack2'; this.move(u, ax + dir * 14, ay, 9, { arc: 24 }); cut('u', { r: 40 }); yield wt(2); hit(1);
+      yield wt(7); u.sq = 0.8; u.pose = 'tn7'; yield wt(hold >> 1); u.pose = 'tn8'; yield wt(hold - (hold >> 1));
+    } else if (act === 'gale') {
+      // 疾風突：不跑過去。原地後拉、壓低，然後一瞬間刺到對方面前，停住，抽劍
+      u.pose = 'th1'; this.move(u, u.x - dir * 10, u.y, 4); fx.gather(u.x, u.y - 22, 'wind', 6); SE.charge(); yield wt(4); u.pose = 'th2'; u.sq = 0.9; yield wt(3);
+      SE.dash(); fx.dust(u.x, u.y, dir, 6); u.pose = 'th3'; u.trailOn = 9; this.move(u, ax + dir * 8, ay, 4, { ease: Ease.in2 }); yield wt(2); u.pose = 'th4'; yield wt(2);
+      u.pose = 'th5'; fx.bolt(u.x, hy, hx + dir * 80, hy, 5, { el, size: 8 }); fx.lines(hx, hy, '#dff6ff', 8); SE.slash(); fx.camPunch(0.04); yield wt(1); hit(0);
+      u.pose = 'th6'; fx.dust(u.x, u.y, -dir, 4); yield wt(4); this.move(u, ax, ay, 4); u.pose = 'th7'; yield wt(Math.max(2, hold >> 1)); u.pose = 'th8'; yield wt(hold - (hold >> 1));
+    } else if (act === 'wheel') {
+      // 旋輪斬：蹲低，原地轉兩圈，第二圈甩出去掃到全體，煞住
+      const R = f.r || 72, sp = ['wh2', 'wh3', 'wh4', 'wh5'];
+      u.pose = 'wh1'; u.sq = 1.1; fx.dust(ax, ay, -dir, 3); yield wt(3);
+      for (let rev = 0; rev < 2; rev++) for (let k = 0; k < 4; k++) {
+        turn('wh', k >= 2); u.pose = sp[k]; if (k === 0) { cut('spin', { r: R * (rev ? 0.8 : 0.55), life: 7 }); fx.dust(ax, ay, rev ? dir : -dir, 3); }
+        yield wt(rev ? 1 : 2);
+      }
+      turn('wh'); u.pose = 'wh6'; cut('spin', { r: R }); fx.shake(3, 8); yield wt(2); hit(0);
+      yield wt(2); u.pose = 'wh7'; fx.dust(u.x, u.y, dir, 4); yield wt(hold >> 1); u.pose = 'wh8'; yield wt(hold - (hold >> 1));
+    } else if (act === 'star') {
+      // 碎星：蹲下蓄力 → 高高跳到對方頭上 → 最高點舉劍停一拍 → 直直劈下來 → 著地
+      const x0 = u.x, y0 = u.y, top = 92;
+      u.pose = 'st1'; u.sq = 1.3; fx.dust(u.x, u.y, dir, 4); yield wt(4); SE.dash(); u.pose = 'st2'; u.trailOn = 12;
+      for (let i = 1; i <= 10; i++) { const k = Ease.out(i / 10); u.x = lerp(x0, ax, k); u.y = lerp(y0, ay, k); u.z = top * k; yield wt(1); }
+      u.pose = 'st3'; fx.lines(u.x, u.y - u.z - 30, '#fff3c0', 6); for (let i = 1; i <= 4; i++) { u.z = top + Math.sin(i / 4 * Math.PI) * 4; yield wt(1); }
+      u.pose = 'st4'; u.trailOn = 6; for (let i = 1; i <= 4; i++) { const k = i / 4; u.z = top * (1 - k * k); yield wt(1); }
+      u.z = 0; u.pose = 'st5'; cut('v', { r: 46 }); yield wt(1); hit(0); u.sq = 1.5;
+      if (f.quake) { fx.shock(hx, (multi ? my : one.hy) + 2, EL_FX.earth[1], 84); fx.shake(8, 16); SE.earth(); } fx.dust(ax, ay, dir, 5); fx.dust(ax, ay, -dir, 5);
+      yield wt(2); u.pose = 'st6'; yield wt(5); u.pose = 'st7'; yield wt(hold >> 1); u.pose = 'st8'; yield wt(hold - (hold >> 1));
+    } else if (act === 'dance') {
+      // 流光連舞：正面橫斬 → 跳起上挑 → 閃到背後突刺 → 從頭上交叉斬 → 回到正面高高劈下
+      u.pose = 'tn4'; cut('h'); yield wt(1); u.pose = 'tn5'; yield wt(1); hit(0); yield wt(2);
+      u.pose = 'attack2'; u.trailOn = 6; this.move(u, ax + dir * 10, ay, 6, { arc: 20 }); cut('u', { r: 38 }); yield wt(2); hit(1); yield wt(3);
+      u.mv = null; u.z = 0; u.trailOn = 6; u.x = 2 * one.x - ax; u.y = ay; u.flip = -1; u.pose = 'th4'; yield wt(1);      /* 閃到對方背後（和正面等距），轉回來面向對方 */
+      u.pose = 'th5'; fx.slash(hx, hy, { dir: -dir, kind: 'h', el, r: 36 }); SE.slash(); yield wt(2); hit(2); yield wt(2);
+      u.flip = 1; u.trailOn = 6; u.x = one.x; u.y = ay; u.z = one.h + 26; u.pose = 'st4'; cut('x', { r: 38 }); yield wt(3); hit(3); yield wt(2);
+      u.trailOn = 8; u.x = ax; u.z = 78; u.pose = 'st3'; fx.lines(u.x, u.y - u.z - 30, '#fff3c0', 8); yield wt(3);
+      u.pose = 'st4'; for (let i = 1; i <= 3; i++) { u.z = 78 * (1 - i * i / 9); yield wt(1); }
+      u.z = 0; u.pose = 'st5'; cut('v', { r: 50 }); fx.flash(0.25, '#fff3c0'); yield wt(1); hit(4); u.sq = 1.5; fx.dust(ax, ay, dir, 5); fx.dust(ax, ay, -dir, 5);
+      yield wt(2); u.pose = 'st6'; yield wt(5); u.pose = 'st7'; yield wt(hold >> 1); u.pose = 'st8'; yield wt(hold - (hold >> 1));
+    }
+    u.flip = 1; u.z = 0;
+  }
   // 依技能的演出設定排動作；strike(t, i, n) 把第 i 段（共 n 段）套用到目標上
   *animate(st, targets, strike) {
     const { u, sk, f, cx } = st, fx = this.fx, dir = u.side === 'p' ? -1 : 1, m = f.m, one = targets[0], el = f.el || sk.el || null;
@@ -677,13 +740,50 @@ class BattleScene {
     if (m === 'melee' || m === 'leap' || m === 'sweep') {
       const multi = targets.length > 1, reach = 40 + (multi ? 24 : one.big ? 34 : 0) + (u.big ? 34 : 0);
       const ax = (multi ? mx : one.hx) - dir * (reach + ko * 9), ay = (multi ? my : one.hy) + 1 + (ko % 2 ? 7 : 0);
+      const style = u.side === 'e' && m === 'melee' && !multi ? u.d.style : null;      // 有些敵人的近身攻擊有自己的打法
+      if (style === 'swoop') {
+        // 燈蛾：先往後上方拉高，翅膀張開停一下，再斜斜俯衝下來，撞到後往上拉起飛回去
+        const x0 = u.x, y0 = u.y, hy = one.y - one.h * 0.5; SE.dash(); u.pose = 'windup';
+        for (let i = 1; i <= 9; i++) { const k = Ease.out(i / 9); u.x = x0 - dir * 20 * k; u.z = 44 * k; yield wt(1); }
+        yield wt(3); u.pose = 'dash'; u.trailOn = 9; SE.dash();
+        for (let i = 1; i <= 6; i++) { const k = i / 6, e = k * k; u.x = lerp(x0 - dir * 20, ax + dir * 14, e); u.y = lerp(y0, ay, e); u.z = 44 * (1 - e) + one.h * 0.35 * e; yield wt(1); }
+        u.pose = 'attack'; fx.dust(u.x + dir * 10, ay, dir, 3); targets.forEach(t => strike(t, 0, 1)); yield wt(4);
+        const zx = u.x, zz = u.z; u.pose = 'stand';
+        for (let i = 1; i <= 7; i++) { const k = Ease.out(i / 7); u.x = zx - dir * 26 * k; u.z = zz + 34 * k; yield wt(1); }
+        this.move(u, u.hx, u.hy, 13, { ease: Ease.io, z0: u.z, end: 'stand' }); yield wt(13); return;
+      }
+      if (style === 'phase') {
+        // 霧影：原地散開，在對方面前凝回來，穿過去，再散開回到原位
+        const hy = one.y - one.h * 0.5; u.pose = 'cast'; SE.dash();
+        for (let i = 1; i <= 9; i++) { u.ghost = 1 - 0.9 * i / 9; yield wt(1); }
+        u.x = ax - dir * 6; u.y = ay; u.pose = 'windup';
+        for (let i = 1; i <= 7; i++) { u.ghost = 0.1 + 0.9 * i / 7; yield wt(1); }
+        yield wt(2); u.pose = 'dash'; u.trailOn = 8; this.move(u, one.x + dir * 30, ay, 5, { ease: Ease.in2 }); yield wt(3);
+        targets.forEach(t => strike(t, 0, 1)); yield wt(4);
+        for (let i = 1; i <= 7; i++) { u.ghost = 1 - 0.9 * i / 7; yield wt(1); }
+        u.mv = null; u.x = u.hx; u.y = u.hy; u.z = 0; u.pose = 'stand';
+        for (let i = 1; i <= 8; i++) { u.ghost = 0.1 + 0.9 * i / 8; yield wt(1); }
+        u.ghost = 1; return;
+      }
+      if (u.a && f.act && SWORD_ACTS.includes(f.act)) { yield* this.swordAct(f.act, st, targets, strike, { ax, ay, mx, my, multi, dir, el }); return; }
       fx.dust(u.x, u.y, dir, 5); SE.dash();
-      if (m === 'leap') { const d = f.high ? 16 : 12; u.pose = 'jump'; this.move(u, ax, ay, d, { arc: f.high ? 120 : 70, ease: Ease.io, trail: true }); yield wt(d - 1); }
-      else { const d = f.fast ? 5 : 8; u.pose = 'dash'; this.move(u, ax, ay, d, { trail: true }); yield wt(d); }
+      if (style === 'bounce') {
+        // 墨滴：原地先彈一小下，再高高彈起來砸到對方面前
+        u.pose = 'windup'; u.sq = 1.2; yield wt(4); this.move(u, u.x, u.y, 7, { arc: 12 }); yield wt(7); u.sq = 1.4; yield wt(3);
+        u.pose = 'jump'; this.move(u, ax, ay, 13, { arc: 54, ease: Ease.io, trail: true }); yield wt(13); u.sq = 1.5; fx.dust(ax, ay, dir, 5);
+      } else if (style === 'scuttle') {
+        // 鐵殼蟹：舉著螯，一段一段橫著逼近，每段中間頓一下
+        u.pose = 'dash'; const x0 = u.x, y0 = u.y;
+        for (let i = 1; i <= 3; i++) { this.move(u, lerp(x0, ax, i / 3), lerp(y0, ay, i / 3) + (i < 3 ? (i % 2 ? -7 : 7) : 0), 4, { ease: Ease.out3 }); yield wt(4); fx.dust(u.x, u.y, -dir, 2); yield wt(i < 3 ? 3 : 1); }
+      } else if (style === 'spin') {
+        // 錨仔：整隻轉一圈甩過去
+        u.pose = 'spin'; this.move(u, ax, ay, 12, { arc: 20, ease: Ease.io, trail: true }); yield wt(12);
+      } else if (m === 'leap') { const d = f.high ? 16 : 12; u.pose = 'jump'; this.move(u, ax, ay, d, { arc: f.high ? 120 : 70, ease: Ease.io, trail: true }); yield wt(d - 1); }
+      else { const d = f.fast ? 5 : 8; u.pose = this.runPose(u); this.move(u, ax, ay, d, { trail: true }); yield wt(d); }
       // 每一下用哪種揮法：'seq' 是連續格（預備 → 揮到一半 → 揮到底 → 收招），其他是單張姿勢
       const sw = (u.a && Art.poseCfg(u.a.id, 'swing')) || ['attack', 'attack2'], seqOk = u.a && Art.hasPose(u.a.id, 'atk4');
       const swAt = i => { const p = sw[i % sw.length]; return p === 'seq' && !seqOk ? 'attack' : p; }, pre = i => swAt(i) === 'seq' ? 'atk1' : 'windup';
-      u.pose = pre(0); fx.dust(ax, ay, -dir, 3); yield wt(2);
+      u.pose = pre(0); fx.dust(ax, ay, -dir, 3); yield wt(2 + (u.side === 'e' && u.d.wind || 0));      // wind：大隻的出手前多停幾格，看得出要打了
       for (let i = 0; i < hitsN; i++) {
         const kind = f.cuts[i], lastHit = i === hitsN - 1, hx = (multi ? mx : one.x) - dir * 12, hy = (multi ? my : one.y) - (multi ? 24 : one.h * 0.5), seq = swAt(i) === 'seq';
         if (seq) { u.pose = 'atk2'; yield wt(2); }
@@ -903,16 +1003,17 @@ class BattleScene {
     if (b.side === 'e') {
       if (b.d.leaves && b.fall >= 1) { const tw = 0.5 + 0.5 * Math.sin(this.t * 0.18), gx = b.x + 34, gy = b.y - 3; ell(ctx, gx, gy, 8 + tw * 4, 3 + tw * 1.5, `rgba(255,224,150,${(0.25 + tw * 0.3).toFixed(2)})`); ell(ctx, gx, gy, 3, 1.8, '#e8d9a8'); }      // 倒下後留在地上的東西（潮鐘守衛的徽章）
       if (b.fade <= 0) return;
-      shadow(ctx, b.x, b.y + 2, (b.big ? 40 : 16) * (1 - Math.min(0.5, b.z / 160)), 0.25 * b.fade);
+      const gh = b.ghost == null ? 1 : b.ghost;      // 霧影出手前後會散開、再凝回來
+      shadow(ctx, b.x, b.y + 2, (b.big ? 40 : 16) * (1 - Math.min(0.5, b.z / 160)), 0.25 * b.fade * gh);
       const ep = b.pose === 'stand' && Math.abs(b.kb) > 2 ? 'hurt' : b.pose;      // 有動作圖的敵人（薇菈）才會用到姿勢，其他敵人照舊
       b.trail.forEach((g, i) => drawEnemy(ctx, b.d.draw, g.x, g.y, { t: this.t + b.hx, dir: 1, alpha: 0.1 + i * 0.07, pose: g.pose }));
-      ctx.save(); ctx.translate(x, y); ctx.scale(sqx, sqy); drawEnemy(ctx, b.d.draw, 0, 0, { t: this.t + b.hx, dir: 1, flash: fl, alpha: b.fade, pose: ep, kb: b.kb, z: b.z, hpk: b.hp / b.mhp, fall: b.fall }); ctx.restore();
+      ctx.save(); ctx.translate(x, y); ctx.scale(sqx, sqy); drawEnemy(ctx, b.d.draw, 0, 0, { t: this.t + b.hx, dir: 1, flash: fl, alpha: b.fade * gh, pose: ep, pt: b.pt, kb: b.kb, z: b.z, hpk: b.hp / b.mhp, fall: b.fall }); ctx.restore();
       return;
     }
     shadow(ctx, b.x, b.y + 2, 14 * (1 - Math.min(0.5, b.z / 160)));
     if (b.osActive && b.alive) ell(ctx, b.x, b.y - 24, 28 + Math.sin(this.t * 0.3) * 3, 34, 'rgba(244,197,66,0.2)');
     const hoverGuard = u.actor === b && u.cmd && u.cmd.items[u.cmd.idx].id === 'guard';      // 挑燈不擺防禦姿勢：它沒有減傷
-    let pose = !b.alive ? 'down' : (b.guard && !b.mv && b.pose === 'stand') || hoverGuard ? 'guard' : b.pose; const dir = -1;
+    let pose = !b.alive ? 'down' : (b.guard && !b.mv && b.pose === 'stand') || hoverGuard ? 'guard' : b.pose; const dir = -(b.flip || 1);      // flip：招式途中轉身背對敵人
     if (pose === 'stand') pose = Math.abs(b.kb) > 2 || b.pShake > 4 ? 'hurt' : 'ready';
     if (b.vic && b.alive && Art.hasPose(b.look.art, 'victory')) pose = 'victory';
     b.trail.forEach((g, i) => drawChibi(ctx, g.x, g.y, b.look, { dir, frame: this.t, pose: g.pose, weapon: b.wtype(), alpha: 0.12 + i * 0.08 }));

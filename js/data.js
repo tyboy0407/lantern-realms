@@ -235,17 +235,17 @@ const bossParty = () => BOSS_PARTY[clamp(G.party.length, 1, 3)];
 const E_STATS = (o) => Object.assign({ str: 15, dex: 15, agi: 15, vit: 15, mag: 15, luk: 15 }, o);
 const ENEMIES = {
   blob: { name: '墨滴', hp: 120, weapon: 25, armor: [20, 20], stats: E_STATS({}), el: { fire: 130 }, skills: [], rates: { attack: 100 }, ap: 100, coef: 10, power: 95, light: 'shy',
-    drops: [{ mat: 'oil', rate: 700 }, { mat: 'powder', rate: 250 }], map: { spd: 0.8, hit: [32, 32], route: 'approach' }, draw: 'blob' },
+    drops: [{ mat: 'oil', rate: 700 }, { mat: 'powder', rate: 250 }], map: { spd: 0.8, hit: [32, 32], route: 'approach' }, draw: 'blob', style: 'bounce' },
   crane: { name: '紙鶴', hp: 85, weapon: 22, armor: [14, 22], stats: E_STATS({ agi: 26, dex: 20 }), el: { fire: 200, wind: 50 }, skills: [['e_peck', 50]], rates: { attack: 50 }, ap: 100, coef: 10, power: 92,
     drops: [{ mat: 'thread', rate: 700 }, { mat: 'branch', rate: 300 }], map: { spd: 1.6, hit: [32, 48], route: 'approach', fly: true }, draw: 'crane' },
   moth: { name: '燈蛾', hp: 95, weapon: 18, armor: [14, 26], stats: E_STATS({ mag: 23, vit: 12 }), el: { water: 150, fire: 50 }, skills: [['e_dust', 35], ['e_ember', 45]], rates: { attack: 20 }, ap: 100, coef: 12, power: 98, light: 'drawn',
-    drops: [{ mat: 'powder', rate: 700 }, { mat: 'thread', rate: 300 }], map: { spd: 1.0, hit: [32, 48], route: 'wait', fly: true }, draw: 'moth' },
+    drops: [{ mat: 'powder', rate: 700 }, { mat: 'thread', rate: 300 }], map: { spd: 1.0, hit: [32, 48], route: 'wait', fly: true }, draw: 'moth', style: 'swoop' },      // style：近身攻擊的打法（swoop 俯衝、phase 散開再出現）
   anchor: { name: '錨仔', hp: 175, weapon: 30, armor: [34, 14], stats: E_STATS({ agi: 9, vit: 22, str: 19 }), el: { earth: 130, water: 70 }, skills: [['e_sink', 40]], rates: { attack: 60 }, ap: 100, coef: 14, power: 108,
-    drops: [{ mat: 'ore', rate: 800 }, { mat: 'hide', rate: 250 }], map: { spd: 0, hit: [32, 32], route: 'hop' }, draw: 'anchor' },
+    drops: [{ mat: 'ore', rate: 800 }, { mat: 'hide', rate: 250 }], map: { spd: 0, hit: [32, 32], route: 'hop' }, draw: 'anchor', style: 'spin' },
   mist: { name: '霧影', hp: 110, weapon: 18, armor: [20, 28], stats: E_STATS({ mag: 24, agi: 18 }), el: { wind: 180, phys: 70 }, skills: [['e_lull', 30], ['e_chill', 40]], rates: { attack: 30 }, ap: 100, coef: 14, power: 104, light: 'shy',
-    drops: [{ mat: 'thread', rate: 600 }, { mat: 'oil', rate: 400 }], map: { spd: 1.1, hit: [48, 64], route: 'approach', fly: true }, draw: 'mist' },
+    drops: [{ mat: 'thread', rate: 600 }, { mat: 'oil', rate: 400 }], map: { spd: 1.1, hit: [48, 64], route: 'approach', fly: true }, draw: 'mist', style: 'phase' },
   crab: { name: '鐵殼蟹', hp: 150, weapon: 30, armor: [48, 10], stats: E_STATS({ vit: 24, agi: 11, str: 20 }), el: { fire: 120, water: 50 }, skills: [['e_pinch', 45]], rates: { attack: 55 }, ap: 100, coef: 16, power: 110, light: 'immune',
-    drops: [{ mat: 'hide', rate: 700 }, { mat: 'ore', rate: 500 }], map: { spd: 1.2, hit: [32, 32], route: 'flee' }, draw: 'crab' },
+    drops: [{ mat: 'hide', rate: 700 }, { mat: 'ore', rate: 500 }], map: { spd: 1.2, hit: [32, 32], route: 'flee' }, draw: 'crab', style: 'scuttle', wind: 3 },
   netman: { name: '網中人', hp: 140, weapon: 27, armor: [26, 16], stats: E_STATS({ str: 19, vit: 18, agi: 12 }), el: { fire: 140, water: 70 }, skills: [['e_net', 40]], rates: { attack: 60 }, ap: 100, coef: 14, power: 106,
     drops: [{ mat: 'thread', rate: 800 }, { mat: 'hide', rate: 250 }], map: { spd: 0.7, hit: [32, 48], route: 'approach' }, draw: 'netman' },
   // 第二章・煤鐘城外環。light 是「光的特性」（shy 畏光／drawn 趨光／immune 不受影響），效果見 LIGHT_TRAIT
@@ -267,7 +267,7 @@ const ENEMIES = {
   // 中頭目（boss:1）與掌燈人（boss:3）
   bell: { name: '潮鐘守衛', hp: 440, weapon: 28, armor: [30, 24], stats: E_STATS({ str: 21, vit: 21, agi: 14, mag: 18, luk: 20 }), el: { wind: 130 }, resist: { stun: 80, sleep: 80, poison: 70 },
     skills: [['e_toll', 35], ['e_drop', 40]], rates: { attack: 25 }, ap: 150, coef: 300, power: 999, boss: 1, tactic: 'first',
-    drops: [{ mat: 'ore', rate: 1000 }, { mat: 'oil', rate: 1000 }], map: { spd: 0, hit: [96, 200], route: 'wait' }, draw: 'bell', crack: true, topple: true, leaves: 'badge' },      // crack：生命過半時鐘身裂開；topple：倒下時不碎掉，慢慢傾倒後沉下去；leaves：倒下的地方留著徽章
+    drops: [{ mat: 'ore', rate: 1000 }, { mat: 'oil', rate: 1000 }], map: { spd: 0, hit: [96, 200], route: 'wait' }, draw: 'bell', crack: true, topple: true, leaves: 'badge', wind: 5 },      // crack：生命過半時鐘身裂開；topple：倒下時不碎掉，慢慢傾倒後沉下去；leaves：倒下的地方留著徽章
   // 潮巷的區域頭目。手上的燈籠是熄的，會搶我方的燈火（借火），把戰場拖進暗處
   lampgran: { name: '提燈婆', hp: 520, weapon: 30, armor: [26, 32], stats: E_STATS({ str: 19, vit: 19, agi: 17, mag: 23, luk: 20 }), el: { water: 130, fire: 60 }, resist: { stun: 80, sleep: 85, poison: 60 },
     skills: [['e_swing', 30], ['e_borrow', 40], ['e_call', 18]], rates: { attack: 12 }, ap: 150, coef: 400, power: 999, boss: 1, light: 'drawn',
