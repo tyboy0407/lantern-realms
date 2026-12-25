@@ -670,7 +670,8 @@ class BattleScene {
   // 劍技各自的打法。姿勢名 tn／th／wh／st 是各招的 8 格分鏡，圖還沒畫的時候會借用現有的姿勢（見 sprites.js 的 POSE_FALLBACK）
   //   借用的時候沒有「背對」的圖，所以用左右翻面代替轉身；等分鏡圖來了，轉身是畫在圖裡的，就不翻
   *swordAct(act, st, targets, strike, g) {
-    const { u, f, cx } = st, fx = this.fx, { ax, ay, mx, my, multi, dir } = g, one = targets[0], el = g.el || 'phys', n = f.cuts.length;
+    const { u, f, cx } = st, fx = this.fx, { ay, mx, my, multi, dir } = g, one = targets[0], el = g.el || 'phys', n = f.cuts.length;
+    const ax = g.ax - dir * (multi ? 30 : 16);      // 招式分鏡的劍伸得比較遠，站得比一般攻擊再後面一點，才不會整個人疊在對方身上
     const hx = (multi ? mx : one.x) - dir * 12, hy = (multi ? my : one.y) - (multi ? 24 : one.h * 0.5), hold = cx.chain ? 4 : 9, own = k => Art.hasPose(u.a.id, k + '1');
     const hit = i => targets.forEach(t => strike(t, i, n)), cut = (kind, o) => { fx.slash(hx, hy, Object.assign({ dir, kind, el, r: 34 }, o)); SE.slash(); };
     const turn = (k, back) => { u.flip = back && !own(k) ? -1 : 1; };
@@ -678,7 +679,7 @@ class BattleScene {
     if (act !== 'gale' && act !== 'star') { fx.dust(u.x, u.y, dir, 5); SE.dash(); u.pose = this.runPose(u); this.move(u, ax, ay, 7, { trail: true }); yield wt(7); }
     if (act === 'turn') {
       // 回身斬：踩住煞車 → 轉身背對 → 借轉身的力道橫掃 → 揮過頭 → 收劍
-      u.pose = 'tn1'; fx.dust(ax, ay, -dir, 3); yield wt(2); turn('tn', true); u.pose = 'tn2'; yield wt(2); u.pose = 'tn3'; yield wt(1);
+      u.pose = 'tn1'; fx.dust(ax, ay, -dir, 3); yield wt(2); turn('tn', true); u.pose = 'tn2'; yield wt(3); u.pose = 'tn3'; yield wt(2);
       turn('tn'); u.pose = 'tn4'; this.move(u, ax + dir * 9, ay, 3); cut('spin'); yield wt(1); u.pose = 'tn5'; yield wt(1); hit(0);
       u.pose = 'tn6'; yield wt(3); u.pose = 'tn7'; yield wt(hold >> 1); u.pose = 'tn8'; yield wt(hold - (hold >> 1));
     } else if (act === 'twin') {

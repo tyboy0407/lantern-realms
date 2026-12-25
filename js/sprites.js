@@ -12,7 +12,7 @@ const POSE_FALLBACK = { ready: 'stand', dash: 'walk', windup: 'attack', cast: 'a
   wh1: 'crouch', wh2: 'atk3', wh3: 'attack2', wh4: 'atk3', wh5: 'windup', wh6: 'atk3', wh7: 'atk4', wh8: 'ready',
   st1: 'crouch', st2: 'jump', st3: 'cast', st4: 'attack', st5: 'attack', st6: 'crouch', st7: 'atk4', st8: 'ready' };
 // 走路／跑步循環播完一輪要多久（單位和 o.frame 相同；地圖上步行模式的 frame 走得比較慢）
-const CYCLE_LEN = { walk: 17, run: 18 };
+const CYCLE_LEN = { walk: 17, run: 18 }, IDLE_TICK = 10;      // IDLE_TICK：待機呼吸每一格停幾幀（8 格一輪約 1.3 秒）
 const WALK_OLD = ['walk1', 'stand', 'walk2', 'stand'], WALK_SEQ = ['walkA', 'walkB', 'walkC', 'walkD'];
 const Art = {
   img: {},
@@ -61,6 +61,7 @@ const Art = {
       const cyc = (pose === 'run' && m.run) || m.walk || (m.frames.walkB ? WALK_SEQ : WALK_OLD);
       name = cyc[Math.floor(f / (CYCLE_LEN[pose] / cyc.length)) % cyc.length];
     }
+    else if (pose === 'ready' && m.frames.id1) name = 'id' + (1 + Math.floor(f / IDLE_TICK) % 8);   // 有呼吸分鏡的人：戰鬥中待機播 8 格循環
     else if (pose === 'stand' || pose === 'ready') sy = 1 + Math.sin(f * 0.07) * 0.012;   // 待機時輕微呼吸
     const fr = m.frames[name] || m.frames.stand, k = SPRITE_H / m.standH * (m.show || 1) * (o.scale || 1);
     ctx.save(); ctx.translate(x, y); ctx.scale((o.dir || 1) * k, k * sy);

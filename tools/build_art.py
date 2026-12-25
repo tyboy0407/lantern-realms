@@ -31,6 +31,10 @@ WK8 = ['wk%d' % i for i in range(1, 9)]; RUN8 = ['run%d' % i for i in range(1, 9
 def cycle(file, poses): return {'file': file, 'cols': 4, 'rows': 2, 'poses': poses, 'steady': poses}
 RUN_AIR = ('run4', 'run8')   # 跑步的騰空格：腳要離地，不能像其他格一樣貼著地面畫
 ATLAS_W = 2048         # 圖集超過這個寬度就換行
+# 戰鬥分鏡（可有可無，一張 8 格）：待機呼吸和各招式。
+#   match：拿哪一格的高度去對齊「備戰」姿勢（招式表的第 8 格都是回到備戰）；沒寫就用 8 格的中位數
+#   air：畫在半空中的格子，照它離那一列地面多高來墊高；fly：騰空但高度由程式控制的格子（碎星的跳躍），腳底對齊就好
+def act(file, prefix, **kw): return dict({'file': file, 'cols': 4, 'rows': 2, 'poses': ['%s%d' % (prefix, i) for i in range(1, 9)], 'body': True}, **kw)
 
 CHARS = {
     'noa': {
@@ -43,6 +47,9 @@ CHARS = {
         'battle': {'file': '戰鬥動作表.png', 'cols': 4, 'rows': 2, 'poses': POSES_BATTLE},
         'seq': SEQ,
         'walk8': cycle('行走動畫圖.png', WK8), 'run8': cycle('奔跑動畫表.png', RUN8),
+        'acts': [act('呼吸連續動作.png', 'id', steady=['id%d' % i for i in range(1, 9)]),
+                 act('疾風突.png', 'th', match='th8', air=['th3', 'th4']), act('碎星.png', 'st', match='st8', fly=['st2', 'st3', 'st4']),
+                 act('回身斬.png', 'tn', match='tn8'), act('旋輪斬.png', 'wh', match='wh8')],
         # 連段：第一下用連續格的揮砍，第二下接戰鬥表的上挑
         'swing': ['seq', 'attack2'],
     },
@@ -232,10 +239,14 @@ def cut_sheet(key, d, sc):
     arr = np.array(im); arr[..., 3] = clean_alpha(arr[..., 3]); a = arr[..., 3]
     lab, n = ndi.label(a > 40)
     cw, ch = W / sc['cols'], H / sc['rows']
-    boxes = {}; tops = {}; steady = set(sc.get('steady', ()))
+    boxes = {}; tops = {}; steady = set(sc.get('steady', ())); sc['_bot'] = {}; floaty = set(sc.get('air', ())) | set(sc.get('fly', ()))
     objs = ndi.find_objects(lab); coms = ndi.center_of_mass(a > 40, lab, range(1, n + 1))
+    area = [(lab[sl] == i + 1).sum() for i, sl in enumerate(objs)]; big = {}
+    for i, com in enumerate(coms):
+        cell = (min(sc['rows'] - 1, int(com[0] // ch)), min(sc['cols'] - 1, int(com[1] // cw))); big[cell] = max(big.get(cell, 0), area[i])
     for i, (sl, com) in enumerate(zip(objs, coms)):
-        if (lab[sl] == i + 1).sum() < 30: continue                    # 雜點
+        if area[i] < 30: continue                    # 雜點
+        if sc.get('body') and area[i] < big[(min(sc['rows'] - 1, int(com[0] // ch)), min(sc['cols'] - 1, int(com[1] // cw)))] * 0.01: continue      # 招式分鏡：離身體很遠的小碎片（隔壁格漏過來的邊角）
         cell = (min(sc['rows'] - 1, int(com[0] // ch)), min(sc['cols'] - 1, int(com[1] // cw)))
         y0, y1, x0, x1 = sl[0].start, sl[0].stop, sl[1].start, sl[1].stop
         b = boxes.get(cell); boxes[cell] = (x0, y0, x1, y1) if b is None else (min(b[0], x0), min(b[1], y0), max(b[2], x1), max(b[3], y1))
@@ -246,7 +257,15 @@ def cut_sheet(key, d, sc):
         x0, y0, x1, y1 = boxes[cell]; sub = arr[y0:y1, x0:x1]; sa = sub[..., 3] > 40
         h = y1 - y0
         # 錨點：腳底。站/走/蹲/攻擊取最下面一段的重心當腳的位置；跳、踢、倒地、衝刺、單腳舉劍用整體重心
-        if pose in ('jump', 'kick', 'down', 'dash', 'cast'): ax = ndi.center_of_mass(sa)[1]
+        sc['_bot'][pose] = (cell[0], y1)
+        if sc.get('body'):
+            # 招式分鏡：劍常常伸得比腳還低、還遠，所以先把劍（亮而沒有顏色的部分）去掉，再用身體最下面一段當腳
+            rgb = sub[..., :3].astype(int); body = sa & ~((rgb.max(2) - rgb.min(2) < 34) & (rgb.max(2) > 135)); body = ndi.binary_opening(body, iterations=2)
+            if not body.any(): body = sa
+            if pose in floaty: ax = ndi.center_of_mass(body)[1]
+            else:
+                ys = np.where(body.any(1))[0]; lo = ys.max(); band = body[max(0, lo - int(h * 0.14)):lo + 1]; ax = ndi.center_of_mass(band)[1]
+        elif pose in ('jump', 'kick', 'down', 'dash', 'cast'): ax = ndi.center_of_mass(sa)[1]
         else:
             band = sa[int(h * 0.88):]; ax = ndi.center_of_mass(band)[1] if band.any() else sa.shape[1] / 2
         t = Image.fromarray(sub, 'RGBA'); tw, th = max(1, round(t.size[0] * SPRITE_SCALE)), max(1, round(t.size[1] * SPRITE_SCALE))
@@ -292,6 +311,16 @@ def build_sheet(key, cfg, man):
             for p, t, _ in extra:
                 if p in RUN_AIR: lift[p] = round(max(med * 0.05, med - t.size[1] * k))
         print(f'  {name} {len(extra)} 格{label}循環（縮放 {k:.2f}）')
+    # 戰鬥分鏡：待機呼吸、各招式
+    for sc in cfg.get('acts', ()):
+        if not os.path.exists(os.path.join(d, sc['file'])): continue
+        extra = cut_sheet(key, d, sc); hh = dict((p, t.size[1]) for p, t, _ in tiles); eh = dict((p, t.size[1]) for p, t, _ in extra)
+        ref = hh.get('ready', hh['stand']); hs = sorted(eh.values()); k = sc.get('scale') or ref / (eh[sc['match']] if sc.get('match') else hs[len(hs) // 2])
+        tiles += [(p, t.resize((max(1, round(t.size[0] * k)), max(1, round(t.size[1] * k))), Image.LANCZOS), round(ax * k, 1)) for p, t, ax in extra]
+        for p in sc.get('air', ()):
+            row, bot = sc['_bot'][p]; base = max(b for q, (r, b) in sc['_bot'].items() if r == row and q not in sc.get('air', ()) and q not in sc.get('fly', ()))
+            lift[p] = round(max(0, base - bot) * SPRITE_SCALE * k)
+        print(f"  {sc['file']} 8 格（縮放 {k:.2f}）" + (f"，墊高 {[lift[p] for p in sc.get('air', ())]}" if sc.get('air') else ''))
     # 排進圖集：一列排滿就換行
     pad = 2; x = y = pad; rowh = 0; aw = 0; pos = []
     for pose, t, ax in tiles:
@@ -411,10 +440,17 @@ def build_backdrops():
 
 def main():
     # --enemy：只重做敵人的圖（角色和背景照用 manifest.js 裡現有的），調部位的切法時用，快很多
-    if '--enemy' in sys.argv:
+    # --char noa：只重做一個角色（其他角色、敵人、背景照用 manifest.js 裡現有的），加動作表時用
+    one = sys.argv[sys.argv.index('--char') + 1] if '--char' in sys.argv else None
+    if '--enemy' in sys.argv or one:
         txt = open(os.path.join(OUT, 'manifest.js'), encoding='utf-8').read()
         grab = lambda name: json.JSONDecoder().raw_decode(txt, txt.index('const ' + name + ' = ') + len('const ' + name + ' = '))[0]
         manifest, bgs = grab('ART_MANIFEST'), grab('BG_ART')
+    if one:
+        cfg = CHARS[one]; print(one); man = manifest[one] = {}; build_busts(one, cfg, man)
+        if 'sheet' in cfg: build_sheet(one, cfg, man)
+        enemies = grab('ENEMY_ART')
+    elif '--enemy' in sys.argv: pass
     else:
         manifest = {}
         for key, cfg in CHARS.items():
@@ -422,7 +458,7 @@ def main():
             build_busts(key, cfg, man)
             if 'sheet' in cfg: build_sheet(key, cfg, man)
         print('bg'); bgs = build_backdrops()
-    print('enemy'); enemies = build_enemies()
+    if not one: print('enemy'); enemies = build_enemies()
     with open(os.path.join(OUT, 'manifest.js'), 'w', encoding='utf-8', newline='\n') as f:
         f.write("'use strict';\n// 由 tools/build_art.py 產生，請不要手改\nconst ART_MANIFEST = " + json.dumps(manifest, ensure_ascii=False, indent=1) + ';\n')
         f.write('// 敵人的圖：每一隻在圖集裡的位置。ax 是腳底的水平位置\nconst ENEMY_ART = ' + json.dumps(enemies, ensure_ascii=False, indent=1) + ';\n')
