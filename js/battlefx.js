@@ -219,6 +219,8 @@ const SKILL_FX = {
   e_pinch: { m: 'melee', cuts: ['x'] }, e_toll: { m: 'wave', el: 'gold' }, e_drop: { m: 'leap', cuts: [null], heavy: true, high: true, quake: true },
   e_cough: { m: 'cast', el: 'dark' }, e_smog: { m: 'wave', el: 'none' }, e_bite: { m: 'melee', cuts: ['x'] }, e_rush: { m: 'melee', cuts: [null], fast: true }, e_soot: { m: 'cast', el: 'dark' },
   e_dive: { m: 'leap', cuts: [null], fast: true }, e_shovel: { m: 'melee', cuts: ['v'], heavy: true }, e_cinder: { m: 'wave', el: 'fire' }, e_stoke: { m: 'cast', el: 'fire' }, e_vent: { m: 'wave', el: 'water', heavy: true, quake: true },
+  e_fork: { m: 'melee', cuts: ['v'] }, e_thresh: { m: 'wave', el: 'none' }, e_scurry: { m: 'melee', cuts: ['x'], fast: true }, e_pilfer: { m: 'cast', el: 'dark' },
+  e_sail: { m: 'cast', el: 'wind', heavy: true, quake: true }, e_rope: { m: 'cast', el: 'dark' }, e_straw: { m: 'cast', el: 'earth' }, e_husk: { m: 'wave', el: 'wind' }, e_gust: { m: 'wave', el: 'wind', heavy: true },
   e_gnaw: { m: 'melee', cuts: ['x'] }, e_glare: { m: 'cast', el: 'gold' }, e_knife: { m: 'melee', cuts: ['h'], fast: true }, e_veil: { m: 'cast', el: 'dark' },
   e_rod: { m: 'melee', cuts: ['v'], heavy: true }, e_shroud: { m: 'wave', el: 'none' }, e_dusk: { m: 'cast', el: 'dark', heavy: true }, e_hymn: { m: 'wave', el: 'none' },
   e_brand: { m: 'melee', cuts: ['v'], heavy: true, el: 'fire' }, e_sear: { m: 'cast', el: 'fire', heavy: true }, e_glory: { m: 'wave', el: 'fire' }, e_flood: { m: 'wave', el: 'gold' }, e_overload: { m: 'wave', el: 'fire', heavy: true, quake: true },

@@ -39,6 +39,9 @@ class FieldScene {
     // 第二章開頭：打倒薇菈之後第一次回到小屋，公會的信到了，緹可在門口等
     this.pendCh2 = !!(this.map.hub && G.sys.flags.boss_vela && !G.sys.flags.ch2_start);
     if (this.pendCh2) { this.busy = 30; if (!G.party.includes('tico')) this.npc = { id: 'tico', px: p.px - 96, alt: 0, dir: 1 }; }
+    // 第三章開頭：守住熔爐之燈之後第一次回到小屋，公會的板車來接人
+    this.pendCh3 = !!(this.map.hub && G.sys.flags.star_coal && !G.sys.flags.ch3_start && !this.pendCh2);
+    if (this.pendCh3) { this.busy = 30; this.npc = { look: NPC_LOOK.guide, px: p.px - 96, alt: 0, dir: 1 }; }
     this.shop = this.room.type === 'shop' ? { px: 15 * TILE + 16, kind: this.room.shop || 'oil' } : null;      // kind：oil 潮巷的燈油店／street 煤鐘城的燈油街
     if (!silent) { this.fade = 12; Save.auto(); }
     this.camX = this.camTarget();
@@ -93,6 +96,10 @@ class FieldScene {
         if (!had) { catchUp('tico'); joinParty('tico'); SE.get(); this.popAt(this.p.px, this.p.alt + 70, '緹可 加入了隊伍！', COL.gold); more = STORY.ch2Joined().concat(more); }
         Scenes.push(new MessageScene(more, () => Save.auto()));
       })); return;
+    }
+    if (this.pendCh3) {
+      this.pendCh3 = false; this.busy = 2;
+      Scenes.push(new MessageScene(STORY.ch3Start(), () => { G.sys.flags.ch3_start = true; this.npc = null; Scenes.push(new MessageScene(STORY.ch3Open(), () => Save.auto())); })); return;
     }
     const p = this.p, hub = !!this.map.hub, ground = p.jt < 0 && p.fall === 0 && !p.kick;
     if (p.inv > 0) p.inv--;
@@ -283,7 +290,7 @@ class FieldScene {
   }
   startBoss(s) {
     const id = s.id, d = ENEMIES[id];
-    const lines = id === 'bell' ? STORY.bellBefore() : id === 'lampgran' ? STORY.lampBefore() : id === 'boiler' ? STORY.boilerBefore() : id === 'deacon' ? STORY.deaconBefore() : id === 'priest' ? STORY.priestBefore() : STORY.velaBefore().concat([`（目前紙月港的燈輝 ${worthPct('harbor')}%　→　薇菈：${KEEPER.names[keeperLevel('harbor')]}）`]);
+    const lines = id === 'bell' ? STORY.bellBefore() : id === 'lampgran' ? STORY.lampBefore() : id === 'boiler' ? STORY.boilerBefore() : id === 'deacon' ? STORY.deaconBefore() : id === 'priest' ? STORY.priestBefore() : id === 'millguard' ? STORY.millBefore() : STORY.velaBefore().concat([`（目前紙月港的燈輝 ${worthPct('harbor')}%　→　薇菈：${KEEPER.names[keeperLevel('harbor')]}）`]);
     this.busy = 2; Scenes.push(new MessageScene(lines, () => this.startBattle([id], false, id)));
   }
   afterBattle(res, info, boss, evId) {
@@ -323,6 +330,10 @@ class FieldScene {
       clearMap('coal_tower'); G.sys.priv.fire = true; G.sys.flags.star_coal = true; G.sys.rank++; (G.sys.glow || (G.sys.glow = {}))[world] = pct; G.gold += bonus;
       this.npc = { look: NPC_LOOK.barton, scale: 1.22, px: clamp(p.px + 96, 40, ROOM_TILES * TILE - 40), alt: 0, dir: -1 };      // 站在隊伍和燈之間（同伴跟在隊長後面，站另一邊會被擋住）
       Scenes.push(new MessageScene(STORY.priestAfter().concat([`獲得特權【分火】！\n巴頓從熔爐之燈分了一點火給你。\n・可以燒掉擋路的黑霧藤蔓（靠近後按 Z）`, '黑霧藤蔓後面，通常藏著東西。\n紙月港的【潮巷】和【霧笛燈塔】，也各有一處被它堵住的地方。'], STORY.coalDeal(pct, bonus), STORY.ch2End()), () => { this.npc = null; Save.auto(); }));
+    } else if (boss === 'millguard') {
+      // 第三章的區域頭目：點亮麥田燈
+      clearMap('ash_field');
+      Scenes.push(new MessageScene(STORY.millAfter().concat(['麥田的燈亮了。留在這裡的怪物，會比之前強一些。', '往北走就是【鐵柵獵場】。\n——第三章的後續還在製作中，敬請期待——'])));
     }
     Save.auto();
   }
@@ -404,7 +415,7 @@ class FieldScene {
       const w = WORLDS[this.map.world]; panel(ctx, 8, 398, 196, 74);
       text(ctx, w.name, 22, 416, { size: 15, bold: true, color: COL.coral }); text(ctx, `敵 Rank ${mapRank(this.mapId) + 1}`, 192, 416, { size: 11, align: 'right', color: COL.dim });
       text(ctx, '燈輝', 22, 438, { size: 11, color: COL.gold }); gauge(ctx, 54, 433, 96, 9, G.sys.worth[this.map.world] / 999, COL.gold); text(ctx, worthPct(this.map.world) + '%', 192, 438, { size: 12, align: 'right', bold: true });
-      text(ctx, `掌燈人 ${w.keeper}`, 22, 458, { size: 11, color: COL.dim }); { const kb = w.boss, beat = kb && G.sys.flags['boss_' + kb], lv = keeperLevel(this.map.world); text(ctx, !kb ? '在塔裡' : beat ? '已擊敗' : KEEPER.names[lv], 192, 458, { size: 12, align: 'right', bold: true, color: !kb ? COL.dim : beat ? '#ffb0a0' : KEEPER.col[lv] }); }
+      text(ctx, `掌燈人 ${w.keeper}`, 22, 458, { size: 11, color: COL.dim }); { const kb = w.boss, beat = kb && G.sys.flags['boss_' + kb], lv = keeperLevel(this.map.world); text(ctx, !kb ? (w.where != null ? w.where : '在塔裡') : beat ? '已擊敗' : KEEPER.names[lv], 192, 458, { size: 12, align: 'right', bold: true, color: !kb ? COL.dim : beat ? '#ffb0a0' : KEEPER.col[lv] }); }
       // 小地圖
       const m = this.map, cw = 34, ch = 21, mw = m.cols * cw + 20, mh = m.rows * ch + 34, mx = W - mw - 8, my = H - mh - 8; panel(ctx, mx, my, mw, mh);
       text(ctx, m.name, mx + 12, my + 14, { size: 11, bold: true, color: COL.gold }); text(ctx, exploreRate(this.mapId) + '%', mx + mw - 10, my + 14, { size: 10, align: 'right', color: COL.dim });

@@ -87,7 +87,7 @@ function calcDamage(u, t, sk, o) {
   if (c && !magic && rnd(100) < c[0]) { d *= (100 + c[1]) / 100; crit = true; }
   d *= (95 + Math.random() * 10) / 100;                     // ±5%
   // 固定比例的招式（超載）：最大生命的 pct%，不看攻防，只受屬性耐性、戰鬥方式和防禦影響
-  if (sk.pct) { let f2 = 0; if (t.side === 'p') f2 -= gemVal(t.a, 'g_ward') + stanceOf(t.a).def; if (t.guard) f2 -= 30; d = t.mhp * sk.pct / 100 * elr / 100 * Math.max(10, 100 + f2) / 100 * (95 + Math.random() * 10) / 100; }
+  if (sk.pct) { let f2 = 0; if (t.side === 'p') f2 -= gemVal(t.a, 'g_ward') + stanceOf(t.a).def; if (t.guard) f2 -= 30 + (sk.brace || 0); d = t.mhp * sk.pct / 100 * elr / 100 * Math.max(10, 100 + f2) / 100 * (95 + Math.random() * 10) / 100; }
   else if (t.side === 'p') { const th = Math.max(t.mhp / 3, 100); if (d > th) d = th + (d - th) * 0.2; if (!magic && d < t.mhp / 20) d = t.mhp / 20; }
   else { const th = 4000; if (d > th) d = th + (d - th) * 0.2; }
   return { dmg: Math.min(65535, Math.max(1, Math.round(d))), crit, magic, el: elr, elk: sk.el || (magic ? 'none' : 'phys') };
@@ -221,6 +221,7 @@ class BattleScene {
   }
 
   startTurn() {
+    this.sailMark = null;
     for (const b of this.all()) { b.guard = false; b.trim = false; b.osActive = false; b.osUsed = false; b.jit = rnd(10); }
     this.escFail = false; this.cmds = new Map(); this.autoSpent = 0; this.pendCost = 0;
     // 燈火：這回合的亮度現在定下來，之後不管燒掉多少燈油都等下回合才變
@@ -239,6 +240,11 @@ class BattleScene {
       if (e.d.snuff && !e.snuffed && e.hp <= e.mhp * e.d.snuff.at) { const sid = e.d.snuff.sid; e.snuffed = true; used[sid] = true; ap -= SKILLS[sid].ap || 100; this.eActs.push({ user: e, kind: 'skill', sid, target: null, n, jit: rnd(10) }); n++; }
       // 蓄壓：壓力滿了，這一回合一定先放那一招（鍋爐守的「洩壓」）。真的放出來才歸零，被暈住的話下一回合照放
       if (e.d.charge && (e.charge || 0) >= e.d.charge.at) { const sid = e.d.charge.sid; used[sid] = true; ap -= SKILLS[sid].ap || 100; this.eActs.push({ user: e, kind: 'skill', sid, target: null, n, jit: rnd(10) }); n++; }
+      // 風車：每隔幾回合，葉片轉到我方某一個人的頭上（照隊伍順序輪），這回合那一下一定砸在他身上。下指令的時候就看得到是誰
+      if (e.d.sail && this.turn % e.d.sail.every === 0) {
+        const c = this.alive('p');
+        if (c.length) { const t = c[(e.sailN || 0) % c.length], sid = e.d.sail.sid; e.sailN = (e.sailN || 0) + 1; used[sid] = true; ap -= SKILLS[sid].ap || 100; this.eActs.push({ user: e, kind: 'skill', sid, target: null, fixed: t, n, jit: rnd(10) }); n++; this.sailMark = { b: t, e }; this.say(`葉片轉到了 ${t.name} 的頭上`, 90); SE.tone(180, 0.35, 'triangle', 0.06, -60); }
+      }
       while (ap > 0 && n < 8) {
         // 同一回合不重複同一招；整個敵隊每回合只放一次全體魔法
         let opts = [['attack', e.d.rates.attack || 0]].concat(e.d.skills.filter(([id]) => !used[id] && !(allMagic && SKILLS[id].scope === 'all' && SKILLS[id].magic)));
@@ -252,7 +258,7 @@ class BattleScene {
     }
     this.previewOrder();
   }
-  decideEnemyTargets() { for (const a of this.eActs) if (a.kind === 'skill') a.target = this.pickTarget(); }
+  decideEnemyTargets() { for (const a of this.eActs) if (a.kind === 'skill') a.target = a.fixed && a.fixed.alive ? a.fixed : this.pickTarget(); }      // fixed：事先指定好的對象（風車的葉片）
   pickTarget() { const c = this.alive('p'); if (!c.length) return null; let tot = c.reduce((s, b) => s + b.targetRate(), 0), r = rnd(tot); for (const b of c) { if (r < b.targetRate()) return b; r -= b.targetRate(); } return c[0]; }
   speedOf(act) {
     const u = act.user, sk = SKILLS[act.sid] || {}; let s = u.stat('agi') * (u.side === 'p' ? stanceOf(u.a).agi / 100 : 1) * 2 + (act.jit != null ? act.jit : u.jit != null ? u.jit : rnd(10)) + (sk.speed || 0);   // 亂數在回合開頭就骰好，預覽才會跟實際一樣
@@ -604,6 +610,7 @@ class BattleScene {
     // 趨光的敵人在漆黑裡找不到光，原地打轉（頭目不會）
     if (u.side === 'e' && !u.d.boss && !cx.chain) { const lt = lightTrait(u.d); if (lt && lt.lost && rnd(100) < lt.lost[this.light]) { this.pop(u, '找不到光', '#c8c8e8', true); u.sq = 0.6; this.move(u, u.hx + 14, u.hy, 8, { arc: 8 }); yield wt(10); this.goHome(u, 8, 0); yield wt(8); return; } }
     u.poseT = 0;
+    if (u.side === 'e' && u.d.sail && sid === u.d.sail.sid) this.sailMark = null;      // 葉片要砸下來了，頭上的記號收掉
     let targets = this.targetsOf(u, sk, act.target); if (!targets.length) return;
     // 靈光：普攻或武技時判定，學到後當場改用新技
     if (u.side === 'p' && !cx.counter && (sk.type === 'normal' || sk.type === 'arts')) {
@@ -994,6 +1001,7 @@ class BattleScene {
     for (const t of tgt) { ctx.strokeStyle = COL.gold; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.ellipse(t.x, t.y + 2, (t.big ? 52 : 26) + Math.sin(this.rt * 0.2) * 2, t.big ? 13 : 8, 0, 0, 7); ctx.stroke(); }
     for (const b of this.all().slice().sort((a, c) => a.y - c.y)) this.drawBattler(ctx, b, tgt.includes(b));
     this.drawDark(ctx);
+    this.drawSailMark(ctx);
     for (const e of this.enemies) this.drawEnemyInfo(ctx, e);     // 生命條與意圖畫在暗角上面，暗的時候才不會連提示都看不到
     fx.draw(ctx, 1);
     for (const t of tgt) { const yy = t.y - t.h - 22 + Math.sin(this.rt * 0.22) * 3; ctx.fillStyle = COL.gold; ctx.strokeStyle = COL.ink; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(t.x, yy + 10); ctx.lineTo(t.x - 8, yy - 2); ctx.lineTo(t.x + 8, yy - 2); ctx.closePath(); ctx.stroke(); ctx.fill(); }
@@ -1060,6 +1068,15 @@ class BattleScene {
   }
   // 敵人的生命條、狀態與意圖。生命條在昏暗時只剩約略，漆黑時看不到。
   // 意圖要有特權「見心之燈」（G.sys.priv.sight）才看得到，再照亮度分級：明亮＝招式名、微光＝只有類型、昏暗以下＝「？」
+  // 風車的葉片轉到誰頭上：那個人頭上有一個轉動的葉片記號，腳邊有影子。畫在暗角上面，多暗都看得到
+  drawSailMark(ctx) {
+    const m = this.sailMark; if (!m || !m.b.alive || !m.e.alive || m.e.gone || this.result) return;
+    const b = m.b, x = b.x, y = b.y - b.z - 92 + Math.sin(this.rt * 0.1) * 2;
+    ell(ctx, b.x, b.y + 3, 30, 7, `rgba(10,8,20,${(0.3 + 0.15 * Math.sin(this.rt * 0.15)).toFixed(2)})`);
+    ctx.save(); ctx.translate(x, y); ell(ctx, 0, 0, 14, 14, 'rgba(20,16,40,0.88)'); ctx.rotate(this.rt * 0.06); ctx.strokeStyle = '#ff9a7a'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+    for (let i = 0; i < 4; i++) { ctx.rotate(Math.PI / 2); ctx.beginPath(); ctx.moveTo(0, 3); ctx.lineTo(0, 11); ctx.stroke(); } ctx.restore();
+    ell(ctx, x, y, 2, 2, '#ffd9c8'); text(ctx, '葉片', x, y - 21, { size: 10, bold: true, align: 'center', color: '#ff9a7a', outline: COL.navy, ow: 3 });
+  }
   drawEnemyInfo(ctx, b) {
     if (!b.alive || b.gone || b.fade <= 0) return;
     const L = this.light, bx = b.hx - 22, by = b.hy + 8;

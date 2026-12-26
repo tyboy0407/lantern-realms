@@ -109,6 +109,21 @@ const TRACKS = {
       { r: 'E2', c: ['G#3', 'B3', 'E4'], l: 'E5 - - - . . E4 -' }
     ]
   },
+  // 灰穗原：D 小調，很慢，像風吹過空掉的田。旋律是一首只剩一半的民謠
+  ash: {
+    bpm: 76, resume: true, lead: ['triangle', 0.032], bassV: 0.05, bassLen: 10, arpV: 0.009, arpW: 'triangle',
+    bass: 'x.......x...x...', arp: '0..1..2.0..1..2.', kick: 'x.........x.....', snare: '................', hat: '....x.......x...',
+    bars: [
+      { r: 'D2', c: ['D3', 'F3', 'A3'], l: 'A4 - D5 - F5 - E5 D5' },
+      { r: 'C2', c: ['E3', 'G3', 'C4'], l: 'E5 - - C5 G4 - - .' },
+      { r: 'G2', c: ['D3', 'G3', 'B3'], l: 'B4 - D5 - G5 - F5 D5' },
+      { r: 'D2', c: ['D3', 'F3', 'A3'], l: 'A4 - - - . . D4 F4' },
+      { r: 'F2', c: ['F3', 'A3', 'C4'], l: 'A4 - C5 - F5 - E5 C5' },
+      { r: 'C2', c: ['E3', 'G3', 'C4'], l: 'G4 - C5 - E5 - D5 C5' },
+      { r: 'A2', c: ['E3', 'A3', 'C4'], l: 'C5 - - A4 E4 - A4 -' },
+      { r: 'D2', c: ['D3', 'F3', 'A3'], l: 'D5 - - - . . . .' }
+    ]
+  },
   // 深層礦坑：E 小調，很慢、很空，只有像鑿石頭一樣的固定敲擊
   mine: {
     bpm: 84, resume: true, lead: ['triangle', 0.03], bassV: 0.06, bassLen: 12, arpV: 0.008, arpW: 'triangle',

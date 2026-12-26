@@ -107,6 +107,20 @@ SKILLS.e_veil.damp = 3; SKILLS.e_shroud.damp = 4;
 // darkPow：昏暗以下威力增加。執事越暗打得越重
 SKILLS.e_rod.darkPow = 25; SKILLS.e_dusk.darkPow = 40;
 SKILLS.e_tide.darkPow = 30;      // 潮湧：昏暗以下威力 +30%（薇菈收燈之後，潮水更重）
+// 第三章・灰穗原
+Object.assign(SKILLS, {
+  e_fork: { name: '草叉', type: 'enemy', ev: 40, pow: 150, scope: 'one', combo: 1, ap: 100, cn: ['叉', '草叉'] },
+  e_thresh: { name: '打穀', type: 'enemy', ev: 30, pow: 78, scope: 'all', combo: 0, ap: 150 },
+  e_scurry: { name: '竄咬', type: 'enemy', ev: 60, pow: 125, scope: 'one', combo: 2, ap: 100, speed: 300, cn: ['竄', '竄咬'] },
+  e_pilfer: { name: '偷油', type: 'enemy', magic: true, pow: 55, scope: 'one', combo: 0, ap: 100, damp: 4 },      // 灰穗鼠伸手偷你燈裡的油
+  // 風車守。葉片落下：風車轉到誰頭上就砸誰（ENEMIES.millguard.sail）。固定打掉最大生命的 pct%；
+  // brace 是「防禦」對這一招額外多擋的比例：平常防禦 −30%，對葉片是 −65%，所以被盯上的人守好就幾乎沒事
+  e_sail: { name: '葉片落下', type: 'enemy', ev: 20, pow: 100, pct: 50, brace: 35, scope: 'one', combo: 0, ap: 100 },
+  e_rope: { name: '絞繩', type: 'enemy', ev: 40, pow: 135, scope: 'one', combo: 1, ap: 100, state: { id: 'stun', bonus: -30 }, cn: ['絞', '絞繩'] },
+  e_straw: { name: '稻草鞭', type: 'enemy', ev: 50, pow: 120, scope: 'one', combo: 1, ap: 100, cn: ['鞭', '草鞭'] },
+  e_husk: { name: '麥殼風', type: 'enemy', magic: true, el: 'wind', pow: 72, scope: 'all', combo: 0, ap: 150, damp: 3 },
+  e_gust: { name: '颳風', type: 'enemy', magic: true, el: 'wind', pow: 50, scope: 'all', combo: 0, ap: 150, snuffTo: 13 }      // 生命剩一半時一定會用：風把燈吹到剩一點點
+});
 const ARTS_BY_W = { sword: ['sw1', 'sw2', 'sw3', 'sw4', 'sw5', 'sw6'], bow: ['bw1', 'bw2', 'bw3', 'bw4', 'bw5', 'bw6'], staff: ['st1', 'st2', 'st3', 'st4', 'st5', 'st6'] };
 const MAGIC_BY_EL = { fire: ['fi1', 'fi2', 'fi3'], water: ['wa1', 'wa2', 'wa3'], wind: ['wi1', 'wi2', 'wi3'], earth: ['ea1', 'ea2', 'ea3'] };
 // 靈光機率表（萬分比）：難度 → 基礎值
@@ -194,6 +208,8 @@ const RECIPES = {
   i_hp: { kind: 'item', mats: ['branch', 'oil'] }, i_sp: { kind: 'item', mats: ['powder', 'branch'] }, i_cure: { kind: 'item', mats: ['oil', 'powder'] }, i_hp2: { kind: 'item', mats: ['branch', 'oil'] },
   i_oil: { kind: 'item', mats: ['oil', 'thread'] }       // 油脂加上一段燈芯
 };
+ARMORS.a_a8 = { name: '麥稈結', slot: 'acc', def: [4, 8], rank: 3, el: { wind: 80 }, note: '風屬性傷害−20%' };
+RECIPES.a_a8 = { kind: 'armor', mats: ['branch', 'thread'] };
 const RECIPE_INIT = ['w_sw1', 'w_bw1', 'w_st1', 'a_b1', 'a_a1', 'i_hp', 'i_sp', 'i_cure', 'i_oil'];
 const CRAFT_EXP_NEED = [0, 100, 300, 800, 2000, 7000];       // 製作 Lv1→6
 const CRAFT_EXP_RANK = [0, 5, 10, 20];
@@ -296,11 +312,30 @@ const ENEMIES = {
     drops: [{ mat: 'thread', rate: 1000 }, { mat: 'powder', rate: 1000 }, { mat: 'hide', rate: 1000 }], map: { spd: 0, hit: [96, 200], route: 'wait' }, draw: 'vela' }
 };
 
+// 第三章・灰穗原的枯麥田
+Object.assign(ENEMIES, {
+  // 稻草哨兵：只有一根木樁當腳，用跳的。怕火
+  scarecrow: { name: '稻草哨兵', hp: 190, weapon: 38, armor: [30, 16], stats: E_STATS({ str: 21, vit: 22, agi: 10 }), el: { fire: 170, wind: 80 }, skills: [['e_fork', 40], ['e_thresh', 20]], rates: { attack: 40 }, ap: 100, coef: 20, power: 116,
+    drops: [{ mat: 'branch', rate: 800 }, { mat: 'thread', rate: 350 }], map: { spd: 0, hit: [32, 48], route: 'hop' }, draw: 'scarecrow', style: 'bounce' },
+  // 灰穗鼠：畏光。燈太亮就來偷油
+  ashrat: { name: '灰穗鼠', hp: 125, weapon: 32, armor: [18, 22], stats: E_STATS({ agi: 27, dex: 22, vit: 13 }), el: { fire: 130, earth: 130, wind: 70 }, skills: [['e_scurry', 40], ['e_pilfer', 30]], rates: { attack: 30 }, ap: 100, coef: 20, power: 110, light: 'shy',
+    drops: [{ mat: 'hide', rate: 700 }, { mat: 'powder', rate: 400 }], map: { spd: 1.5, hit: [32, 32], route: 'approach' }, draw: 'ashrat', style: 'scuttle' },
+  // 枯麥田的區域頭目。sail：每隔 every 回合，葉片轉到我方某一個人的頭上（照隊伍順序輪），那一回合的「葉片落下」一定砸在他身上。
+  // 下指令的時候就看得到是誰，所以可以讓那個人防禦，或把戰鬥方式換成防守
+  // 數值用自動戰鬥模擬調的（正常打完第二章的三人隊，各 40 場）：
+  //   完全不理葉片：勝率約九成、7 回合，平均每場倒 0.7 人；被盯上的人有防禦：勝率接近十成、6.5 回合，幾乎不倒人
+  millguard: { name: '風車守', hp: 880, weapon: 48, armor: [30, 30], stats: E_STATS({ str: 24, vit: 23, agi: 15, mag: 22, luk: 20 }), el: { fire: 150, wind: 60 }, resist: { stun: 88, sleep: 90, poison: 75 },
+    skills: [['e_rope', 40], ['e_straw', 35], ['e_husk', 25]], rates: { attack: 0 }, ap: 150, coef: 600, power: 999, boss: 1,
+    snuff: { at: 0.5, sid: 'e_gust' }, sail: { every: 2, sid: 'e_sail' },
+    drops: [{ mat: 'branch', rate: 1000 }, { mat: 'thread', rate: 1000 }], map: { spd: 0, hit: [96, 200], route: 'wait' }, draw: 'millguard' }
+});
+
 // ───────── 世界與地圖 ─────────
 // boss：這座燈境的掌燈人是哪個敵人（打得到的才寫）。煤鐘城的巴頓在第二章不是敵人
 const WORLDS = {
   harbor: { name: '紙月港', keeper: '薇菈', lantern: '潮汐之燈', maps: ['pier', 'alley', 'tower'], color: '#f0806f', boss: 'vela' },
-  coal: { name: '煤鐘城', keeper: '巴頓', lantern: '熔爐之燈', maps: ['coal_outer', 'coal_mine', 'coal_tower'], color: '#e6a04e', note: '公會總部。這裡不是你的燈境。' }
+  coal: { name: '煤鐘城', keeper: '巴頓', lantern: '熔爐之燈', maps: ['coal_outer', 'coal_mine', 'coal_tower'], color: '#e6a04e', note: '公會總部。這裡不是你的燈境。' },
+  ash: { name: '灰穗原', keeper: '還沒見到', where: '', lantern: '豐穰之燈', maps: ['ash_field'], color: '#d9c070', note: '種麥子的小燈境。公會派你來調停獵場的糾紛。' }
 };
 function worldOpen(w) { return WORLDS[w].maps.some(mapOpen); }
 // 燈會燒油：戰鬥中每回合結束消耗的燈油。走路不會回復；要補油就找燈油店、回小屋，或用火魔法
@@ -334,6 +369,10 @@ const LIGHT_TRAIT = {
 function lightTrait(d) { return (d && LIGHT_TRAIT[d.light]) || null; }
 // 劇情用的路人外觀
 const NPC_LOOK = {
+  // 第三章・灰穗原
+  maimai: { hair: '#c9a05a', hair2: '#a8823e', style: 'tail', cloth: '#d8c8a0', cloth2: '#6fc4f0', boots: '#6a5236', skin: '#f6dcc0', acc: 'ribbon', eye: '#6a5236' },        // 麥麥：頭上的緞帶是天藍色，整片田裡只有那裡是藍的
+  elder: { hair: '#b8b2a6', hair2: '#98928a', style: 'short', cloth: '#6e6444', cloth2: '#c9b46a', boots: '#4a3a2c', skin: '#e2c4a2', acc: 'scarf', eye: '#4a4030' },        // 灰穗原的村長
+  farmer: { hair: '#6a5236', hair2: '#4e3c28', style: 'short', cloth: '#857a4e', cloth2: '#d8c8a0', boots: '#4a3a2c', skin: '#e6c8a4', eye: '#3a3028' },                      // 回到田裡的農民
   xiaoyu: { hair: '#3b2f2a', hair2: '#55443a', style: 'short', cloth: '#5f8fb0', cloth2: '#f4efe2', boots: '#3a2a22', skin: '#f6dcc6', eye: '#3b2f2a' },
   guide: { hair: '#5a4a3a', hair2: '#463829', style: 'short', cloth: '#7a2f2f', cloth2: '#e6b450', boots: '#2a2230', skin: '#f2d6bc', acc: 'cap', eye: '#3a2a22' },          // 公會嚮導
   clerk: { hair: '#2f2f3a', hair2: '#22222c', style: 'short', cloth: '#4a4f66', cloth2: '#d8d2c0', boots: '#2a2230', skin: '#ecd2ba', eye: '#2a2a33' },                      // 星屑收購員
@@ -446,10 +485,27 @@ MAPS.coal_tower = {
     '1,0': { type: 'boss', boss: 'priest', bossX: 20, bg: 'ctop', page: 3, event: 'barton2', g: [] }        // 塔頂：熔爐之燈。打倒司祭後，他倒下的地方留著經文第三頁
   }
 };
+// 第三章・灰穗原。枯麥田：地很平，只有草捆和穀倉的棚架可以踩。燈油很少，一進來就是微光
+MAPS.ash_field = {
+  name: '枯麥田', world: 'ash', bgm: 'ash', baseRank: 3, manaBase: 22, burn: 1, cols: 4, rows: 2, bg: 'ash', entrance: '3,0', needFlag: 'ch3_start',
+  enemies: [['scarecrow', 40], ['ashrat', 35], ['moth', 25]], matBias: ['branch', 'thread', 'hide', 'powder', 'oil', 'ore'],
+  rooms: {
+    '3,0': { type: 'entrance', event: ['ash_in', 'ash_lit'], g: [[8, 10, 16]] },                             // 村長在田邊等；點亮以後，農民回來了
+    '2,0': { event: ['maimai', 'maimai2'], g: [[6, 8, 32], [18, 20, 16]] },                                  // 麥田中間的小路：麥麥
+    '1,0': { stairs: { down: 'R' }, g: [[5, 7, 48], [8, 10, 96], [11, 13, 48]] },                             // 草捆堆
+    '0,0': { type: 'boss', boss: 'millguard', bossX: 9, lamp: 'boss_millguard', lampX: 4, g: [] },           // 老風車。從右邊進來，所以頭目和燈柱都在左邊
+    '1,1': { stairs: { up: 'R' }, g: [[6, 9, 64], [10, 12, 16]] },
+    '0,1': { rich: true, chest: 'ash_a', g: [[8, 10, 64], [11, 17, 152], [18, 20, 64]] },                    // 穀倉的棚架：寶箱在上面，要二段跳
+    '2,1': { vine: { id: 'ash_field', tile: 28 }, g: [[8, 10, 32], [15, 18, 64]] },                           // 右邊被黑霧藤蔓堵住
+    '3,1': { type: 'treasure', chest: 'ash_b', event: 'notice', g: [] }                                      // 塌了一半的穀倉：門板上的告示
+  }
+};
 MAPS.coal_outer.rooms['1,1'].event = ['worker', 'amei1', 'amei2'];      // 外環的宿舍：點亮後多了阿煤（事件可以排成一串，一次進房只發生一個）
 // 經文：共 7 頁（目前有第 1、2、3 頁）。撿到後夾進手記，讀完那一頁就會消失
 const SCRIPTURE_PAGES = 7;
 const CHESTS = {
+  ash_a: { gold: 520, recipes: ['w_st3', 'a_a3', 'i_sp2'], text: '棚架上的草堆裡，埋著一個上了蠟的木盒！' },
+  ash_b: { gold: 600, recipes: ['a_a8', 'i_hp2'], text: '空麻袋底下，壓著一捆沒有被咬過的麥稈。' },
   pier_a: { gold: 120, recipes: ['w_sw2', 'w_bw2', 'w_st2', 'a_b2'], text: '找到了一卷防潮的配方紙！' },
   alley_b: { gold: 300, recipes: ['a_a6'], text: '床底下的木箱裡，疊著一落沒有點過的燈罩。' },
   ctower_a: { gold: 500, recipes: ['a_a7', 'i_sp2'], text: '檢修平台的工具櫃沒有鎖！' },

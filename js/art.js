@@ -301,6 +301,60 @@ function drawEnemy(ctx, kind, x, y, o) {
       ctx.strokeStyle = '#33435a'; ctx.lineWidth = 4; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(9, -24 + sw); ctx.lineTo(16, -9 + sw * 2); ctx.stroke(); ell(ctx, 16, -8 + sw * 2, 2.6, 2.6, '#9fb0c4');
       break;
     }
+    case 'scarecrow': {   // 稻草哨兵：守著麥田的農夫。只有一根木樁當腳
+      const sw = Math.sin(t * 0.06) * 0.05;
+      ctx.fillStyle = '#6a4e34'; ctx.fillRect(-2, -18, 4, 18);
+      ctx.save(); ctx.translate(0, -16); ctx.rotate(sw);
+      ctx.strokeStyle = '#6a4e34'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(-17, -17); ctx.lineTo(17, -17); ctx.stroke();
+      ctx.strokeStyle = '#d9b85a'; ctx.lineWidth = 1.5; for (let i = 0; i < 4; i++) { ctx.beginPath(); ctx.moveTo(-17, -17); ctx.lineTo(-23 - i, -13 + i * 2.5); ctx.moveTo(17, -17); ctx.lineTo(21 + i, -12 + i * 2.5); ctx.stroke(); }
+      ctx.fillStyle = '#7a5a3c'; ctx.beginPath(); ctx.moveTo(-9, -22); ctx.lineTo(9, -22); ctx.lineTo(12, 2); ctx.lineTo(-12, 2); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#5c4630'; ctx.fillRect(-4, -9, 6, 6);
+      ctx.strokeStyle = '#d9b85a'; ctx.lineWidth = 1.5; for (let i = -3; i <= 3; i++) { ctx.beginPath(); ctx.moveTo(i * 3.2, 2); ctx.lineTo(i * 3.7, 8 + (i & 1) * 2); ctx.stroke(); }
+      ell(ctx, 1, -30, 8, 8.5, '#c9a878'); ell(ctx, 4, -31, 1.8, 2.2, '#2a1c14'); ell(ctx, -1, -31, 1.6, 2, '#2a1c14'); ell(ctx, 4, -31, 0.8, 1, '#e6a04e');
+      ctx.strokeStyle = '#5c4630'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(-2, -26); ctx.lineTo(6, -26); ctx.stroke();
+      ctx.fillStyle = '#b8964a'; ctx.beginPath(); ctx.ellipse(1, -36, 15, 3.5, 0, 0, 7); ctx.fill(); ctx.beginPath(); ctx.moveTo(-6, -36); ctx.quadraticCurveTo(1, -49, 8, -36); ctx.fill();
+      ctx.strokeStyle = '#6a4e34'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(19, 6); ctx.lineTo(21, -38); ctx.stroke();
+      ctx.strokeStyle = '#9aa0ac'; ctx.lineWidth = 1.5; ctx.beginPath(); [-4, 0, 4].forEach(k => { ctx.moveTo(21 + k, -38); ctx.lineTo(21 + k, -47); }); ctx.moveTo(17, -38); ctx.lineTo(25, -38); ctx.stroke();
+      ctx.restore();
+      break;
+    }
+    case 'ashrat': {      // 灰穗鼠：饑荒時偷糧的人。懷裡抱著一小袋麥子
+      const run = Math.sin(t * 0.3) * 1.5, blink = Math.sin(t * 0.07) > 0.93;
+      ctx.strokeStyle = '#b8a090'; ctx.lineWidth = 1.5; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(-13, -6); ctx.quadraticCurveTo(-24, -3 + run, -28, -12); ctx.stroke();
+      ctx.fillStyle = '#6e695f'; ctx.fillRect(-9, -4, 3, 4 + run * 0.4); ctx.fillRect(2, -4, 3, 4 - run * 0.4);
+      ctx.fillStyle = '#8a8478'; ctx.beginPath(); ctx.ellipse(-2, -9, 13, 8, -0.1, 0, 7); ctx.fill();
+      ell(ctx, 11, -12, 7, 6, '#8a8478'); ctx.fillStyle = '#8a8478'; ctx.beginPath(); ctx.moveTo(15, -15); ctx.lineTo(23, -10); ctx.lineTo(15, -7); ctx.fill();
+      ell(ctx, 8, -18, 3, 3.5, '#9a9488'); ell(ctx, 8, -18, 1.6, 2, '#c9a0a0'); ell(ctx, 23, -10, 1.3, 1.3, '#3a2a2a');
+      ell(ctx, 14, -13, 1.5, blink ? 0.4 : 1.6, '#e6a04e');
+      ctx.fillStyle = '#c9a878'; ctx.beginPath(); ctx.ellipse(6, -5, 5.5, 5, 0, 0, 7); ctx.fill(); ctx.fillStyle = '#a8865a'; ctx.fillRect(4.5, -11.5, 3, 2.5);
+      ctx.strokeStyle = '#6e695f'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(11, -7); ctx.lineTo(4, -3); ctx.stroke();
+      break;
+    }
+    case 'millguard': {   // 風車守：被吊在風車上示眾的人。手腕綁在葉片上，跟著風車轉；出招的時候風車轉得很快
+      const P = o.pose, act = P === 'cast' || P === 'attack' || P === 'attack2' || P === 'windup', br = Math.sin(t * 0.05) * 1.5;
+      const rot = t * 0.012 + (act ? Math.min(o.pt == null ? 0 : o.pt, 44) * 0.2 : 0);
+      ctx.scale(1.3, 1.3);
+      ctx.fillStyle = '#6a6058'; ctx.beginPath(); ctx.moveTo(-24, 0); ctx.lineTo(-15, -86); ctx.lineTo(15, -86); ctx.lineTo(24, 0); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = '#4a423c'; ctx.lineWidth = 1.5; for (let i = 1; i < 5; i++) { ctx.beginPath(); ctx.moveTo(-24 + i * 1.8, -i * 17); ctx.lineTo(24 - i * 1.8, -i * 17); ctx.stroke(); }
+      ctx.fillStyle = '#2a2420'; rr(ctx, -6, -24, 12, 24, 5); ctx.fill();
+      ctx.fillStyle = '#4a423c'; ctx.beginPath(); ctx.moveTo(-19, -86); ctx.quadraticCurveTo(0, -112, 19, -86); ctx.closePath(); ctx.fill();
+      // 垂在塔身前面的身體：稻草和黑霧
+      ctx.fillStyle = '#3a3038'; ctx.beginPath(); ctx.moveTo(0, -94 + br); ctx.quadraticCurveTo(24, -78, 15, -46 + br); ctx.quadraticCurveTo(9, -30, 17, -16); ctx.quadraticCurveTo(3, -26, 1, -48 + br); ctx.quadraticCurveTo(-7, -70, 0, -94 + br); ctx.fill();
+      ctx.strokeStyle = '#d9b85a'; ctx.lineWidth = 1.2; for (let i = 0; i < 5; i++) { ctx.beginPath(); ctx.moveTo(7 + i * 2, -40 + br); ctx.lineTo(9 + i * 3, -24 + Math.sin(t * 0.1 + i) * 2); ctx.stroke(); }
+      // 葉片，還有綁在上面的兩條手臂
+      ctx.save(); ctx.translate(6, -92); ctx.rotate(rot);
+      for (let i = 0; i < 4; i++) {
+        ctx.rotate(Math.PI / 2); ctx.strokeStyle = '#7a6a58'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -60); ctx.stroke();
+        ctx.strokeStyle = '#8a7a66'; ctx.lineWidth = 1.2; ctx.beginPath(); for (let k = 1; k <= 5; k++) { ctx.moveTo(0, -12 - k * 9); ctx.lineTo(13, -12 - k * 9); } ctx.moveTo(13, -20); ctx.lineTo(13, -58); ctx.stroke();
+        ctx.fillStyle = 'rgba(150,146,138,0.55)'; ctx.beginPath(); ctx.moveTo(1, -22); ctx.lineTo(12, -22); ctx.lineTo(12, -42 - (i % 2) * 10); ctx.lineTo(1, -52); ctx.fill();
+      }
+      ctx.strokeStyle = '#3a3038'; ctx.lineWidth = 6; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -42); ctx.moveTo(0, 0); ctx.lineTo(42, 0); ctx.stroke();
+      ctx.strokeStyle = '#c9a878'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-4, -42); ctx.lineTo(4, -42); ctx.moveTo(42, -4); ctx.lineTo(42, 4); ctx.stroke();
+      ctx.restore();
+      ell(ctx, 8, -98 + br, 10, 11, '#c9a878'); ell(ctx, 13, -100 + br, 2.4, 3, '#2a1c14'); ell(ctx, 6, -100 + br, 2, 2.6, '#2a1c14'); ell(ctx, 13, -100 + br, 1.1, 1.4, '#e6a04e');
+      ctx.strokeStyle = '#5c4630'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(5, -93 + br); ctx.lineTo(15, -93 + br); ctx.stroke();
+      break;
+    }
     case 'cough': {       // 咳影：外環的工人。駝著背，摀著嘴，咳出來的是煤灰
       const sw = Math.sin(t * 0.08) * 1.5, c = Math.sin(t * 0.21) > 0.55 ? 2 : 0;
       ctx.translate(c, 0);
@@ -495,7 +549,7 @@ function drawPage(ctx, x, y, t) {
   ctx.save(); ctx.translate(x, y - 8 + Math.sin(t * 0.08)); ctx.rotate(-0.18); ctx.fillStyle = '#e8e4d8'; ctx.fillRect(-9, -6, 18, 12);
   ctx.strokeStyle = '#8a8478'; ctx.lineWidth = 0.8; for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.moveTo(-6, -3 + i * 3); ctx.lineTo(i === 2 ? 0 : 6, -3 + i * 3); ctx.stroke(); } ctx.restore();
 }
-const ENEMY_H = { minebug: 34, cultist: 54, deacon: 82, priest: 100, blob: 30, crane: 34, moth: 36, anchor: 40, mist: 38, crab: 26, lucky: 30, netman: 48, cough: 48, geardog: 44, fluecrow: 40, bell: 116, lampgran: 104, boiler: 134, vela: 84 };
+const ENEMY_H = { scarecrow: 62, ashrat: 24, millguard: 196, minebug: 34, cultist: 54, deacon: 82, priest: 100, blob: 30, crane: 34, moth: 36, anchor: 40, mist: 38, crab: 26, lucky: 30, netman: 48, cough: 48, geardog: 44, fluecrow: 40, bell: 116, lampgran: 104, boiler: 134, vela: 84 };
 // 區域燈（街燈）。lit = 已經點亮
 function drawLampPost(ctx, x, y, lit, t) {
   ctx.fillStyle = '#2a2440'; ctx.fillRect(x - 3, y - 118, 6, 118); rr(ctx, x - 11, y - 8, 22, 8, 3); ctx.fill(); ctx.fillRect(x - 3, y - 120, 22, 4);
@@ -672,6 +726,35 @@ function drawBackdrop(ctx, theme, camX, seed) {
     }
     for (let i = -1; i < 5; i++) { const px = i * 240 - (camX * 0.55) % 240; ctx.strokeStyle = '#1c1630'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(px, 30); ctx.quadraticCurveTo(px + 120, 78, px + 240, 30); ctx.stroke(); for (let n = 1; n < 6; n++) { const u = n / 6, lx = px + 240 * u, ly = 30 + 48 * 2 * u * (1 - u) + 6; if (lit) ell(ctx, lx, ly, 11, 11, 'rgba(255,220,150,0.18)'); ctx.fillStyle = lit ? ['#f4c542', '#f0806f', '#7fd6c8', '#fbf3dc'][(n + i + 8) % 4] : '#4a4666'; rr(ctx, lx - 5, ly - 6, 10, 12, 4); ctx.fill(); } }
     floorBand(ctx, camX, '#6d6787', '#57526f', '#3f3a56', 56);
+  } else if (theme === 'ash') {
+    // 灰穗原・枯麥田：沒有星星的灰藍夜空，底下是一整片枯黃的麥子。麥田燈點亮以後（boss_millguard）路燈亮起來，麥稈裡冒出一點綠
+    const lit = typeof G !== 'undefined' && G && G.sys.flags.boss_millguard;
+    const g = ctx.createLinearGradient(0, 0, 0, 284); g.addColorStop(0, '#1a2030'); g.addColorStop(0.6, '#363e4e'); g.addColorStop(1, '#5c5c58'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, 284);
+    for (let i = 0; i < 3; i++) { ctx.fillStyle = `rgba(160,160,160,${0.04 + i * 0.02})`; ctx.fillRect(0, 148 + i * 22, W, 14); }
+    // 很遠的地方：穀倉燈台的一點光
+    { const tx = 470 - camX / 20; ell(ctx, tx, 184, 64, 24, 'rgba(255,214,130,0.10)'); ctx.fillStyle = '#2c2a2a'; ctx.fillRect(tx - 13, 176, 26, 24); ctx.beginPath(); ctx.moveTo(tx - 17, 177); ctx.lineTo(tx, 160); ctx.lineTo(tx + 17, 177); ctx.fill(); ell(ctx, tx, 171, 2.6, 3, '#ffd98a'); }
+    ctx.fillStyle = '#6a6042'; ctx.fillRect(0, 198, W, 86); ctx.fillStyle = '#82764c'; ctx.fillRect(0, 218, W, 66);
+    // 不轉的風車
+    for (let i = 0; i < 3; i++) {
+      const wx = i * 330 + 80 + R() * 80 - camX / 7, wh = 66 + R() * 22; ctx.fillStyle = '#34322f'; ctx.beginPath(); ctx.moveTo(wx - 12, 222); ctx.lineTo(wx - 6, 222 - wh); ctx.lineTo(wx + 6, 222 - wh); ctx.lineTo(wx + 12, 222); ctx.fill();
+      ctx.save(); ctx.translate(wx, 222 - wh); ctx.rotate(0.5 + i * 0.9); ctx.strokeStyle = '#34322f'; ctx.lineWidth = 2.5; for (let k = 0; k < 4; k++) { ctx.rotate(Math.PI / 2); ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -34); ctx.stroke(); ctx.fillStyle = 'rgba(52,50,47,0.7)'; ctx.fillRect(1, -32, 7, 20 - (k % 2) * 9); } ctx.restore();
+    }
+    // 茅草頂的穀倉
+    for (let i = 0; i < 5; i++) { const bx = i * 210 + R() * 90 - camX / 4 - 60, bw = 50 + R() * 26; ctx.fillStyle = '#463e34'; ctx.fillRect(bx, 232, bw, 30); ctx.fillStyle = '#5a4e36'; ctx.beginPath(); ctx.moveTo(bx - 5, 234); ctx.lineTo(bx + bw / 2, 214); ctx.lineTo(bx + bw + 5, 234); ctx.fill(); }
+    // 近景：柵欄、路燈、麥稈
+    for (let i = -1; i < 4; i++) {
+      const sx = i * 250 - (camX * 0.8) % 250, lx = sx + 120;
+      ctx.fillStyle = '#463c32'; for (let k = 0; k < 5; k++) ctx.fillRect(sx + k * 50, 258, 4, 26); ctx.fillRect(sx, 265, 250, 3);
+      if (lit) ell(ctx, lx, 196, 74, 62, 'rgba(255,214,120,0.10)');
+      ctx.fillStyle = '#463c32'; ctx.fillRect(lx - 2, 198, 4, 86); rr(ctx, lx - 6, 184, 12, 15, 3); ctx.fillStyle = lit ? '#ffd98a' : '#34343c'; ctx.fill(); ctx.strokeStyle = '#463c32'; ctx.lineWidth = 2; ctx.stroke();
+    }
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 110; i++) {
+      const wx = ((i * 37.7 + R() * 24 - camX * 0.9) % (W + 40) + W + 40) % (W + 40) - 20, h = 14 + R() * 18, bend = (R() - 0.3) * 9, green = lit && i % 6 === 0;
+      ctx.strokeStyle = green ? '#7fae5a' : i % 3 ? '#b8a050' : '#9a8644'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(wx, 285); ctx.quadraticCurveTo(wx + bend * 0.3, 285 - h * 0.6, wx + bend, 285 - h); ctx.stroke();
+      if (!green) { ctx.fillStyle = '#c9b060'; ctx.beginPath(); ctx.ellipse(wx + bend, 285 - h, 1.6, 3.6, bend * 0.08, 0, 7); ctx.fill(); }
+    }
+    floorBand(ctx, camX, '#8a7a56', '#5c503e', '#463c30', 64);
   } else if (theme === 'coal' || theme === 'coalst') {
     // 煤鐘城外環：全遊戲最髒的天空。遠處是熔爐之塔的光，照不到這裡。coalst 是燈油街（近景換成亮著燈的店面）
     const street = theme === 'coalst', lit = typeof G !== 'undefined' && G && G.sys.flags.boss_boiler;
@@ -783,7 +866,7 @@ function floorBand(ctx, camX, c1, c2, c3, plank) {
 }
 // 高起的地面（木箱/石台）。g = 30 格高度陣列
 function drawBlocks(ctx, g, camX, theme) {
-  const pal = { tower: ['#a69cc0', '#6f6788', '#4c4660'], alley: ['#b8684e', '#5d5378', '#3a3254'], coal: ['#8a7f70', '#5a5048', '#36302c'], mine: ['#6a6268', '#46414a', '#2a2630'], coalst: ['#a08468', '#6a5646', '#3a302a'], ctower: ['#b08a60', '#7a5a40', '#4a3424'], ctop: ['#b08a60', '#7a5a40', '#4a3424'] }[theme] || ['#d0a878', '#a07850', '#6e5038'], top = pal[0], side = pal[1], line = pal[2];
+  const pal = { tower: ['#a69cc0', '#6f6788', '#4c4660'], alley: ['#b8684e', '#5d5378', '#3a3254'], coal: ['#8a7f70', '#5a5048', '#36302c'], ash: ['#c9a860', '#9a7e44', '#6a5630'], mine: ['#6a6268', '#46414a', '#2a2630'], coalst: ['#a08468', '#6a5646', '#3a302a'], ctower: ['#b08a60', '#7a5a40', '#4a3424'], ctop: ['#b08a60', '#7a5a40', '#4a3424'] }[theme] || ['#d0a878', '#a07850', '#6e5038'], top = pal[0], side = pal[1], line = pal[2];
   for (let i = 0; i < g.length; i++) {
     const h = g[i]; if (!h) continue; const x = i * TILE - camX; if (x < -TILE || x > W) continue;
     ctx.fillStyle = side; ctx.fillRect(x, GROUND_Y - h, TILE, h + 10);
@@ -806,6 +889,12 @@ function drawManaOrb(ctx, x, y, mana, plus, o) {
   flame(1, L === 3 ? '#b0623a' : '#ff9d3c'); flame(0.58, L === 3 ? '#e09a5a' : '#fff3c4');
   ctx.restore();
   ctx.lineWidth = 3; ctx.strokeStyle = COL.gold; ctx.beginPath(); ctx.arc(x, y, 28, 0, 7); ctx.stroke();
+  // 麥麥綁在提把上的緞帶（第三章）
+  if (typeof G !== 'undefined' && G && G.sys.flags.ribbon) {
+    const sw = Math.sin(f * 0.07) * 2; ctx.strokeStyle = '#6fc4f0'; ctx.lineWidth = 3.4; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(x + 8, y - 33); ctx.quadraticCurveTo(x + 20 + sw, y - 30, x + 23 + sw, y - 16); ctx.moveTo(x + 8, y - 33); ctx.quadraticCurveTo(x + 24 + sw, y - 38, x + 31 + sw * 1.4, y - 28); ctx.stroke();
+    ell(ctx, x + 8, y - 33, 3.2, 3.2, '#9adcf8');
+  }
   text(ctx, String(mana), x, y + 13, { size: 16, align: 'center', bold: true, outline: COL.navy, ow: 4 });
   if (plus) { rr(ctx, x - 16, y + 22, 32, 13, 6); ctx.fillStyle = COL.gold; ctx.fill(); text(ctx, (plus > 0 ? '+' : '−') + Math.abs(plus), x, y + 28.5, { size: 10, align: 'center', bold: true, color: COL.navy }); }
   // 亮度名稱；下回合會改變時寫成「明亮→微光」
