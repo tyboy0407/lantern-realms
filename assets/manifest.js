@@ -6,10 +6,10 @@ const ART_MANIFEST = {
    "w": 768,
    "h": 1152,
    "files": {
-    "normal": "assets/noa/bust.webp",
-    "happy": "assets/noa/bust_happy.webp",
-    "battle": "assets/noa/bust_battle.webp",
-    "hurt": "assets/noa/bust_hurt.webp"
+    "normal": "assets/noa/bust.webp?v=c1a3dfea",
+    "happy": "assets/noa/bust_happy.webp?v=e6631be3",
+    "battle": "assets/noa/bust_battle.webp?v=604b87b0",
+    "hurt": "assets/noa/bust_hurt.webp?v=d07d80ed"
    },
    "face": {
     "cx": 0.45,
@@ -18,7 +18,7 @@ const ART_MANIFEST = {
    }
   },
   "sheet": {
-   "file": "assets/noa/sheet.webp",
+   "file": "assets/noa/sheet.webp?v=e2de6fc7",
    "standH": 180,
    "frames": {
     "stand": {
@@ -885,10 +885,10 @@ const ART_MANIFEST = {
    "w": 768,
    "h": 1152,
    "files": {
-    "normal": "assets/ali/bust.webp",
-    "happy": "assets/ali/bust_happy.webp",
-    "battle": "assets/ali/bust_battle.webp",
-    "hurt": "assets/ali/bust_hurt.webp"
+    "normal": "assets/ali/bust.webp?v=26eb14bb",
+    "happy": "assets/ali/bust_happy.webp?v=d32dd352",
+    "battle": "assets/ali/bust_battle.webp?v=6b4b0893",
+    "hurt": "assets/ali/bust_hurt.webp?v=c0c340ab"
    },
    "face": {
     "cx": 0.49,
@@ -897,7 +897,7 @@ const ART_MANIFEST = {
    }
   },
   "sheet": {
-   "file": "assets/ali/sheet.webp",
+   "file": "assets/ali/sheet.webp?v=9649e472",
    "standH": 191,
    "frames": {
     "stand": {
@@ -1247,10 +1247,10 @@ const ART_MANIFEST = {
    "w": 768,
    "h": 1152,
    "files": {
-    "normal": "assets/tico/bust.webp",
-    "happy": "assets/tico/bust_happy.webp",
-    "battle": "assets/tico/bust_battle.webp",
-    "hurt": "assets/tico/bust_hurt.webp"
+    "normal": "assets/tico/bust.webp?v=055bf7d8",
+    "happy": "assets/tico/bust_happy.webp?v=6f35a492",
+    "battle": "assets/tico/bust_battle.webp?v=c15c0c2d",
+    "hurt": "assets/tico/bust_hurt.webp?v=86bea3b5"
    },
    "face": {
     "cx": 0.53,
@@ -1259,7 +1259,7 @@ const ART_MANIFEST = {
    }
   },
   "sheet": {
-   "file": "assets/tico/sheet.webp",
+   "file": "assets/tico/sheet.webp?v=459ff7c6",
    "standH": 188,
    "frames": {
     "stand": {
@@ -1541,10 +1541,10 @@ const ART_MANIFEST = {
    "w": 768,
    "h": 1152,
    "files": {
-    "normal": "assets/vela/bust.webp",
-    "happy": "assets/vela/bust_happy.webp",
-    "battle": "assets/vela/bust_battle.webp",
-    "hurt": "assets/vela/bust_hurt.webp"
+    "normal": "assets/vela/bust.webp?v=5f3f831b",
+    "happy": "assets/vela/bust_happy.webp?v=cbe83b44",
+    "battle": "assets/vela/bust_battle.webp?v=c2c3c844",
+    "hurt": "assets/vela/bust_hurt.webp?v=406d86dd"
    },
    "face": {
     "cx": 0.5,
@@ -1553,7 +1553,7 @@ const ART_MANIFEST = {
    }
   },
   "sheet": {
-   "file": "assets/vela/sheet.webp",
+   "file": "assets/vela/sheet.webp?v=18416023",
    "standH": 237,
    "frames": {
     "stand": {
@@ -1595,7 +1595,7 @@ const ART_MANIFEST = {
 // 敵人的圖：每一隻在圖集裡的位置。ax 是腳底的水平位置
 const ENEMY_ART = {
  "blob": {
-  "file": "assets/enemy/harbor.webp",
+  "file": "assets/enemy/harbor.webp?v=ec2276e6",
   "x": 2,
   "y": 2,
   "w": 131,
@@ -1603,7 +1603,7 @@ const ENEMY_ART = {
   "ax": 72.7
  },
  "crane": {
-  "file": "assets/enemy/harbor.webp",
+  "file": "assets/enemy/harbor.webp?v=ec2276e6",
   "x": 135,
   "y": 2,
   "w": 155,
@@ -1643,7 +1643,7 @@ const ENEMY_ART = {
   }
  },
  "moth": {
-  "file": "assets/enemy/harbor.webp",
+  "file": "assets/enemy/harbor.webp?v=ec2276e6",
   "x": 470,
   "y": 2,
   "w": 144,
@@ -1673,7 +1673,7 @@ const ENEMY_ART = {
   }
  },
  "anchor": {
-  "file": "assets/enemy/harbor.webp",
+  "file": "assets/enemy/harbor.webp?v=ec2276e6",
   "x": 780,
   "y": 2,
   "w": 133,
@@ -1703,7 +1703,7 @@ const ENEMY_ART = {
   }
  },
  "mist": {
-  "file": "assets/enemy/harbor.webp",
+  "file": "assets/enemy/harbor.webp?v=ec2276e6",
   "x": 992,
   "y": 2,
   "w": 171,
@@ -1711,7 +1711,7 @@ const ENEMY_ART = {
   "ax": 99.0
  },
  "crab": {
-  "file": "assets/enemy/harbor.webp",
+  "file": "assets/enemy/harbor.webp?v=ec2276e6",
   "x": 1165,
   "y": 2,
   "w": 196,
@@ -1731,7 +1731,7 @@ const ENEMY_ART = {
   }
  },
  "lucky": {
-  "file": "assets/enemy/harbor.webp",
+  "file": "assets/enemy/harbor.webp?v=ec2276e6",
   "x": 1440,
   "y": 2,
   "w": 223,
@@ -1739,7 +1739,7 @@ const ENEMY_ART = {
   "ax": 112.3
  },
  "bell": {
-  "file": "assets/enemy/bell.webp",
+  "file": "assets/enemy/bell.webp?v=48741475",
   "x": 2,
   "y": 2,
   "w": 445,
@@ -1779,7 +1779,7 @@ const ENEMY_ART = {
   }
  },
  "lampgran": {
-  "file": "assets/enemy/lampgran.webp",
+  "file": "assets/enemy/lampgran.webp?v=61656495",
   "x": 2,
   "y": 2,
   "w": 437,
@@ -1799,7 +1799,7 @@ const ENEMY_ART = {
   }
  },
  "netman": {
-  "file": "assets/enemy/netman.webp",
+  "file": "assets/enemy/netman.webp?v=5ae12744",
   "x": 2,
   "y": 2,
   "w": 269,
@@ -1811,12 +1811,12 @@ const ENEMY_ART = {
 const BG_ART = {
  "pier": {
   "wall": {
-   "file": "assets/bg/pier_wall.webp",
+   "file": "assets/bg/pier_wall.webp?v=6c282846",
    "w": 1261,
    "h": 568
   },
   "floor": {
-   "file": "assets/bg/pier_floor.webp",
+   "file": "assets/bg/pier_floor.webp?v=0ab85299",
    "w": 1536,
    "h": 282
   },
@@ -1828,12 +1828,12 @@ const BG_ART = {
  },
  "tower": {
   "wall": {
-   "file": "assets/bg/tower_wall.webp",
+   "file": "assets/bg/tower_wall.webp?v=00923ddf",
    "w": 1261,
    "h": 568
   },
   "floor": {
-   "file": "assets/bg/tower_floor.webp",
+   "file": "assets/bg/tower_floor.webp?v=03a209da",
    "w": 1536,
    "h": 262
   },
@@ -1845,12 +1845,12 @@ const BG_ART = {
  },
  "hub": {
   "wall": {
-   "file": "assets/bg/hub_wall.webp",
+   "file": "assets/bg/hub_wall.webp?v=b6e254f9",
    "w": 1264,
    "h": 568
   },
   "floor": {
-   "file": "assets/bg/hub_floor.webp",
+   "file": "assets/bg/hub_floor.webp?v=92d13dae",
    "w": 1536,
    "h": 274
   },
@@ -1861,7 +1861,7 @@ const BG_ART = {
   }
  },
  "cover": {
-  "file": "assets/bg/cover.webp",
+  "file": "assets/bg/cover.webp?v=187a6380",
   "w": 1440,
   "h": 960
  }

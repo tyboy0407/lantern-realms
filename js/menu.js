@@ -14,8 +14,9 @@ class TitleScene {
   constructor() { this.i = 0; this.t = 0; }
   items() { return [{ label: '新遊戲', id: 'new' }, { label: '繼續', id: 'load', dim: ![1, 2, 3, 4, 5, 6].some(s => Save.read(s)) }, { label: '快速讀取（自動存檔）', id: 'auto', dim: !Save.read('auto') }]; }
   update() {
+    this.t++; if (coverPending()) return;      // 封面載好之前不接受操作，也不先放音樂
     BGM.play('title', 0.2);
-    this.t++; const it = this.items(); this.i = moveCursor(this.i, it.length);
+    const it = this.items(); this.i = moveCursor(this.i, it.length);
     if (Input.rep('left')) { SE.cursor(); this.i = (this.i + it.length - 1) % it.length; } if (Input.rep('right')) { SE.cursor(); this.i = (this.i + 1) % it.length; }      // 有封面時選項排成一橫列
     if (Input.press('ok')) {
       const c = it[this.i]; if (c.dim) { SE.buzz(); return; } SE.ok();
@@ -25,8 +26,9 @@ class TitleScene {
     }
   }
   draw(ctx) {
+    if (coverPending()) return drawLoading(ctx, this.t);
     if (drawCover(ctx, this.t)) return this.drawOnCover(ctx);
-    drawBackdrop(ctx, 'pier', this.t * 0.3 % 2000, 3);
+    drawBackdrop(ctx, 'pier', this.t * 0.3 % 2000, 3);      // 沒有封面圖（或載入失敗）時的備用標題
     ell(ctx, 320, 140, 230, 70, 'rgba(28,34,66,0.55)');
     Art.bust(ctx, 'noa', 'normal', 532, 500, 400);
     text(ctx, '燈境物語', 320, 124, { size: 54, bold: true, align: 'center', color: '#fff3c4', outline: COL.ink, ow: 8 });

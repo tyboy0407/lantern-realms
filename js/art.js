@@ -620,6 +620,13 @@ function drawBackdropArt(ctx, theme, camX) {
   tileMirror(ctx, fl, camX, FLOOR_Y, Math.round(b.floor.w * (H - FLOOR_Y) / b.floor.h), H - FLOOR_Y);
   return true;
 }
+// 封面還在下載：這段時間標題畫面只顯示「載入中」，不先畫沒有封面時的舊版標題
+function coverPending() { const b = typeof BG_ART !== 'undefined' && BG_ART.cover; return !!b && Art.pending(b.file); }
+function drawLoading(ctx, t) {
+  ctx.fillStyle = '#0d0f1c'; ctx.fillRect(0, 0, W, H);
+  const k = 0.55 + 0.45 * Math.sin(t * 0.12); ell(ctx, 320, 226, 26 + k * 4, 26 + k * 4, `rgba(244,197,66,${(0.08 + k * 0.08).toFixed(2)})`); ell(ctx, 320, 226, 5, 7, `rgba(255,236,170,${(0.6 + k * 0.4).toFixed(2)})`);
+  text(ctx, '載入中' + '．'.repeat(1 + Math.floor(t / 20) % 3), 320, 270, { size: 13, align: 'center', color: COL.cream });
+}
 // 遊戲封面：比畫面寬一點，慢慢左右平移
 function drawCover(ctx, t) {
   const b = typeof BG_ART !== 'undefined' && BG_ART.cover, im = b && Art.get(b.file); if (!im) return false;

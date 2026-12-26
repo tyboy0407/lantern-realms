@@ -19,6 +19,7 @@ const Art = {
   img: {},
   init() {
     if (typeof ART_MANIFEST === 'undefined') return;
+    if (typeof BG_ART !== 'undefined' && BG_ART.cover) this.load(BG_ART.cover.file, true);      // 封面是玩家第一眼看到的，排第一個載
     for (const key in ART_MANIFEST) {
       const m = ART_MANIFEST[key];
       if (m.bust) for (const e in m.bust.files) this.load(m.bust.files[e]);
@@ -26,9 +27,11 @@ const Art = {
       if (ACTORS[key]) ACTORS[key].look.art = key;
     }
     if (typeof ENEMY_ART !== 'undefined') for (const k in ENEMY_ART) if (!this.img[ENEMY_ART[k].file]) this.load(ENEMY_ART[k].file);
-    if (typeof BG_ART !== 'undefined') for (const k in BG_ART) for (const f of [BG_ART[k], BG_ART[k].wall, BG_ART[k].floor]) if (f && f.file) this.load(f.file);
+    if (typeof BG_ART !== 'undefined') for (const k in BG_ART) for (const f of [BG_ART[k], BG_ART[k].wall, BG_ART[k].floor]) if (f && f.file && !this.img[f.file]) this.load(f.file);
   },
-  load(src) { const im = new Image(); im.src = src; this.img[src] = im; },
+  load(src, first) { const im = new Image(); if (first) im.fetchPriority = 'high'; im.src = src; this.img[src] = im; },
+  // 還在下載中（載好了或載失敗都算結束）
+  pending(src) { const im = this.img[src]; return !!im && !im.complete; },
   get(src) { const im = this.img[src]; return im && im.complete && im.naturalWidth ? im : null; },
   man(key, part) { return typeof ART_MANIFEST !== 'undefined' && ART_MANIFEST[key] && ART_MANIFEST[key][part] || null; },
   bustImg(key, exp) { const m = this.man(key, 'bust'), im = m ? (this.get(m.files[exp || 'normal']) || this.get(m.files.normal)) : null; return im ? this.paled(key, im) : null; },

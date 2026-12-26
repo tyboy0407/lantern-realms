@@ -8,7 +8,7 @@
   1. 立繪與表情差分：統一畫布大小、去掉 AI 畫上去的假透明格子、縮小存成 WebP。
   2. Q 版動作表：依透明度找出每個姿勢、裁切、算腳底錨點，排成一張圖集。
 """
-import json, os, sys
+import glob, hashlib, json, os, re, sys
 import numpy as np
 from PIL import Image, ImageDraw
 from scipy import ndimage as ndi
@@ -151,7 +151,7 @@ BACKDROPS = {
     'tower': {'file': '燈塔.png', 'top': 70, 'floor': 762, 'patch': [(1250, 762, 1536, 815, 940)]},
     'hub': {'file': '據點小屋.png', 'top': 60, 'floor': 750},
 }
-COVER = '遊戲封面.png'
+COVER = '遊戲封面'      # 副檔名不限（png、jpg、jpeg、webp 都可以），有好幾張就用最新的那張
 WALL_H = 568      # 上半存成畫面的兩倍大
 
 
@@ -434,8 +434,9 @@ def build_backdrops():
                 for xx in range(piece.size[0]): px[xx, yy] = round(255 * min(1, xx / 40, (piece.size[0] - 1 - xx) / 40 if x1 < w else 1, (piece.size[1] - 1 - yy) / 14))      # 邊緣漸淡，蓋上去才不會有接縫
             im.paste(piece, (x0, y0), mask)
         man[key] = {'wall': save(wall, key + '_wall.webp'), 'floor': save(im.crop((0, fl, w, h)), key + '_floor.webp'), 'src': {'w': w, 'top': top, 'floor': fl}}
-    path = os.path.join(src_dir, COVER)
-    if os.path.exists(path):
+    covers = sorted((p for p in glob.glob(os.path.join(src_dir, COVER + '.*')) if p.lower().endswith(('.png', '.jpg', '.jpeg', '.webp'))), key=os.path.getmtime)
+    if covers:
+        path = covers[-1]; print('  封面用', os.path.basename(path))
         im = Image.open(path).convert('RGB'); man['cover'] = save(im.resize((1440, round(im.size[1] * 1440 / im.size[0])), Image.LANCZOS), 'cover.webp')
     return man
 
@@ -443,8 +444,9 @@ def build_backdrops():
 def main():
     # --enemy：只重做敵人的圖（角色和背景照用 manifest.js 裡現有的），調部位的切法時用，快很多
     # --char noa：只重做一個角色（其他角色、敵人、背景照用 manifest.js 裡現有的），加動作表時用
-    one = sys.argv[sys.argv.index('--char') + 1] if '--char' in sys.argv else None
-    if '--enemy' in sys.argv or one:
+    # --bg：只重做背景和封面
+    one = sys.argv[sys.argv.index('--char') + 1] if '--char' in sys.argv else None; only_bg = '--bg' in sys.argv
+    if '--enemy' in sys.argv or one or only_bg:
         txt = open(os.path.join(OUT, 'manifest.js'), encoding='utf-8').read()
         grab = lambda name: json.JSONDecoder().raw_decode(txt, txt.index('const ' + name + ' = ') + len('const ' + name + ' = '))[0]
         manifest, bgs = grab('ART_MANIFEST'), grab('BG_ART')
@@ -452,6 +454,7 @@ def main():
         cfg = CHARS[one]; print(one); man = manifest[one] = {}; build_busts(one, cfg, man)
         if 'sheet' in cfg: build_sheet(one, cfg, man)
         enemies = grab('ENEMY_ART')
+    elif only_bg: print('bg'); bgs = build_backdrops(); enemies = grab('ENEMY_ART')
     elif '--enemy' in sys.argv: pass
     else:
         manifest = {}
@@ -460,7 +463,15 @@ def main():
             build_busts(key, cfg, man)
             if 'sheet' in cfg: build_sheet(key, cfg, man)
         print('bg'); bgs = build_backdrops()
-    if not one: print('enemy'); enemies = build_enemies()
+    if not one and not only_bg: print('enemy'); enemies = build_enemies()
+    # 每個圖檔的網址後面加上內容的指紋（?v=…）。圖換了網址就跟著變，瀏覽器不會再拿快取裡的舊圖出來
+    def stamp(o):
+        if isinstance(o, dict): return {k: stamp(v) for k, v in o.items()}
+        if isinstance(o, list): return [stamp(v) for v in o]
+        if isinstance(o, str) and re.match(r'assets/.+\.(webp|png|jpg)(\?v=\w+)?$', o):
+            p = o.split('?')[0]; return p + '?v=' + hashlib.sha1(open(os.path.join(ROOT, p), 'rb').read()).hexdigest()[:8]
+        return o
+    manifest, enemies, bgs = stamp(manifest), stamp(enemies), stamp(bgs)
     with open(os.path.join(OUT, 'manifest.js'), 'w', encoding='utf-8', newline='\n') as f:
         f.write("'use strict';\n// 由 tools/build_art.py 產生，請不要手改\nconst ART_MANIFEST = " + json.dumps(manifest, ensure_ascii=False, indent=1) + ';\n')
         f.write('// 敵人的圖：每一隻在圖集裡的位置。ax 是腳底的水平位置\nconst ENEMY_ART = ' + json.dumps(enemies, ensure_ascii=False, indent=1) + ';\n')
