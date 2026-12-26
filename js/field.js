@@ -19,7 +19,7 @@ class FieldScene {
     const p = this.p; p.tile = tile; p.px = tile * TILE + 16; p.alt = this.g[tile]; p.dir = dir; p.jt = -1; p.fall = 0; p.kick = false; p.kicked = false; p.dbl = false; p.stun = 0; p.moving = false; p.target = tile;
     G.loc = { map: mapId, room: key, x: tile };
     BGM.play(this.map.bgm, 0.3);
-    this.hist = []; this.pops = []; this.troop = null; this.symbols = []; this.chestSym = null;
+    this.hist = []; this.pops = []; this.troop = null; this.symbols = []; this.chestSym = null; this.bodies = [];      // bodies：這個房間裡被打倒的人。離開房間以前，他們都躺在那裡
     this.seed = (key.charCodeAt(0) * 31 + key.charCodeAt(2) * 17 + mapId.length * 101) | 0;
     if (!this.map.hub) {
       G.sys.explored[mapId + ':' + key] = true;
@@ -59,7 +59,11 @@ class FieldScene {
     if (rnd(8) === 0 && !Game.noEmpty) return;                                                        // 空房
     let troop = [];
     if (rnd(Math.max(120 - G.sys.kills, 5)) === 0) troop = ['lucky'];                                 // 稀有敵
-    else { const tot = m.enemies.reduce((s, e) => s + e[1], 0); for (let i = 0; i < n; i++) { let x = rnd(tot); for (const [id, w] of m.enemies) { if (x < w) { troop.push(id); break; } x -= w; } } }
+    else {
+      const list = m.enemies.filter(([id]) => !(ENEMIES[id].until && G.sys.flags[ENEMIES[id].until]));      // until：那個旗標成立以後就不再出現（休戰後的獵人）
+      const tot = list.reduce((s, e) => s + e[1], 0); for (let i = 0; i < n; i++) { let x = rnd(tot); for (const [id, w] of list) { if (x < w) { troop.push(id); break; } x -= w; } }
+      if (troop.some(id => ENEMIES[id].mortal)) { const h = !!ENEMIES[troop[0]].mortal; troop = troop.filter(id => !!ENEMIES[id].mortal === h); }      // 獵人只跟獵人一組，不會和怪物站在一起
+    }
     this.troop = troop;
     let lo = 8, hi = 21; const st = r.stairs || {}; const L = st.up === 'L' || st.down === 'L', R = st.up === 'R' || st.down === 'R';
     if (L && R) { lo = 13; hi = 16; } else if (L) lo = 14; else if (R) hi = 15;
@@ -290,17 +294,22 @@ class FieldScene {
   }
   startBoss(s) {
     const id = s.id, d = ENEMIES[id];
-    const lines = id === 'bell' ? STORY.bellBefore() : id === 'lampgran' ? STORY.lampBefore() : id === 'boiler' ? STORY.boilerBefore() : id === 'deacon' ? STORY.deaconBefore() : id === 'priest' ? STORY.priestBefore() : id === 'millguard' ? STORY.millBefore() : STORY.velaBefore().concat([`（目前紙月港的燈輝 ${worthPct('harbor')}%　→　薇菈：${KEEPER.names[keeperLevel('harbor')]}）`]);
-    this.busy = 2; Scenes.push(new MessageScene(lines, () => this.startBattle([id], false, id)));
+    const lines = id === 'bell' ? STORY.bellBefore() : id === 'lampgran' ? STORY.lampBefore() : id === 'boiler' ? STORY.boilerBefore() : id === 'deacon' ? STORY.deaconBefore() : id === 'priest' ? STORY.priestBefore() : id === 'millguard' ? STORY.millBefore() : id === 'gale' ? STORY.galeBefore() : STORY.velaBefore().concat([`（目前紙月港的燈輝 ${worthPct('harbor')}%　→　薇菈：${KEEPER.names[keeperLevel('harbor')]}）`]);
+    this.busy = 2; Scenes.push(new MessageScene(lines, () => this.startBattle([id].concat(d.escort || []), false, id)));      // escort：跟頭目一起上的部下
   }
   afterBattle(res, info, boss, evId) {
     const world = this.map.world; this.p.inv = 70; this.busy = 6;
     if (res === 'lose') { this.goHub(STORY.lose()); return; }
+    // 被打倒的人留在原地（頭目戰裡倒下的部下，躺在頭目站的地方旁邊）
+    if (res === 'win') { let n = info.ids.filter(id => ENEMIES[id].mortal).length; const at = boss ? this.symbols.filter(s => s.kind === 'boss').flatMap(s => [{ px: s.px - 46 }, { px: s.px + 52 }]) : this.symbols.filter(s => s.kind === 'enemy' && ENEMIES[s.id].mortal);
+      for (const s of at) if (n-- > 0) this.bodies.push({ px: s.px, id: 'hunter', dir: s.dir || 1 }); }
     this.symbols = this.symbols.filter(s => s.kind === 'boss' && res !== 'win'); this.troop = null;
     if (res !== 'win') return;
     { const sl = G.sys.slain || (G.sys.slain = {}); info.ids.forEach(id => { sl[id] = (sl[id] || 0) + 1; }); }      // 手記：打倒過的怪物才會有條目
     // 事件裡的戰鬥：打贏了，這個事件才算發生過
     if (evId) { const ev = STORY.events[evId]; G.sys.flags['ev_' + evId] = true; this.evFoes = null; this.busy = 2; if (ev.after) Scenes.push(new MessageScene(ev.after(), () => Save.auto())); else Save.auto(); }
+    // 第一次打倒人
+    if (!boss && !evId && info.ids.some(id => ENEMIES[id].mortal) && !G.sys.flags.first_kill) { G.sys.flags.first_kill = true; Scenes.push(new MessageScene(STORY.firstKill(), () => Save.auto())); }
     if (!boss) { const n = info.ids.filter(id => !ENEMIES[id].boss && !ENEMIES[id].human).length;      // 人類敵人不算擊退數，也不扣燈輝
  G.sys.kills += n; worthDown(world, 20 * n); return; }   // 每擊破一隻雜魚：燈輝 −2%
     G.sys.flags['boss_' + boss] = true;
@@ -333,7 +342,13 @@ class FieldScene {
     } else if (boss === 'millguard') {
       // 第三章的區域頭目：點亮麥田燈
       clearMap('ash_field');
-      Scenes.push(new MessageScene(STORY.millAfter().concat(['麥田的燈亮了。留在這裡的怪物，會比之前強一些。', '往北走就是【鐵柵獵場】。\n——第三章的後續還在製作中，敬請期待——'])));
+      Scenes.push(new MessageScene(STORY.millAfter().concat(['麥田的燈亮了。留在這裡的怪物，會比之前強一些。', '新地圖【鐵柵獵場】開放了！'])));
+    } else if (boss === 'gale') {
+      // 鐵柵獵場的頭目（人類）：他停手，談成休戰，點亮獵場燈。men：這一戰打倒了幾個他的部下，之後的對話會不一樣
+      const men = info.ids.filter(id => id === 'hunter').length, bx = this.room.bossX * TILE + 16;
+      clearMap('ash_hunt'); G.sys.flags.gale_men = men; if (men) G.sys.flags.first_kill = true;
+      this.npc = { look: NPC_LOOK.gale, scale: 1.12, px: bx, alt: 0, dir: 1, pose: 'crouch', weapon: 'spear' };
+      Scenes.push(new MessageScene(STORY.galeAfter(men).concat(['獵場的燈亮了。留在這裡的怪物，會比之前強一些。\n鐵柵鎮的獵人，不會再對你放箭了。', '往北走就是【穀倉燈台】。\n——第三章的後續還在製作中，敬請期待——']), () => { this.npc = null; Save.auto(); }));
     }
     Save.auto();
   }
@@ -358,19 +373,22 @@ class FieldScene {
       if (this.chestSym) this.drawChest(ctx, this.chestSym.px - cam, sy(0), false);
       for (const pk of this.picks) { if (pk.taken != null) continue; const x = pk.tx * TILE + 16 - cam, y = sy(this.pickAlt(pk)) + Math.sin(this.t * 0.08 + pk.tx) * 3; if (pk.kind === 'dust') drawDust(ctx, x, y, 8); else this.drawMat(ctx, x, y, pk.kind); }
       for (const s of this.symbols) {
-        const x = s.px - cam, y = sy(s.alt), d = ENEMIES[s.id]; shadow(ctx, x, sy(this.g[clamp(Math.round((s.px - 16) / TILE), 0, 29)]) + 2, d.boss ? 40 : 14, 0.22);
+        const x = s.px - cam, y = sy(s.alt), d = ENEMIES[s.id]; shadow(ctx, x, sy(this.g[clamp(Math.round((s.px - 16) / TILE), 0, 29)]) + 2, d.boss && !d.manSize ? 40 : 14, 0.22);
+        if (d.escort) d.escort.forEach((id, i) => { const ex = x + (i ? 52 : -46); shadow(ctx, ex, y + 2, 14, 0.22); drawEnemy(ctx, ENEMIES[id].draw, ex, y, { t: s.t + 40 + i * 30, dir: s.dir }); });      // 站在頭目兩邊的部下
         drawEnemy(ctx, d.draw, x, y, d.boss ? { t: s.t, dir: s.dir } : { t: s.t, dir: s.dir, turn: s.face, mv: s.mvk, alert: s.alert });
         if (s.alert > 8 && !d.boss) { const k = Math.min(1, (34 - s.alert) / 5), ay = y - enemyH(d.draw) - 10 - k * 6; text(ctx, '!', x, ay, { size: 17, bold: true, align: 'center', color: '#ffe27a', outline: COL.ink, ow: 4 }); }
         if (!d.boss) { text(ctx, d.name, x, y + 12, { size: 10, align: 'center', color: s.fast ? '#ffb0a0' : '#fff', outline: COL.ink, ow: 3 }); }
       }
     }
     if (this.room.lamp) { const lx = this.room.lampX || 25; drawLampPost(ctx, lx * TILE + 16 - cam, sy(this.g[lx]), !!G.sys.flags[this.room.lamp], this.t); }
+    if (this.room.deco === 'preacher') drawPreacher(ctx, 19 * TILE + 16 - cam, sy(this.g[19]));
+    for (const b of this.bodies) { const x = b.px - cam, gy = sy(this.g[clamp(Math.round((b.px - 16) / TILE), 0, ROOM_TILES - 1)]); shadow(ctx, x - 10, gy + 2, 20, 0.2); drawEnemy(ctx, b.id, x, gy, { t: 0, dir: b.dir, lie: 'down' }); }
     if (this.evFoes) for (const f of this.evFoes) { const d = ENEMIES[f.id], x = f.px - cam; shadow(ctx, x, sy(0) + 2, d.boss ? 22 : 14, 0.22); drawEnemy(ctx, d.draw, x, sy(0), { t: this.t + f.t, dir: p.px >= f.px ? 1 : -1, small: true }); }
     if (this.pageHere()) drawPage(ctx, 14 * TILE + 16 - cam, sy(this.g[14]), this.t);
     if (this.room.vine && (this.vineHere() || this.vineT > 0)) drawVine(ctx, this.room.vine.tile * TILE + 16 - cam, sy(this.gd[this.room.vine.tile]), this.t, this.vineT > 0 ? 1 - this.vineT / 50 : 0);
     if (this.shop && this.shop.kind === 'street') { const x = this.shop.px - cam; drawStreet(ctx, x, sy(0), this.t); shadow(ctx, x + 84, sy(0) + 2, 12, 0.2); drawChibi(ctx, x + 84, sy(0), NPC_LOOK.vendor, { dir: p.px < this.shop.px + 84 ? -1 : 1, frame: this.t * 0.6, pose: 'stand' }); }
     else if (this.shop) { const x = this.shop.px - cam; drawOilStall(ctx, x, sy(0), this.t); if (!G.party.includes('tico')) { shadow(ctx, x + 84, sy(0) + 2, 12, 0.2); drawChibi(ctx, x + 84, sy(0), ACTORS.tico.look, { dir: p.px < this.shop.px + 84 ? -1 : 1, frame: this.t * 0.6, pose: 'stand' }); } }
-    if (this.npc) { const n = this.npc, sc = n.scale || 1; shadow(ctx, n.px - cam, sy(n.alt) + 2, 12 * sc, 0.2); drawChibi(ctx, n.px - cam, sy(n.alt), n.look || ACTORS[n.id].look, { dir: n.dir, frame: this.t * 0.6, pose: 'stand', scale: sc }); }
+    if (this.npc) { const n = this.npc, sc = n.scale || 1; shadow(ctx, n.px - cam, sy(n.alt) + 2, 12 * sc, 0.2); drawChibi(ctx, n.px - cam, sy(n.alt), n.look || ACTORS[n.id].look, { dir: n.dir, frame: this.t * 0.6, pose: n.pose || 'stand', weapon: n.weapon, scale: sc }); }
     // 同伴（純顯示，跟著隊長的移動軌跡）
     const others = G.party.slice(1);
     others.slice().reverse().forEach((id, k) => { const i = others.length - 1 - k, h = this.hist[this.hist.length - 1 - 13 * (i + 1)]; if (!h) return; shadow(ctx, h.px - cam, sy(this.g[clamp(Math.round((h.px - 16) / TILE), 0, 29)]) + 2, 12, 0.2); drawChibi(ctx, h.px - cam, sy(h.alt), ACTORS[id].look, { dir: h.dir, frame: (this.t + i * 7) * (G.sys.dash ? 1 : 0.6), pose: h.pose === 'kick' ? 'jump' : h.pose }); });

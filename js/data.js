@@ -330,12 +330,40 @@ Object.assign(ENEMIES, {
     drops: [{ mat: 'branch', rate: 1000 }, { mat: 'thread', rate: 1000 }], map: { spd: 0, hit: [96, 200], route: 'wait' }, draw: 'millguard' }
 });
 
+// 第三章・鐵柵獵場
+Object.assign(SKILLS, {
+  e_bolt: { name: '弩箭', type: 'enemy', ev: 30, pow: 150, scope: 'one', combo: 1, ap: 100, cn: ['弩', '弩箭'] },
+  e_snare: { name: '套索', type: 'enemy', ev: 50, pow: 95, scope: 'one', combo: 1, ap: 100, state: { id: 'stun', bonus: -25 }, cn: ['套', '套索'] },
+  e_pike: { name: '長槍', type: 'enemy', ev: 40, pow: 160, scope: 'one', combo: 1, ap: 100, cn: ['槍', '長槍'] },
+  e_reap: { name: '橫掃', type: 'enemy', ev: 40, pow: 84, scope: 'all', combo: 0, ap: 150 },
+  e_trip: { name: '絆腳', type: 'enemy', ev: 50, pow: 105, scope: 'one', combo: 1, ap: 100, state: { id: 'stun', bonus: -20 }, cn: ['絆', '絆腳'] }
+});
+ARMORS.a_a9 = { name: '守夜哨', slot: 'acc', def: [8, 4], rank: 3, resist: { stun: 50, sleep: 50 }, note: '暈眩/睡眠耐性+50' };
+RECIPES.a_a9 = { kind: 'armor', mats: ['ore', 'powder'] };
+Object.assign(ENEMIES, {
+  // 鐵柵鎮的獵人：人。mortal：被打倒就是死了，躺在原地，沒有星屑也沒有掉落。
+  // until：休戰以後不再是敵人。獵人只跟獵人一組，不會和怪物站在一起
+  hunter: { name: '鐵柵鎮獵人', hp: 175, weapon: 34, armor: [26, 22], stats: E_STATS({ str: 20, dex: 24, agi: 22, vit: 18 }), el: {}, skills: [['e_bolt', 45], ['e_snare', 20]], rates: { attack: 35 }, ap: 100, coef: 0, power: 118,
+    light: 'immune', human: 1, mortal: 1, until: 'boss_gale',
+    drops: [], map: { spd: 0.9, hit: [32, 48], route: 'approach' }, draw: 'hunter' },
+  // 鐵柵鎮獵隊的隊長。帶著兩個獵人一起上（Field.startBoss 的隊伍是 escort＋自己）。
+  // leader：他一停手，還站著的獵人也跟著停手，戰鬥就結束。cover：部下還站著的時候，他受到的傷害只剩 cover%。
+  // dismiss：生命剩 at 以下，他叫部下退下，之後每回合多 ap 點行動力。
+  // 所以可以一個獵人都不打倒就打贏，只是比較難打；打倒了幾個，遊戲會記住，打完以後他會說
+  // 數值用自動戰鬥模擬調的（正常打完枯麥田的三人隊，各 40 場）：
+  //   先打倒兩個獵人再打他：勝率九成多、7 回合；從頭到尾只打他：勝率約七成、6.5 回合，倒下的人比較多
+  gale: { name: '蓋爾', hp: 480, weapon: 34, armor: [32, 28], stats: E_STATS({ str: 24, dex: 25, agi: 21, vit: 22, luk: 21 }), el: {}, resist: { stun: 85, sleep: 90, poison: 70 },
+    skills: [['e_pike', 40], ['e_reap', 28], ['e_trip', 22]], rates: { attack: 10 }, ap: 150, coef: 0, power: 999, boss: 1, light: 'immune', human: 1, yields: true, leader: true, manSize: true, cover: 60,
+    escort: ['hunter', 'hunter'], dismiss: { at: 0.5, ap: 50, say: '蓋爾「退下。這個我自己來。」', alone: '蓋爾「…………」' }, endLine: '他把長槍插在了地上。',
+    drops: [], map: { spd: 0, hit: [96, 200], route: 'wait' }, draw: 'gale' }
+});
+
 // ───────── 世界與地圖 ─────────
 // boss：這座燈境的掌燈人是哪個敵人（打得到的才寫）。煤鐘城的巴頓在第二章不是敵人
 const WORLDS = {
   harbor: { name: '紙月港', keeper: '薇菈', lantern: '潮汐之燈', maps: ['pier', 'alley', 'tower'], color: '#f0806f', boss: 'vela' },
   coal: { name: '煤鐘城', keeper: '巴頓', lantern: '熔爐之燈', maps: ['coal_outer', 'coal_mine', 'coal_tower'], color: '#e6a04e', note: '公會總部。這裡不是你的燈境。' },
-  ash: { name: '灰穗原', keeper: '還沒見到', where: '', lantern: '豐穰之燈', maps: ['ash_field'], color: '#d9c070', note: '種麥子的小燈境。公會派你來調停獵場的糾紛。' }
+  ash: { name: '灰穗原', keeper: '還沒見到', where: '', lantern: '豐穰之燈', maps: ['ash_field', 'ash_hunt'], color: '#d9c070', note: '種麥子的小燈境。公會派你來調停獵場的糾紛。' }
 };
 function worldOpen(w) { return WORLDS[w].maps.some(mapOpen); }
 // 燈會燒油：戰鬥中每回合結束消耗的燈油。走路不會回復；要補油就找燈油店、回小屋，或用火魔法
@@ -373,6 +401,9 @@ const NPC_LOOK = {
   maimai: { hair: '#c9a05a', hair2: '#a8823e', style: 'tail', cloth: '#d8c8a0', cloth2: '#6fc4f0', boots: '#6a5236', skin: '#f6dcc0', acc: 'ribbon', eye: '#6a5236' },        // 麥麥：頭上的緞帶是天藍色，整片田裡只有那裡是藍的
   elder: { hair: '#b8b2a6', hair2: '#98928a', style: 'short', cloth: '#6e6444', cloth2: '#c9b46a', boots: '#4a3a2c', skin: '#e2c4a2', acc: 'scarf', eye: '#4a4030' },        // 灰穗原的村長
   farmer: { hair: '#6a5236', hair2: '#4e3c28', style: 'short', cloth: '#857a4e', cloth2: '#d8c8a0', boots: '#4a3a2c', skin: '#e6c8a4', eye: '#3a3028' },                      // 回到田裡的農民
+  hunter: { hair: '#4a3a30', hair2: '#33281f', style: 'short', cloth: '#5a5e66', cloth2: '#a8442e', boots: '#2e2622', skin: '#e8c8a8', acc: 'scarf', eye: '#4a4a4a' },       // 鐵柵鎮的獵人：鐵灰色的皮衣，鏽紅色的臂章
+  gale: { hair: '#6a3a2a', hair2: '#4e2a1e', style: 'short', cloth: '#4a4e58', cloth2: '#a8442e', boots: '#2a2220', skin: '#d8b494', acc: 'scarf', eye: '#5a6a58' },         // 蓋爾：鐵柵鎮獵隊的隊長
+  militia: { hair: '#5a4630', hair2: '#42331f', style: 'short', cloth: '#857a4e', cloth2: '#c9b46a', boots: '#4a3a2c', skin: '#e0c09c', acc: 'cap', eye: '#3a3028' },        // 灰穗原守獵場的人
   xiaoyu: { hair: '#3b2f2a', hair2: '#55443a', style: 'short', cloth: '#5f8fb0', cloth2: '#f4efe2', boots: '#3a2a22', skin: '#f6dcc6', eye: '#3b2f2a' },
   guide: { hair: '#5a4a3a', hair2: '#463829', style: 'short', cloth: '#7a2f2f', cloth2: '#e6b450', boots: '#2a2230', skin: '#f2d6bc', acc: 'cap', eye: '#3a2a22' },          // 公會嚮導
   clerk: { hair: '#2f2f3a', hair2: '#22222c', style: 'short', cloth: '#4a4f66', cloth2: '#d8d2c0', boots: '#2a2230', skin: '#ecd2ba', eye: '#2a2a33' },                      // 星屑收購員
@@ -491,7 +522,7 @@ MAPS.ash_field = {
   enemies: [['scarecrow', 40], ['ashrat', 35], ['moth', 25]], matBias: ['branch', 'thread', 'hide', 'powder', 'oil', 'ore'],
   rooms: {
     '3,0': { type: 'entrance', event: ['ash_in', 'ash_lit'], g: [[8, 10, 16]] },                             // 村長在田邊等；點亮以後，農民回來了
-    '2,0': { event: ['maimai', 'maimai2'], g: [[6, 8, 32], [18, 20, 16]] },                                  // 麥田中間的小路：麥麥
+    '2,0': { event: ['maimai', 'maimai2', 'maimai3'], g: [[6, 8, 32], [18, 20, 16]] },                                  // 麥田中間的小路：麥麥
     '1,0': { stairs: { down: 'R' }, g: [[5, 7, 48], [8, 10, 96], [11, 13, 48]] },                             // 草捆堆
     '0,0': { type: 'boss', boss: 'millguard', bossX: 9, lamp: 'boss_millguard', lampX: 4, g: [] },           // 老風車。從右邊進來，所以頭目和燈柱都在左邊
     '1,1': { stairs: { up: 'R' }, g: [[6, 9, 64], [10, 12, 16]] },
@@ -501,10 +532,29 @@ MAPS.ash_field = {
   }
 };
 MAPS.coal_outer.rooms['1,1'].event = ['worker', 'amei1', 'amei2'];      // 外環的宿舍：點亮後多了阿煤（事件可以排成一串，一次進房只發生一個）
-// 經文：共 7 頁（目前有第 1、2、3 頁）。撿到後夾進手記，讀完那一頁就會消失
+// 鐵柵獵場：兩個燈境中間的荒地，鐵絲網和瞭望台。鐵柵鎮的獵人是人，被打倒就是死了；
+// 打贏蓋爾、談成休戰以後（boss_gale），獵人不會再出現在敵人裡
+MAPS.ash_hunt = {
+  name: '鐵柵獵場', world: 'ash', bgm: 'ash', baseRank: 3, manaBase: 26, burn: 1, cols: 4, rows: 3, bg: 'hunt', entrance: '2,0', needFlag: 'boss_millguard',
+  enemies: [['hunter', 45], ['scarecrow', 30], ['crane', 25]], matBias: ['hide', 'ore', 'branch', 'thread', 'powder', 'oil'],
+  rooms: {
+    '2,0': { type: 'entrance', event: ['hunt_in', 'hunt_feast'], g: [[7, 9, 16]] },                           // 鐵絲網的缺口。休戰以後，兩邊的人在這裡生了一堆火
+    '1,0': { event: 'hunt_lit', g: [[6, 8, 48], [9, 11, 96], [18, 20, 32]] },                                 // 休戰以後：兩邊的獵人一起打獵
+    '0,0': { stairs: { down: 'L' }, rich: true, g: [[12, 14, 48], [15, 17, 112], [21, 23, 48]] },
+    '0,1': { stairs: { up: 'L' }, g: [[10, 12, 64], [16, 19, 32]] },
+    '1,1': { event: 'maimai_lost', g: [[6, 8, 32], [20, 22, 48]] },                                           // 麥麥不見了
+    '2,1': { stairs: { down: 'R' }, vine: { id: 'ash_hunt', tile: 28 }, g: [[10, 12, 64], [13, 15, 16]] },    // 右邊被黑霧藤蔓堵住
+    '3,1': { type: 'treasure', event: 'preacher', page: 4, deco: 'preacher', g: [] },                          // 藤蔓後面：歸暗派傳教者倒下的地方。經文第四頁
+    '2,2': { stairs: { up: 'R' }, chest: 'hunt_a', g: [[7, 9, 64], [10, 16, 160], [17, 19, 64]] },            // 瞭望台：寶箱在台上，要二段跳
+    '1,2': { g: [[5, 7, 48], [14, 17, 80], [18, 20, 32]] },
+    '0,2': { type: 'boss', boss: 'gale', bossX: 9, lamp: 'boss_gale', lampX: 4, g: [] }                       // 獵場的燈柱。從右邊進來，所以蓋爾和燈柱都在左邊
+  }
+};
+// 經文：共 7 頁（目前有第 1、2、3、4 頁）。撿到後夾進手記，讀完那一頁就會消失
 const SCRIPTURE_PAGES = 7;
 const CHESTS = {
   ash_a: { gold: 520, recipes: ['w_st3', 'a_a3', 'i_sp2'], text: '棚架上的草堆裡，埋著一個上了蠟的木盒！' },
+  hunt_a: { gold: 640, recipes: ['w_bw3', 'a_b3', 'a_a9', 'i_hp2'], text: '瞭望台的木箱裡，是守夜的人留下的東西。' },
   ash_b: { gold: 600, recipes: ['a_a8', 'i_hp2'], text: '空麻袋底下，壓著一捆沒有被咬過的麥稈。' },
   pier_a: { gold: 120, recipes: ['w_sw2', 'w_bw2', 'w_st2', 'a_b2'], text: '找到了一卷防潮的配方紙！' },
   alley_b: { gold: 300, recipes: ['a_a6'], text: '床底下的木箱裡，疊著一落沒有點過的燈罩。' },

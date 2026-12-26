@@ -76,6 +76,7 @@ function calcDamage(u, t, sk, o) {
   if (t.side === 'p') d *= 0.5;                             // 目標是我方 ×1/2
   if (u.side === 'e' && !magic && u.rank < 12) d *= 1.25;   // 敵物理 ×5/4
   if (u.side === 'e' && u.d.boss) d *= bossParty().dmg;     // 隊伍不滿三人時頭目打得輕一點
+  if (t.side === 'e' && t.d.cover && Battle.cur && Battle.cur.covered(t)) d *= t.d.cover / 100;      // 掩護：部下還站著的時候，隊長受到的傷害比較少
   if (u.side === 'e') { const lt = lightTrait(u.d); if (lt && lt.dmg && Battle.cur) d *= lt.dmg[Battle.cur.light] / 100; }   // 光的特性：趨光的在明亮時打得重，畏光的在漆黑時打得重
   let fl = 0; const tac = Battle.tac();
   if (u.side === 'p') fl += (tac.atk || 0) + gemVal(u.a, 'g_power') + stanceOf(u.a).atk;      // 戰鬥方式：進攻打得重、防守打得輕
@@ -107,8 +108,9 @@ class BattleScene {
     this.bossKind = Math.max(0, ...this.enemies.map(e => e.d.boss || 0)); this.maxRank = Math.max(...this.enemies.map(e => e.rank));
     this.canEscape = !this.bossKind && !o.noEscape; this.canLose = true; this.escBonus = 0; this.killed = 0; this.last = {}; this.cnt = {}; this.forged = {};
     this.party.forEach((b, i) => { b.hx = 440 + i * 46; b.hy = 292 + i * 22; b.x = b.hx; b.y = b.hy; b.h = 54; b.idx = i; this.cnt[b.a.id] = { hp: 0, sp: 0, stat: 0 }; this.forged[b.a.id] = { w: 0, b: 0 }; });
-    const pos = this.bossKind ? [[170, 342]] : [[214, 322], [128, 346], [150, 300], [66, 326]];
-    this.enemies.forEach((e, i) => { const p = pos[i % pos.length]; e.hx = p[0]; e.hy = p[1]; e.x = e.hx; e.y = e.hy; e.h = enemyH(e.d.draw); e.big = !!e.d.boss; });
+    // 頭目平常自己一個站中間；帶著部下的頭目（蓋爾）站最前面，部下排在後面
+    const pos = this.bossKind && this.enemies.length === 1 ? [[170, 342]] : this.bossKind ? [[210, 330], [122, 300], [106, 356], [40, 328]] : [[214, 322], [128, 346], [150, 300], [66, 326]];
+    this.enemies.forEach((e, i) => { const p = pos[i % pos.length]; e.hx = p[0]; e.hy = p[1]; e.x = e.hx; e.y = e.hy; e.h = enemyH(e.d.draw); e.big = !!e.d.boss && !e.d.manSize; });
     this.auto = !!o.auto || !!Game.autoBattle; this.plan = []; this.hits = []; this.acting = [];
     { const ov = this.overOf(); if (ov && G.sys.mana < ov.start) G.sys.mana = ov.start; }      // 超載戰：對手先替你「添滿」。不管帶多少燈油進來，都從明亮開始
     this.light = lightTier(G.sys.mana); this.lightA = LIGHT.dark[this.light]; this.lightT = -99; this.manaPops = []; this.autoSpent = 0;   // 燈火：亮度每回合開始判定一次
@@ -119,6 +121,7 @@ class BattleScene {
   // 超載戰：場上有還站著的「會灌火」的敵人（司祭）時才成立。回傳 { e 那個敵人, cap 超載線, warn 過亮線, pour 每回合灌進來的量, sid }
   overOf() { const e = this.enemies.find(q => q.d.overload && q.alive && !q.gone); return e ? Object.assign({ e }, e.d.overload) : null; }
   alive(side) { return (side === 'p' ? this.party : this.enemies).filter(b => b.alive && !b.gone); }
+  covered(t) { return !!t.d.cover && t.alive && this.enemies.some(x => x !== t && x.alive && !x.gone); }      // 有人替他掩護（蓋爾身後的獵人）
   pop(b, s, color, big, o) { this.fx.num(b.x + (rnd(13) - 6), b.hy - b.h - 2, s, Object.assign({ color: color || '#fff', size: big ? 19 : 15 }, o)); }
   bubble(b, s) { const i = this.party.indexOf(b); if (i >= 0) this.bubbles.push({ i, s, t: 0, n: this.bubbles.filter(q => q.i === i && q.t < 60).length }); }
   say(s, n) { this.banner = { s, t: 0, life: n || 70 }; }
@@ -233,10 +236,12 @@ class BattleScene {
       if (ov && this.turn === 1) { this.say(`火被灌進燈裡——燈油到 ${ov.cap} 就會超載`, 110); this.lightT = this.rt; }
       else if (this.glare && !was) { this.say(`燈火過亮——再灌下去就要超載`, 80); this.lightT = this.rt; SE.tone(660, 0.3, 'sine', 0.06, 300); } }
     // 敵方的行動（招式）在我方輸入之前就決定；目標則等我方輸入完才決定
+    // 獵隊隊長：生命剩一半以下，叫還站著的部下退下，之後自己多動一次
+    for (const e of this.alive('e')) if (e.d.dismiss && !e.dismissed && e.hp <= e.mhp * e.d.dismiss.at) { e.dismissed = true; const men = this.alive('e').filter(x => x !== e); for (const x of men) x.gone = true; this.say(men.length ? e.d.dismiss.say : e.d.dismiss.alone, 120); e.flash = 6; SE.tone(147, 0.5, 'triangle', 0.07); }
     this.eActs = []; let allMagic = false;
     for (const e of this.alive('e')) {
       if (e.os >= 100) { e.os = 0; e.osActive = true; this.pop(e, '燃魂！', COL.os, true); this.fx.lines(e.x, e.y - e.h / 2, '#f4c542', 10); }
-      let ap = e.d.ap, n = 0; const used = {};
+      let ap = e.d.ap + (e.dismissed ? e.d.dismiss.ap : 0), n = 0; const used = {};
       if (e.d.snuff && !e.snuffed && e.hp <= e.mhp * e.d.snuff.at) { const sid = e.d.snuff.sid; e.snuffed = true; used[sid] = true; ap -= SKILLS[sid].ap || 100; this.eActs.push({ user: e, kind: 'skill', sid, target: null, n, jit: rnd(10) }); n++; }
       // 蓄壓：壓力滿了，這一回合一定先放那一招（鍋爐守的「洩壓」）。真的放出來才歸零，被暈住的話下一回合照放
       if (e.d.charge && (e.charge || 0) >= e.d.charge.at) { const sid = e.d.charge.sid; used[sid] = true; ap -= SKILLS[sid].ap || 100; this.eActs.push({ user: e, kind: 'skill', sid, target: null, n, jit: rnd(10) }); n++; }
@@ -888,10 +893,13 @@ class BattleScene {
     t.states = {}; const fx = this.fx;
     if (t.side === 'e') {
       this.killed++; t.flash = 6;
-      if (t.d.human) { t.gone = true; this.pop(t, t.d.falls ? '倒下' : '退走', '#c8c8e8', true, { delay: 4 }); SE.dash(); }      // 人類敵人不會碎掉：退進黑暗裡
+      if (t.d.mortal) { t.lie = 'down'; SE.down(); }      // 會死的人（鐵柵鎮的獵人）：倒在原地。不碎掉、不退走，什麼字都不跳
+      else if (t.d.yields) { t.lie = 'kneel'; SE.tone(196, 0.4, 'triangle', 0.06, -40); }      // 停手的人（蓋爾）：跪下來，留在場上
+      else if (t.d.human) { t.gone = true; this.pop(t, t.d.falls ? '倒下' : '退走', '#c8c8e8', true, { delay: 4 }); SE.dash(); }      // 人類敵人不會碎掉：退進黑暗裡
       else if (t.d.topple && !Game.fast) { t.fall = 0.001; t.pose = 'stand'; t.mv = null; t.z = 0; }      // 慢慢倒下的頭目（潮鐘守衛）：不碎掉
       else t.dying = 5;
       if (t.d.oilDrop) { addMana(t.d.oilDrop); this.pop(t, `燈油 +${t.d.oilDrop}`, COL.gold, false, { delay: 12 }); }      // 礦燈蟲頭上的燈
+      if (t.d.leader) { const men = this.alive('e'); for (const x of men) x.gone = true; if (men.length) this.say('獵人們放下了弩', 90); }      // 隊長停手，還站著的人也跟著停手
       if (!this.alive('e').length && !Game.fast) { this.slowT = 30; fx.flash(0.3); fx.camFocus(t.x, t.y - 20, t.big ? 1.3 : 1.18, 0.3); fx.lines(t.x, t.y - t.h / 2, '#fff', 22); this.hitStop = Math.max(this.hitStop, 7); }   // 最後一擊：停格＋慢動作
     } else { t.pose = 'down'; t.os = 0; t.osActive = false; SE.down(); Voice.play(t.a.id, 'down'); fx.shake(6, 14); this.move(t, t.hx, t.hy, 6); }
   }
@@ -970,15 +978,17 @@ class BattleScene {
         for (const d of e.d.drops) if (rnd(1000) < d.rate) drops[d.mat] = (drops[d.mat] || 0) + e.rank;
         if (TACTICS_ON && e.d.tactic && !G.sys.tactics.includes(e.d.tactic)) tactic = e.d.tactic;
       }
-      if (chance(6 + this.maxRank)) { const pool = Object.keys(RECIPES).filter(r => !G.recipes.includes(r) && (WEAPONS[r] || ARMORS[r] || ITEMS[r]).rank <= Math.floor(this.maxRank / 2) + 1); if (pool.length) recipe = pick(pool); }
+      // 對手全是人、而且有人死了：沒有音樂，沒有人跳起來。對手全是會死的人（獵人）的話，連結果視窗都是空的
+      const human = this.enemies.every(e => e.d.human), quiet = human && this.enemies.some(e => !e.alive && e.d.mortal), empty = quiet && this.enemies.every(e => e.d.mortal);
+      if (!quiet && chance(6 + this.maxRank)) { const pool = Object.keys(RECIPES).filter(r => !G.recipes.includes(r) && (WEAPONS[r] || ARMORS[r] || ITEMS[r]).rank <= Math.floor(this.maxRank / 2) + 1); if (pool.length) recipe = pick(pool); }
       if (G.sys.flags.star_coal) gold = Math.round(gold * COAL_DEAL);      // 守住熔爐之燈後，公會提高了紙月港星屑的收購價
       G.gold = Math.min(9999999, G.gold + gold); for (const k in drops) addMat(k, drops[k]);
       if (recipe) G.recipes.push(recipe); if (tactic) G.sys.tactics.push(tactic);
       // 勝利：活著的人依序跳起來，結果視窗不等動作結束就滑進來
-      SE.win(); BGM.play('victory', 0.55); { const who = this.alive('p'); if (who.length) Voice.play(pick(who).a.id, 'win', { delay: 0.5 }); } const human = this.enemies.every(e => e.d.human); if (this.bossKind && !human) fx.confetti();
-      this.party.forEach((b, i) => { if (b.alive) { b.pose = 'jump'; b.vic = true; this.move(b, b.hx, b.hy, 16 + i * 3, { arc: 26, end: 'stand' }); } });
-      this.ui = { result: { gold, drops, recipe, tactic, human, falls: human && this.enemies.some(e => e.d.falls), t0: this.rt } };
-      let t = 0; for (;;) { yield 1; t++; if (t === 22) this.party.forEach(b => { if (b.alive) { b.pose = 'jump'; this.move(b, b.hx, b.hy, 14, { arc: 16, end: 'stand' }); } }); if (t > 10 && (Input.press('ok') || Input.press('cancel') || Input.pt || Input.hold('shift') || this.auto || (this.mode && t > 46))) break; }
+      if (quiet) BGM.stop(1.2); else { SE.win(); BGM.play('victory', 0.55); const who = this.alive('p'); if (who.length) Voice.play(pick(who).a.id, 'win', { delay: 0.5 }); } if (this.bossKind && !human) fx.confetti();
+      if (!quiet) this.party.forEach((b, i) => { if (b.alive) { b.pose = 'jump'; b.vic = true; this.move(b, b.hx, b.hy, 16 + i * 3, { arc: 26, end: 'stand' }); } });
+      { const lead = this.enemies.find(e => e.d.endLine); this.ui = { result: { gold, drops, recipe, tactic, human, quiet, empty, line: lead && lead.d.endLine, falls: human && this.enemies.some(e => e.d.falls), t0: this.rt } }; }
+      let t = 0; for (;;) { yield 1; t++; if (t === 22 && !quiet) this.party.forEach(b => { if (b.alive) { b.pose = 'jump'; this.move(b, b.hx, b.hy, 14, { arc: 16, end: 'stand' }); } }); if (t > 10 && (Input.press('ok') || Input.press('cancel') || Input.pt || Input.hold('shift') || this.auto || (this.mode && t > 46))) break; }
       this.ui = {};
     } else if (this.result === 'lose') { BGM.stop(1.5); fx.dimT = 0.55; this.say('全員倒下了…', 110); yield wt(100); }
     else { this.say('成功喝退了敵人！', 50); for (const e of this.alive('e')) { e.kb = -14; this.move(e, e.hx - 40, e.hy, 14); e.appear = false; e.gone = true; } SE.dash(); yield wt(30); }
@@ -1042,7 +1052,7 @@ class BattleScene {
       shadow(ctx, b.x, b.y + 2, (b.big ? 40 : 16) * (1 - Math.min(0.5, b.z / 160)), 0.25 * b.fade * gh);
       const ep = b.pose === 'stand' && Math.abs(b.kb) > 2 ? 'hurt' : b.pose;      // 有動作圖的敵人（薇菈）才會用到姿勢，其他敵人照舊
       b.trail.forEach((g, i) => drawEnemy(ctx, b.d.draw, g.x, g.y, { t: this.t + b.hx, dir: 1, alpha: 0.1 + i * 0.07, pose: g.pose }));
-      ctx.save(); ctx.translate(x, y); ctx.scale(sqx, sqy); drawEnemy(ctx, b.d.draw, 0, 0, { t: this.t + b.hx, dir: 1, flash: fl, alpha: b.fade * gh, pose: ep, pt: b.pt, kb: b.kb, z: b.z, hpk: b.hp / b.mhp, fall: b.fall }); ctx.restore();
+      ctx.save(); ctx.translate(x, y); ctx.scale(sqx, sqy); drawEnemy(ctx, b.d.draw, 0, 0, { t: this.t + b.hx, dir: 1, flash: fl, alpha: b.fade * gh, pose: ep, pt: b.pt, kb: b.kb, z: b.z, hpk: b.hp / b.mhp, fall: b.fall, lie: b.lie }); ctx.restore();
       return;
     }
     shadow(ctx, b.x, b.y + 2, 14 * (1 - Math.min(0.5, b.z / 160)));
@@ -1082,6 +1092,7 @@ class BattleScene {
     const L = this.light, bx = b.hx - 22, by = b.hy + 8;
     if (L <= 1) { if (b.gHp != null) gauge(ctx, bx, by, 44, 5, b.gHp / b.mhp, '#fff'); gauge(ctx, bx, by, 44, 5, b.hp / b.mhp, COL.hp, b.gHp != null ? 'rgba(0,0,0,0)' : null); }
     else if (L === 2) { const r = b.hp / b.mhp; text(ctx, r > 0.6 ? '充足' : r > 0.25 ? '一半' : '危險', b.hx, by + 3, { size: 10, bold: true, align: 'center', color: r > 0.6 ? '#8ff0a0' : r > 0.25 ? '#ffd678' : '#ff9a8a', outline: COL.navy, ow: 3 }); }
+    if (this.covered(b)) text(ctx, `掩護中　傷害−${100 - b.d.cover}%`, b.hx, b.hy + 22, { size: 10, bold: true, align: 'center', color: '#c8d4e8', outline: COL.navy, ow: 3 });
     this.drawStates(ctx, b, b.x, b.y - b.h - 10); if (b.osActive) text(ctx, '燃魂', b.hx, b.hy + 22, { size: 10, align: 'center', color: COL.os, outline: COL.navy });
     // 蓄壓（爐壓）：爐火自己會發光，所以多暗都看得到
     if (b.d.charge) { const c = b.d.charge, n = b.charge || 0, y = b.hy + (b.osActive ? 36 : 23), w = 30 + c.at * 12; rr(ctx, b.hx - w / 2 - 4, y - 8, w + 8, 16, 8); ctx.fillStyle = 'rgba(20,16,40,0.8)'; ctx.fill(); text(ctx, c.name, b.hx - w / 2, y, { size: 10, bold: true, color: n >= c.at ? COL.coral : '#ffd678' }); for (let i = 0; i < c.at; i++) { const px = b.hx - w / 2 + 34 + i * 12, on = i < n; ell(ctx, px, y, 4, 4, on ? (n >= c.at && Math.floor(this.rt / 8) % 2 ? '#fff3c4' : '#f0806f') : '#3a3658'); } }
@@ -1134,7 +1145,7 @@ class BattleScene {
     if (u.target && u.target.list[0] && u.target.list[0].side === 'p') this.party.forEach((b, i) => { const k = u.target.list.indexOf(b); if (k >= 0) this.hits.push({ kind: 'target', i: u.target.all ? 0 : k, x: 12 + i * 208, y: 376, w: 200, h: 98 }); });
     if (u.shiftMenu) { const cx = 320, cy = 250; panel(ctx, cx - 120, cy - 62, 240, 124, { r: 16 }); text(ctx, '全員指令', cx, cy, { size: 12, bold: true, align: 'center', color: COL.gold }); text(ctx, '↑ 全員燃魂', cx, cy - 40, { size: 13, align: 'center' }); text(ctx, '↓ 重複上回合', cx, cy + 40, { size: 13, align: 'center' }); text(ctx, '← 自動', cx - 74, cy, { size: 13, align: 'center' }); text(ctx, '全員防禦 →', cx + 70, cy, { size: 13, align: 'center' }); }
     // 狀態面板
-    this.party.forEach((b, i) => { const sh = b.pShake > 0 ? (b.pShake % 2 ? 1 : -1) * Math.min(4, b.pShake * 0.5) : 0; drawStatusPanel(ctx, 12 + i * 208 + sh, 376, b.a, { stance: true, active: u.actor === b, osActive: b.osActive, states: b.states, ghost: b.gHp, hurt: b.pShake > 0, exp: u.result && this.result === 'win' && b.alive ? 'happy' : b.pShake > 0 ? 'hurt' : null }); });
+    this.party.forEach((b, i) => { const sh = b.pShake > 0 ? (b.pShake % 2 ? 1 : -1) * Math.min(4, b.pShake * 0.5) : 0; drawStatusPanel(ctx, 12 + i * 208 + sh, 376, b.a, { stance: true, active: u.actor === b, osActive: b.osActive, states: b.states, ghost: b.gHp, hurt: b.pShake > 0, exp: u.result && !u.result.quiet && this.result === 'win' && b.alive ? 'happy' : b.pShake > 0 ? 'hurt' : null }); });
     this.drawCutin(ctx);
     for (const q of this.bubbles) { const x = 12 + q.i * 208 + 100, y = 366 - q.n * 22 - Ease.back(Math.min(1, q.t / 8)) * 10; const a = q.t > 80 ? 1 - (q.t - 80) / 20 : Math.min(1, q.t / 4); ctx.globalAlpha = a; ctx.font = 'bold 13px ' + FONT; const w = ctx.measureText(q.s).width + 22; rr(ctx, x - w / 2, y - 11, w, 22, 11); ctx.fillStyle = COL.cream; ctx.fill(); ctx.strokeStyle = COL.coral; ctx.lineWidth = 1.5; ctx.stroke(); text(ctx, q.s, x, y, { size: 13, bold: true, align: 'center', color: '#b0473a' }); ctx.globalAlpha = 1; }
     if (this.splash) { const q = this.splash, a = q.t < 6 ? q.t / 6 : q.t > 30 ? (46 - q.t) / 16 : 1, sc = 1 + Math.max(0, 1 - q.t / 7) * 0.5; ctx.save(); ctx.globalAlpha = Math.max(0, a) * 0.92; ctx.translate(320, 200); ctx.scale(sc, sc); text(ctx, q.s, 0, 0, { size: 50, bold: true, align: 'center', color: '#fff3c4', outline: COL.coral, ow: 9 }); ctx.restore(); }
@@ -1205,11 +1216,12 @@ class BattleScene {
   drawResult(ctx) {
     const r = this.ui.result, t = this.rt - r.t0, e = Ease.back(Math.min(1, t / 10)), lines = Object.keys(r.drops).map(k => `${MATS[k]} × ${r.drops[k]}`);
     if (r.recipe) lines.push(`配方：${(WEAPONS[r.recipe] || ARMORS[r.recipe] || ITEMS[r.recipe]).name}`); if (r.tactic) lines.push(`戰術：${TACTICS[r.tactic].name}`);
-    const h = 86 + Math.max(1, lines.length) * 22, y = 104 - (1 - e) * 40;
+    const h = r.empty ? 76 : 86 + Math.max(1, lines.length) * 22, y = 104 - (1 - e) * 40;
     ctx.save(); ctx.globalAlpha = Math.min(1, t / 6);
     panel(ctx, 190, y, 260, h);
+    if (r.empty) { if (t > 50 && Math.floor(this.rt / 20) % 2) text(ctx, '▼', 436, y + h - 14, { size: 11, color: COL.gold, align: 'center' }); ctx.restore(); return; }      // 打倒的是人：什麼都沒有
     // 對手全是人的時候沒有星屑：他們只是退走了
-    if (r.human) text(ctx, r.falls ? '他倒下了。火還在燒。' : '他們退進了黑暗裡。', 320, y + 28, { size: 15, align: 'center', color: '#c8c8e8' });
+    if (r.human) text(ctx, r.line || (r.falls ? '他倒下了。火還在燒。' : '他們退進了黑暗裡。'), 320, y + 28, { size: 15, align: 'center', color: '#c8c8e8' });
     else { drawDust(ctx, 222, y + 28, 9); text(ctx, '獲得星屑', 240, y + 28, { size: 15 }); text(ctx, String(Math.round(r.gold * Math.min(1, t / 24))), 430, y + 28, { size: 17, bold: true, align: 'right', color: '#9fe8ff' }); }
     text(ctx, r.human ? '留下的東西' : '戰利品', 210, y + 56, { size: 12, color: COL.gold, bold: true });
     (lines.length ? lines : [r.human ? '（什麼都沒有留下）' : '（沒有掉落）']).forEach((l, k) => { const a = clamp((t - 8 - k * 4) / 6, 0, 1); ctx.globalAlpha = a; text(ctx, l, 222 + (1 - a) * 12, y + 80 + k * 22, { size: 14, color: lines.length ? COL.cream : COL.dim }); });

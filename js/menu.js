@@ -380,9 +380,9 @@ class JournalScene {
       const w = ks.filter(k => el[k] > 100).map(k => EL_NAMES[k]), r = ks.filter(k => el[k] < 100).map(k => EL_NAMES[k]);
       text(ctx, '弱點', 258, 424, { size: 11, color: COL.gold }); text(ctx, w.length ? w.join('・') : '還不清楚', 292, 424, { size: 13 });
       text(ctx, '抵抗', 258, 446, { size: 11, color: COL.gold }); text(ctx, r.length ? r.join('・') : '還不清楚', 292, 446, { size: 13 });
-      text(ctx, `${d.human ? '交手' : '擊退'} ${(G.sys.slain || {})[e.id] || (d.boss ? 1 : 0)} 次`, 420, 446, { size: 11, color: COL.dim });
+      text(ctx, d.mortal ? `打倒 ${(G.sys.slain || {})[e.id] || 0} 人` : `${d.human ? '交手' : '擊退'} ${(G.sys.slain || {})[e.id] || (d.boss ? 1 : 0)} 次`, 420, 446, { size: 11, color: COL.dim });
       { const lt = lightTrait(d); if (lt) text(ctx, lt.name, 420, 424, { size: 12, bold: true, color: lt.color }); }
-      const k = d.boss ? 0.5 : 1.3; ctx.save(); ctx.translate(556, 448); ctx.scale(k, k); shadow(ctx, 0, 2, d.boss ? 40 : 16, 0.25); drawEnemy(ctx, d.draw, 0, 0, { t: Game.frame, dir: 1 }); ctx.restore();
+      const k = d.boss && !d.manSize ? 0.5 : 1.3; ctx.save(); ctx.translate(556, 448); ctx.scale(k, k); shadow(ctx, 0, 2, d.boss ? 40 : 16, 0.25); drawEnemy(ctx, d.draw, 0, 0, { t: Game.frame, dir: 1 }); ctx.restore();
     }
   }
 }

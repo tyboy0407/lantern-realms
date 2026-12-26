@@ -39,6 +39,8 @@ function drawChibi(ctx, x, y, L, o) {
   if (wpn === 'sword') { ctx.fillStyle = '#dfe8f2'; ctx.fillRect(3, -1.5, 20, 3); ctx.fillStyle = '#b98b3a'; ctx.fillRect(1, -4, 3, 8); }
   if (wpn === 'staff') { ctx.fillStyle = '#8a6a44'; ctx.fillRect(-4, -1, 26, 2.5); ell(ctx, 23, 0, 4, 4, '#ffd9f2'); ell(ctx, 23, 0, 2, 2, '#fff'); }
   if (wpn === 'bow') { ctx.strokeStyle = '#8a6a44'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(4, 0, 11, -1.2, 1.2); ctx.stroke(); ctx.strokeStyle = '#f4f0e6'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(8, -10); ctx.lineTo(8, 10); ctx.stroke(); }
+  if (wpn === 'xbow') { ctx.fillStyle = '#6a5236'; ctx.fillRect(0, -1.5, 19, 3); ctx.strokeStyle = '#8a8f98'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(11, 0, 9, -1.25, 1.25); ctx.stroke(); ctx.strokeStyle = '#d8d8d0'; ctx.lineWidth = 0.7; ctx.beginPath(); ctx.moveTo(14, -8.5); ctx.lineTo(14, 8.5); ctx.stroke(); }
+  if (wpn === 'spear') { ctx.fillStyle = '#6a5236'; ctx.fillRect(-14, -1.2, 44, 2.4); ctx.fillStyle = '#c8ccd4'; ctx.beginPath(); ctx.moveTo(29, -3.4); ctx.lineTo(40, 0); ctx.lineTo(29, 3.4); ctx.fill(); ctx.fillStyle = '#a8442e'; ctx.fillRect(25, -2, 4, 4); }
   if (wpn === 'lamp') { ctx.fillStyle = '#6b5a3a'; ctx.fillRect(-2, -1, 20, 2.5); ell(ctx, 20, 5, 6, 7, 'rgba(255,214,120,0.9)'); ell(ctx, 20, 5, 11, 12, 'rgba(255,214,120,0.25)'); }
   ctx.fillStyle = L.skin; ell(ctx, 2, 0, 3, 3, L.skin);
   ctx.restore();
@@ -301,6 +303,13 @@ function drawEnemy(ctx, kind, x, y, o) {
       ctx.strokeStyle = '#33435a'; ctx.lineWidth = 4; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(9, -24 + sw); ctx.lineTo(16, -9 + sw * 2); ctx.stroke(); ell(ctx, 16, -8 + sw * 2, 2.6, 2.6, '#9fb0c4');
       break;
     }
+    case 'hunter': case 'gale': {   // 鐵柵鎮的人（暫代圖：直接用小人畫）。lie：被打倒以後躺著（down）或跪著（kneel）
+      const gl = kind === 'gale', P = o.pose, hit = Math.abs(o.kb || 0) > 2;
+      const pose = o.lie === 'down' ? 'down' : o.lie === 'kneel' ? 'crouch' : P === 'attack' || P === 'attack2' || P === 'dash' || P === 'cast' ? 'attack' : P === 'windup' || hit ? 'crouch' : Math.abs(o.mv || 0) > 0.1 ? 'walk' : 'stand';
+      drawChibi(ctx, 0, 0, gl ? NPC_LOOK.gale : NPC_LOOK.hunter, { pose, frame: t, weapon: o.lie === 'down' ? null : gl ? 'spear' : 'xbow', scale: gl ? 1.16 : 1, dir: 1 });
+      if (!gl && !o.lie) { ell(ctx, -7, -11, 3.6, 4.2, 'rgba(60,70,80,0.9)'); ell(ctx, -7, -10.5, 2.3, 2.8, 'rgba(159,232,255,0.95)'); }      // 腰上的星屑罐
+      break;
+    }
     case 'scarecrow': {   // 稻草哨兵：守著麥田的農夫。只有一根木樁當腳
       const sw = Math.sin(t * 0.06) * 0.05;
       ctx.fillStyle = '#6a4e34'; ctx.fillRect(-2, -18, 4, 18);
@@ -549,8 +558,22 @@ function drawPage(ctx, x, y, t) {
   ctx.save(); ctx.translate(x, y - 8 + Math.sin(t * 0.08)); ctx.rotate(-0.18); ctx.fillStyle = '#e8e4d8'; ctx.fillRect(-9, -6, 18, 12);
   ctx.strokeStyle = '#8a8478'; ctx.lineWidth = 0.8; for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.moveTo(-6, -3 + i * 3); ctx.lineTo(i === 2 ? 0 : 6, -3 + i * 3); ctx.stroke(); } ctx.restore();
 }
-const ENEMY_H = { scarecrow: 62, ashrat: 24, millguard: 196, minebug: 34, cultist: 54, deacon: 82, priest: 100, blob: 30, crane: 34, moth: 36, anchor: 40, mist: 38, crab: 26, lucky: 30, netman: 48, cough: 48, geardog: 44, fluecrow: 40, bell: 116, lampgran: 104, boiler: 134, vela: 84 };
+const ENEMY_H = { hunter: 52, gale: 60, scarecrow: 62, ashrat: 24, millguard: 196, minebug: 34, cultist: 54, deacon: 82, priest: 100, blob: 30, crane: 34, moth: 36, anchor: 40, mist: 38, crab: 26, lucky: 30, netman: 48, cough: 48, geardog: 44, fluecrow: 40, bell: 116, lampgran: 104, boiler: 134, vela: 84 };
 // 區域燈（街燈）。lit = 已經點亮
+// 鐵柵獵場的藤蔓後面：燒完的火堆，和倒在旁邊的歸暗派傳教者。背上是鐵柵鎮的弩箭，胸口是灰穗原的草叉
+function drawPreacher(ctx, x, y) {
+  ctx.save(); ctx.translate(x, y);
+  ell(ctx, -70, -2, 26, 6, '#4a4642'); ell(ctx, -70, -4, 16, 4, '#6a6660'); ctx.strokeStyle = '#2a2624'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(-86, -3); ctx.lineTo(-58, -9); ctx.moveTo(-82, -9); ctx.lineTo(-56, -3); ctx.stroke();
+  shadow(ctx, 0, 2, 34, 0.22);
+  ctx.fillStyle = '#221e2a'; ctx.beginPath(); ctx.moveTo(-30, 0); ctx.quadraticCurveTo(-26, -15, -4, -15); ctx.quadraticCurveTo(22, -14, 34, 0); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#2e2838'; ctx.beginPath(); ctx.moveTo(4, -14); ctx.quadraticCurveTo(22, -12, 34, 0); ctx.lineTo(12, 0); ctx.closePath(); ctx.fill();
+  ell(ctx, -30, -7, 9, 8, '#221e2a'); ell(ctx, -33, -6, 5, 5, '#14121a');
+  ctx.strokeStyle = '#7a6a52'; ctx.lineWidth = 1.6; for (const ax of [6, 16]) { ctx.beginPath(); ctx.moveTo(ax, -13); ctx.lineTo(ax + 5, -31); ctx.stroke(); ctx.fillStyle = '#a8442e'; ctx.beginPath(); ctx.moveTo(ax + 5, -31); ctx.lineTo(ax + 1, -26); ctx.lineTo(ax + 8, -27); ctx.fill(); }
+  ctx.strokeStyle = '#6a5236'; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.moveTo(-12, -12); ctx.lineTo(-24, -44); ctx.stroke();
+  ell(ctx, -16, -3, 4, 3, '#cdb89c'); ctx.fillStyle = '#f0ead8'; ctx.fillRect(-21, -5, 7, 5);
+  ctx.restore();
+}
 function drawLampPost(ctx, x, y, lit, t) {
   ctx.fillStyle = '#2a2440'; ctx.fillRect(x - 3, y - 118, 6, 118); rr(ctx, x - 11, y - 8, 22, 8, 3); ctx.fill(); ctx.fillRect(x - 3, y - 120, 22, 4);
   if (lit) { ell(ctx, x + 18, y - 102, 46 + Math.sin(t * 0.07) * 3, 46, 'rgba(255,214,120,0.16)'); ell(ctx, x + 18, y - 102, 24, 24, 'rgba(255,224,150,0.22)'); }
@@ -755,6 +778,38 @@ function drawBackdrop(ctx, theme, camX, seed) {
       if (!green) { ctx.fillStyle = '#c9b060'; ctx.beginPath(); ctx.ellipse(wx + bend, 285 - h, 1.6, 3.6, bend * 0.08, 0, 7); ctx.fill(); }
     }
     floorBand(ctx, camX, '#8a7a56', '#5c503e', '#463c30', 64);
+  } else if (theme === 'hunt') {
+    // 灰穗原・鐵柵獵場：兩個燈境中間的荒地。比麥田更冷的灰藍夜空，鏽掉的鐵絲網，高腳的瞭望台。
+    // 休戰以後（boss_gale）瞭望台上的信號燈亮起來
+    const lit = typeof G !== 'undefined' && G && G.sys.flags.boss_gale;
+    const g = ctx.createLinearGradient(0, 0, 0, 284); g.addColorStop(0, '#161c2c'); g.addColorStop(0.6, '#2e3646'); g.addColorStop(1, '#4a4c52'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, 284);
+    for (let i = 0; i < 3; i++) { ctx.fillStyle = `rgba(150,156,170,${0.04 + i * 0.02})`; ctx.fillRect(0, 150 + i * 20, W, 12); }
+    // 地平線上的兩個聚落：一邊是穀倉燈台的黃光，一邊是鐵柵鎮更小的一點紅光
+    { const ax = 110 - camX / 22; ell(ctx, ax, 190, 54, 18, 'rgba(255,214,130,0.09)'); ctx.fillStyle = '#26262a'; ctx.fillRect(ax - 11, 182, 22, 18); ctx.beginPath(); ctx.moveTo(ax - 15, 183); ctx.lineTo(ax, 168); ctx.lineTo(ax + 15, 183); ctx.fill(); ell(ctx, ax, 178, 2.2, 2.6, '#ffd98a');
+      const ix = 540 - camX / 22; ell(ctx, ix, 192, 40, 13, 'rgba(230,130,100,0.08)'); ctx.fillStyle = '#24242a'; for (let k = -4; k <= 4; k++) { ctx.fillRect(ix + k * 7 - 2, 184 - (k % 2 ? 3 : 0), 4, 16); } ell(ctx, ix, 186, 1.6, 2, '#e8a080'); }
+    ctx.fillStyle = '#4e4a46'; ctx.fillRect(0, 198, W, 86); ctx.fillStyle = '#5e5850'; ctx.fillRect(0, 220, W, 64);
+    // 枯樹和石堆
+    for (let i = 0; i < 4; i++) { const tx = i * 260 + R() * 120 - camX / 6, th = 24 + R() * 16; ctx.strokeStyle = '#2e2c2c'; ctx.lineWidth = 2.5; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(tx, 224); ctx.lineTo(tx + 2, 224 - th); ctx.moveTo(tx + 1, 224 - th * 0.5); ctx.lineTo(tx - 9, 224 - th * 0.9); ctx.moveTo(tx + 2, 224 - th * 0.7); ctx.lineTo(tx + 10, 224 - th * 1.1); ctx.stroke(); }
+    // 高腳瞭望台
+    for (let i = 0; i < 3; i++) {
+      const wx = i * 380 + 150 + R() * 60 - camX / 3.2, top = 150 + R() * 14;
+      ctx.strokeStyle = '#34302e'; ctx.lineWidth = 3; ctx.lineCap = 'butt'; ctx.beginPath(); ctx.moveTo(wx - 16, 262); ctx.lineTo(wx - 10, top + 24); ctx.moveTo(wx + 16, 262); ctx.lineTo(wx + 10, top + 24); ctx.moveTo(wx - 14, 244); ctx.lineTo(wx + 12, 214); ctx.moveTo(wx + 14, 244); ctx.lineTo(wx - 12, 214); ctx.stroke();
+      ctx.fillStyle = '#3c3632'; ctx.fillRect(wx - 17, top + 16, 34, 9); ctx.fillStyle = '#34302e'; ctx.fillRect(wx - 15, top + 2, 2.5, 15); ctx.fillRect(wx + 12.5, top + 2, 2.5, 15); ctx.beginPath(); ctx.moveTo(wx - 21, top + 3); ctx.lineTo(wx, top - 9); ctx.lineTo(wx + 21, top + 3); ctx.fill();
+      if (lit) ell(ctx, wx, top + 10, 46, 40, 'rgba(255,214,120,0.11)');
+      rr(ctx, wx - 3.5, top + 5, 7, 9, 2); ctx.fillStyle = lit ? '#ffd98a' : '#2a2a32'; ctx.fill(); ctx.strokeStyle = '#34302e'; ctx.lineWidth = 1.2; ctx.stroke();
+    }
+    // 近景：歪掉的鐵樁、兩道鐵絲網（有幾段被剪開）、乾草
+    for (let i = -1; i < 4; i++) {
+      const sx = i * 260 - (camX * 0.8) % 260;
+      for (let k = 0; k < 5; k++) { const px = sx + k * 52, tilt = ((k * 7 + 3) % 5 - 2) * 0.05; ctx.save(); ctx.translate(px, 284); ctx.rotate(tilt); ctx.fillStyle = '#4a3c36'; ctx.fillRect(-2, -34, 4, 34); ctx.restore(); }
+      ctx.strokeStyle = '#7a4a3a'; ctx.lineWidth = 1.1;
+      for (let k = 0; k < 5; k++) { if (k === 2) continue;      // 被剪開的一段
+        const x0 = sx + k * 52, x1 = x0 + 52; for (const wy of [257, 268]) { ctx.beginPath(); ctx.moveTo(x0, wy); ctx.quadraticCurveTo((x0 + x1) / 2, wy + 3, x1, wy); ctx.stroke(); for (let b = 1; b < 4; b++) { const bx = x0 + b * 13, by = wy + 2; ctx.beginPath(); ctx.moveTo(bx - 2, by - 2); ctx.lineTo(bx + 2, by + 2); ctx.moveTo(bx + 2, by - 2); ctx.lineTo(bx - 2, by + 2); ctx.stroke(); } } }
+      ctx.beginPath(); ctx.moveTo(sx + 104, 257); ctx.quadraticCurveTo(sx + 112, 270, sx + 108, 282); ctx.moveTo(sx + 156, 268); ctx.quadraticCurveTo(sx + 150, 276, sx + 153, 283); ctx.stroke();      // 剪斷的鐵絲垂下來
+    }
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 46; i++) { const wx = ((i * 71.3 + R() * 40 - camX * 0.9) % (W + 40) + W + 40) % (W + 40) - 20, h = 6 + R() * 9, bend = (R() - 0.5) * 7; ctx.strokeStyle = i % 2 ? '#857a5e' : '#6e664e'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(wx, 285); ctx.quadraticCurveTo(wx + bend * 0.3, 285 - h * 0.6, wx + bend, 285 - h); ctx.stroke(); }
+    floorBand(ctx, camX, '#7c7266', '#524a42', '#3c3430', 64);
   } else if (theme === 'coal' || theme === 'coalst') {
     // 煤鐘城外環：全遊戲最髒的天空。遠處是熔爐之塔的光，照不到這裡。coalst 是燈油街（近景換成亮著燈的店面）
     const street = theme === 'coalst', lit = typeof G !== 'undefined' && G && G.sys.flags.boss_boiler;
@@ -866,7 +921,7 @@ function floorBand(ctx, camX, c1, c2, c3, plank) {
 }
 // 高起的地面（木箱/石台）。g = 30 格高度陣列
 function drawBlocks(ctx, g, camX, theme) {
-  const pal = { tower: ['#a69cc0', '#6f6788', '#4c4660'], alley: ['#b8684e', '#5d5378', '#3a3254'], coal: ['#8a7f70', '#5a5048', '#36302c'], ash: ['#c9a860', '#9a7e44', '#6a5630'], mine: ['#6a6268', '#46414a', '#2a2630'], coalst: ['#a08468', '#6a5646', '#3a302a'], ctower: ['#b08a60', '#7a5a40', '#4a3424'], ctop: ['#b08a60', '#7a5a40', '#4a3424'] }[theme] || ['#d0a878', '#a07850', '#6e5038'], top = pal[0], side = pal[1], line = pal[2];
+  const pal = { tower: ['#a69cc0', '#6f6788', '#4c4660'], alley: ['#b8684e', '#5d5378', '#3a3254'], coal: ['#8a7f70', '#5a5048', '#36302c'], ash: ['#c9a860', '#9a7e44', '#6a5630'], hunt: ['#8e8478', '#655c52', '#423a34'], mine: ['#6a6268', '#46414a', '#2a2630'], coalst: ['#a08468', '#6a5646', '#3a302a'], ctower: ['#b08a60', '#7a5a40', '#4a3424'], ctop: ['#b08a60', '#7a5a40', '#4a3424'] }[theme] || ['#d0a878', '#a07850', '#6e5038'], top = pal[0], side = pal[1], line = pal[2];
   for (let i = 0; i < g.length; i++) {
     const h = g[i]; if (!h) continue; const x = i * TILE - camX; if (x < -TILE || x > W) continue;
     ctx.fillStyle = side; ctx.fillRect(x, GROUND_Y - h, TILE, h + 10);
