@@ -35,7 +35,7 @@ class FieldScene {
     this.evFoes = null;
     { const id = [].concat(this.room.event || []).find(i => { const e = STORY.events[i]; return e && !G.sys.flags['ev_' + i] && (!e.need || e.need()); }), ev = id && STORY.events[id];      // event 可以是一串：照順序，一次進房只發生一個
       if (ev && ev.foes) this.evFoes = ev.foes.map((f, i) => ({ id: f, px: (11 + i * 3) * TILE + 16, t: rnd(100) }));
-      if (ev && !this.pendJoin) { const nx = clamp(p.px + (p.px > 300 ? -96 : 96), 40, ROOM_TILES * TILE - 40); this.pendEv = id; this.npc = ev.look ? { look: ev.look, scale: ev.scale, px: nx, alt: this.g[clamp(Math.round((nx - 16) / TILE), 0, ROOM_TILES - 1)], dir: nx < p.px ? 1 : -1 } : null; this.symbols = []; this.troop = null; this.busy = 26; } }
+      if (ev && !this.pendJoin) { const nx = clamp(p.px + (p.px > 300 ? -96 : 96), 40, ROOM_TILES * TILE - 40); this.pendEv = id; this.npc = ev.look ? { look: ev.look, scale: ev.scale, pose: ev.pose, weapon: ev.weapon, px: nx, alt: this.g[clamp(Math.round((nx - 16) / TILE), 0, ROOM_TILES - 1)], dir: nx < p.px ? 1 : -1 } : null; this.symbols = []; this.troop = null; this.busy = 26; } }
     // 第二章開頭：打倒薇菈之後第一次回到小屋，公會的信到了，緹可在門口等
     this.pendCh2 = !!(this.map.hub && G.sys.flags.boss_vela && !G.sys.flags.ch2_start);
     if (this.pendCh2) { this.busy = 30; if (!G.party.includes('tico')) this.npc = { id: 'tico', px: p.px - 96, alt: 0, dir: 1 }; }
@@ -171,6 +171,7 @@ class FieldScene {
   edge(d) {
     const nk = this.neighbor(d, 0);
     if (this.map.hub) { if (d < 0) this.openMapSelect(); return; }
+    if (this.relightHere()) { if (!this.asked) { this.asked = true; this.busy = 10; Scenes.push(new MessageScene(STORY.relitWait(), () => { this.asked = false; this.busy = 14; })); } return; }
     if (nk) { this.loadRoom(this.mapId, nk, d < 0 ? ROOM_TILES - 1 : 0, d); return; }
     if (this.room.type === 'entrance' && d > 0 && !this.asked) { this.asked = true; Scenes.push(new ConfirmScene('要離開這裡，回到點燈人小屋嗎？', () => { this.asked = false; this.goHub(); }, () => { this.asked = false; this.busy = 10; })); }
   }
@@ -198,6 +199,7 @@ class FieldScene {
     const p = this.p; if (!Input.press('ok') || p.jt >= 0 || p.fall) return;
     if (this.shop && Math.abs(p.px - this.shop.px) < 56) { this.oilShop(); return; }
     if (this.nearVine()) { this.burnVine(); return; }
+    if (this.nearRelight()) { this.relight(); return; }
     if (this.pageHere() && Math.abs(p.px - (14 * TILE + 16)) < 44) { const n = this.room.page; G.sys.pages[n] = 1; SE.get(); Scenes.push(new MessageScene(STORY.pageGet(n), () => Save.auto())); return; }
     if (this.room.chest && !G.sys.chests[this.room.chest] && this.nearChest()) {
       const c = CHESTS[this.room.chest]; G.sys.chests[this.room.chest] = true; G.gold += c.gold; const got = c.recipes.filter(r => !G.recipes.includes(r)); got.forEach(r => G.recipes.push(r)); SE.get();
@@ -294,22 +296,24 @@ class FieldScene {
   }
   startBoss(s) {
     const id = s.id, d = ENEMIES[id];
-    const lines = id === 'bell' ? STORY.bellBefore() : id === 'lampgran' ? STORY.lampBefore() : id === 'boiler' ? STORY.boilerBefore() : id === 'deacon' ? STORY.deaconBefore() : id === 'priest' ? STORY.priestBefore() : id === 'millguard' ? STORY.millBefore() : id === 'gale' ? STORY.galeBefore() : STORY.velaBefore().concat([`（目前紙月港的燈輝 ${worthPct('harbor')}%　→　薇菈：${KEEPER.names[keeperLevel('harbor')]}）`]);
+    const lines = id === 'bell' ? STORY.bellBefore() : id === 'lampgran' ? STORY.lampBefore() : id === 'boiler' ? STORY.boilerBefore() : id === 'deacon' ? STORY.deaconBefore() : id === 'priest' ? STORY.priestBefore() : id === 'millguard' ? STORY.millBefore() : id === 'gale' ? STORY.galeBefore() : id === 'sain' ? STORY.sainBefore().concat([`（目前灰穗原的燈輝 ${worthPct('ash')}%　→　賽恩：${KEEPER.names[keeperLevel('ash')]}）`]) : STORY.velaBefore().concat([`（目前紙月港的燈輝 ${worthPct('harbor')}%　→　薇菈：${KEEPER.names[keeperLevel('harbor')]}）`]);
     this.busy = 2; Scenes.push(new MessageScene(lines, () => this.startBattle([id].concat(d.escort || []), false, id)));      // escort：跟頭目一起上的部下
   }
   afterBattle(res, info, boss, evId) {
     const world = this.map.world; this.p.inv = 70; this.busy = 6;
     if (res === 'lose') { this.goHub(STORY.lose()); return; }
     // 被打倒的人留在原地（頭目戰裡倒下的部下，躺在頭目站的地方旁邊）
-    if (res === 'win') { let n = info.ids.filter(id => ENEMIES[id].mortal).length; const at = boss ? this.symbols.filter(s => s.kind === 'boss').flatMap(s => [{ px: s.px - 46 }, { px: s.px + 52 }]) : this.symbols.filter(s => s.kind === 'enemy' && ENEMIES[s.id].mortal);
-      for (const s of at) if (n-- > 0) this.bodies.push({ px: s.px, id: 'hunter', dir: s.dir || 1 }); }
+    if (res === 'win') { const dead = info.ids.filter(id => ENEMIES[id].mortal), own = boss && ENEMIES[boss].mortal && dead.includes(boss), men = own ? dead.filter(id => id !== boss) : dead;
+      const at = boss ? this.symbols.filter(s => s.kind === 'boss').flatMap(s => [{ px: s.px - 46 }, { px: s.px + 52 }]) : this.symbols.filter(s => s.kind === 'enemy' && ENEMIES[s.id].mortal);
+      if (own) { const s = this.symbols.find(q => q.kind === 'boss'); if (s) this.bodies.push({ px: s.px, id: boss, dir: 1 }); }      // 頭目自己也是會死的人（賽恩）：倒在他站的地方
+      at.forEach((s, i) => { if (i < men.length) this.bodies.push({ px: s.px, id: boss ? men[i] : s.id, dir: s.dir || 1 }); }); }
     this.symbols = this.symbols.filter(s => s.kind === 'boss' && res !== 'win'); this.troop = null;
     if (res !== 'win') return;
     { const sl = G.sys.slain || (G.sys.slain = {}); info.ids.forEach(id => { sl[id] = (sl[id] || 0) + 1; }); }      // 手記：打倒過的怪物才會有條目
     // 事件裡的戰鬥：打贏了，這個事件才算發生過
-    if (evId) { const ev = STORY.events[evId]; G.sys.flags['ev_' + evId] = true; this.evFoes = null; this.busy = 2; if (ev.after) Scenes.push(new MessageScene(ev.after(), () => Save.auto())); else Save.auto(); }
+    if (evId) { const ev = STORY.events[evId]; G.sys.flags['ev_' + evId] = true; this.evFoes = null; this.busy = 2; if (ev.after) Scenes.push(new MessageScene(ev.after(), () => { if (ev.done) ev.done(); Save.auto(); })); else { if (ev.done) ev.done(); Save.auto(); } }
     // 第一次打倒人
-    if (!boss && !evId && info.ids.some(id => ENEMIES[id].mortal) && !G.sys.flags.first_kill) { G.sys.flags.first_kill = true; Scenes.push(new MessageScene(STORY.firstKill(), () => Save.auto())); }
+    if (!boss && !evId && info.ids.some(id => ENEMIES[id].mortal) && !G.sys.flags.first_kill) { G.sys.flags.first_kill = true; Scenes.push(new MessageScene(STORY.firstKill(info.ids.find(id => ENEMIES[id].mortal)), () => Save.auto())); }
     if (!boss) { const n = info.ids.filter(id => !ENEMIES[id].boss && !ENEMIES[id].human).length;      // 人類敵人不算擊退數，也不扣燈輝
  G.sys.kills += n; worthDown(world, 20 * n); return; }   // 每擊破一隻雜魚：燈輝 −2%
     G.sys.flags['boss_' + boss] = true;
@@ -348,9 +352,22 @@ class FieldScene {
       const men = info.ids.filter(id => id === 'hunter').length, bx = this.room.bossX * TILE + 16;
       clearMap('ash_hunt'); G.sys.flags.gale_men = men; if (men) G.sys.flags.first_kill = true;
       this.npc = { look: NPC_LOOK.gale, scale: 1.12, px: bx, alt: 0, dir: 1, pose: 'crouch', weapon: 'spear' };
-      Scenes.push(new MessageScene(STORY.galeAfter(men).concat(['獵場的燈亮了。留在這裡的怪物，會比之前強一些。\n鐵柵鎮的獵人，不會再對你放箭了。', '往北走就是【穀倉燈台】。\n——第三章的後續還在製作中，敬請期待——']), () => { this.npc = null; Save.auto(); }));
+      Scenes.push(new MessageScene(STORY.galeAfter(men).concat(['獵場的燈亮了。留在這裡的怪物，會比之前強一些。\n鐵柵鎮的獵人，不會再對你放箭了。', '新地圖【穀倉燈台】開放了！']), () => { this.npc = null; Save.auto(); }));
+    } else if (boss === 'sain') {
+      // 穀倉燈台的頭目（人類）：他死了。說出真相一。燈還是暗的，要自己走到燈前面把它點起來（relight）
+      G.sys.flags.first_kill = true;
+      Scenes.push(new MessageScene(STORY.sainAfter().concat(['豐穰之燈還是暗的。\n走到燈的前面，按 Z 把它點起來。']), () => { G.sys.flags.truth1 = true; Save.auto(); }));
     }
     Save.auto();
+  }
+  // 豐穰之燈：打倒賽恩以後、重新點亮以前。這一步不能跳過：不點，就離不開頂樓
+  relightHere() { return this.room.boss === 'sain' && !!G.sys.flags.boss_sain && !G.sys.flags.star_ash; }
+  nearRelight() { return this.relightHere() && Math.abs(this.p.px - (LAMP_TILE * TILE + 16)) < 84; }
+  relight() {
+    const world = this.map.world, pct = worthPct(world), bonus = glowReward(pct), f = G.sys.flags;
+    this.busy = 70; SE.tone(196, 0.9, 'sine', 0.07, 300); SE.heal();
+    f.star_ash = true; f.truth1 = true; clearMap('ash_granary'); G.sys.priv.harvest = true; G.sys.rank++; (G.sys.glow || (G.sys.glow = {}))[world] = pct; G.gold += bonus;
+    Scenes.push(new MessageScene(STORY.relit(pct, bonus).concat(['獲得星燈【豐穰之燈】！\n・手記裡每一種怪物，都多了一行「生前」'], STORY.badge(), STORY.relitEnd()), () => Save.auto()));
   }
 
   // ───────── 據點 ─────────
@@ -397,7 +414,7 @@ class FieldScene {
     // 互動提示
     let hint = null;
     if (hub) { const o = this.nearObj(); if (o) hint = o.hint; }
-    else { if (this.stairUp()) hint = 'Z：上樓'; if (this.stairDown()) hint = (hint ? hint + '　' : '') + '↓：下樓'; if ((this.room.chest && !G.sys.chests[this.room.chest] && this.nearChest()) || (this.chestSym && Math.abs(p.px - this.chestSym.px) < 44)) hint = 'Z：打開寶箱'; if (this.shop && Math.abs(p.px - this.shop.px) < 56) hint = this.shop.kind === 'street' ? 'Z：逛燈油街' : 'Z：添燈油'; if (this.pageHere() && Math.abs(p.px - (14 * TILE + 16)) < 44) hint = 'Z：撿起來'; if (this.nearVine()) hint = G.sys.priv.fire ? 'Z：用分火燒掉' : 'Z：調查'; }
+    else { if (this.stairUp()) hint = 'Z：上樓'; if (this.stairDown()) hint = (hint ? hint + '　' : '') + '↓：下樓'; if ((this.room.chest && !G.sys.chests[this.room.chest] && this.nearChest()) || (this.chestSym && Math.abs(p.px - this.chestSym.px) < 44)) hint = 'Z：打開寶箱'; if (this.shop && Math.abs(p.px - this.shop.px) < 56) hint = this.shop.kind === 'street' ? 'Z：逛燈油街' : 'Z：添燈油'; if (this.pageHere() && Math.abs(p.px - (14 * TILE + 16)) < 44) hint = 'Z：撿起來'; if (this.nearVine()) hint = G.sys.priv.fire ? 'Z：用分火燒掉' : 'Z：調查'; if (this.nearRelight()) hint = 'Z：點燈'; }
     if (hint) { ctx.font = 'bold 12px ' + FONT; const w = ctx.measureText(hint).width + 20; rr(ctx, px - w / 2, sy(p.alt) - 82, w, 20, 10); ctx.fillStyle = 'rgba(28,34,66,0.9)'; ctx.fill(); text(ctx, hint, px, sy(p.alt) - 72, { size: 12, bold: true, align: 'center', color: COL.gold }); }
     for (const q of this.pops) { ctx.globalAlpha = q.t < 44 ? 1 : 1 - (q.t - 44) / 16; text(ctx, q.s, q.px - cam, sy(q.alt) - q.t * 0.6, { size: 13, bold: true, align: 'center', color: q.color, outline: COL.ink, ow: 3 }); ctx.globalAlpha = 1; }
     // 燈油少的時候，跑地圖也會跟著暗下來（以隊長為中心留一圈光）
@@ -433,7 +450,7 @@ class FieldScene {
       const w = WORLDS[this.map.world]; panel(ctx, 8, 398, 196, 74);
       text(ctx, w.name, 22, 416, { size: 15, bold: true, color: COL.coral }); text(ctx, `敵 Rank ${mapRank(this.mapId) + 1}`, 192, 416, { size: 11, align: 'right', color: COL.dim });
       text(ctx, '燈輝', 22, 438, { size: 11, color: COL.gold }); gauge(ctx, 54, 433, 96, 9, G.sys.worth[this.map.world] / 999, COL.gold); text(ctx, worthPct(this.map.world) + '%', 192, 438, { size: 12, align: 'right', bold: true });
-      text(ctx, `掌燈人 ${w.keeper}`, 22, 458, { size: 11, color: COL.dim }); { const kb = w.boss, beat = kb && G.sys.flags['boss_' + kb], lv = keeperLevel(this.map.world); text(ctx, !kb ? (w.where != null ? w.where : '在塔裡') : beat ? '已擊敗' : KEEPER.names[lv], 192, 458, { size: 12, align: 'right', bold: true, color: !kb ? COL.dim : beat ? '#ffb0a0' : KEEPER.col[lv] }); }
+      text(ctx, w.bossLabel && w.boss && G.sys.flags[w.bossSeen] ? `${w.bossLabel} ${ENEMIES[w.boss].name}` : `掌燈人 ${w.keeper}`, 22, 458, { size: 11, color: COL.dim }); { const kb = w.boss && (!w.bossSeen || G.sys.flags[w.bossSeen]) ? w.boss : null, beat = kb && G.sys.flags['boss_' + kb], lv = keeperLevel(this.map.world); text(ctx, !kb ? (w.where != null ? w.where : '在塔裡') : beat ? '已擊敗' : KEEPER.names[lv], 192, 458, { size: 12, align: 'right', bold: true, color: !kb ? COL.dim : beat ? '#ffb0a0' : KEEPER.col[lv] }); }
       // 小地圖
       const m = this.map, cw = 34, ch = 21, mw = m.cols * cw + 20, mh = m.rows * ch + 34, mx = W - mw - 8, my = H - mh - 8; panel(ctx, mx, my, mw, mh);
       text(ctx, m.name, mx + 12, my + 14, { size: 11, bold: true, color: COL.gold }); text(ctx, exploreRate(this.mapId) + '%', mx + mw - 10, my + 14, { size: 10, align: 'right', color: COL.dim });

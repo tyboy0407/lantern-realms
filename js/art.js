@@ -41,6 +41,7 @@ function drawChibi(ctx, x, y, L, o) {
   if (wpn === 'bow') { ctx.strokeStyle = '#8a6a44'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(4, 0, 11, -1.2, 1.2); ctx.stroke(); ctx.strokeStyle = '#f4f0e6'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(8, -10); ctx.lineTo(8, 10); ctx.stroke(); }
   if (wpn === 'xbow') { ctx.fillStyle = '#6a5236'; ctx.fillRect(0, -1.5, 19, 3); ctx.strokeStyle = '#8a8f98'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(11, 0, 9, -1.25, 1.25); ctx.stroke(); ctx.strokeStyle = '#d8d8d0'; ctx.lineWidth = 0.7; ctx.beginPath(); ctx.moveTo(14, -8.5); ctx.lineTo(14, 8.5); ctx.stroke(); }
   if (wpn === 'spear') { ctx.fillStyle = '#6a5236'; ctx.fillRect(-14, -1.2, 44, 2.4); ctx.fillStyle = '#c8ccd4'; ctx.beginPath(); ctx.moveTo(29, -3.4); ctx.lineTo(40, 0); ctx.lineTo(29, 3.4); ctx.fill(); ctx.fillStyle = '#a8442e'; ctx.fillRect(25, -2, 4, 4); }
+  if (wpn === 'snuff') { ctx.fillStyle = '#7a6244'; ctx.fillRect(-12, -1.1, 42, 2.2); ctx.fillStyle = '#b89a4a'; ctx.beginPath(); ctx.moveTo(28, -1.6); ctx.lineTo(37, -5.5); ctx.lineTo(37, 5.5); ctx.lineTo(28, 1.6); ctx.fill(); ctx.fillStyle = '#8a7030'; ctx.fillRect(36, -5.5, 1.6, 11); }      // 熄燈派的長柄滅燭罩
   if (wpn === 'lamp') { ctx.fillStyle = '#6b5a3a'; ctx.fillRect(-2, -1, 20, 2.5); ell(ctx, 20, 5, 6, 7, 'rgba(255,214,120,0.9)'); ell(ctx, 20, 5, 11, 12, 'rgba(255,214,120,0.25)'); }
   ctx.fillStyle = L.skin; ell(ctx, 2, 0, 3, 3, L.skin);
   ctx.restore();
@@ -242,6 +243,18 @@ function drawEnemy(ctx, kind, x, y, o) {
   if (o.alpha != null) ctx.globalAlpha = o.alpha;
   if (o.flash) ctx.filter = 'brightness(2.4)';
   const bob = Math.sin(t * 0.12) * 2;
+  // 綁著緞帶的燈蛾（暫代圖）：就是一般的燈蛾，小一點，觸角上多一條天藍色的緞帶
+  if (kind === 'ribbonmoth' && !Art.enemyFrame('ribbonmoth')) {
+    ctx.restore(); drawEnemy(ctx, 'moth', x, y, Object.assign({}, o, { scale: s * 0.86 }));
+    const m = ENEMY_SPR.moth, art = m && Art.enemyFrame('moth'), P = o.pose, act = P === 'windup' || P === 'dash' || P === 'spin' || P === 'attack' || P === 'attack2', k = s * 0.86;
+    let rx = 0, ry = art ? -(m.lift + m.h * 0.86) + Math.sin(t * 0.12) * m.bob : -30 + Math.sin(t * 0.12) * 2;
+    if (art && m.flutter && !act) { rx += (Math.sin(t * 0.07) + Math.sin(t * 0.19 + 1) * 0.5) * m.flutter; ry += Math.cos(t * 0.11) * m.flutter * 0.7; }
+    ctx.save(); ctx.translate(x, y); ctx.scale(face * k, k); if (o.alpha != null) ctx.globalAlpha = o.alpha; ctx.translate(rx + (art ? 9 : 4), ry);
+    const sw = Math.sin(t * 0.09) * 2.2; ctx.strokeStyle = '#6fc4f0'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(-9 - sw, 4, -13 - sw, 15); ctx.moveTo(0, 0); ctx.quadraticCurveTo(-12 - sw, -3, -19 - sw * 1.3, 5); ctx.stroke();
+    ell(ctx, -3, -2.5, 3.4, 2.6, '#9adcf8'); ell(ctx, 3, -2.5, 3.4, 2.6, '#9adcf8'); ell(ctx, 0, -1.5, 2, 2, '#6fc4f0');
+    ctx.restore(); return;
+  }
   if (drawEnemyArt(ctx, kind, t, o)) { ctx.restore(); return; }      // 有美術圖的雜魚用圖
   switch (kind) {
     case 'blob': {
@@ -301,6 +314,13 @@ function drawEnemy(ctx, kind, x, y, o) {
       ctx.fillStyle = '#8a7a52'; ctx.beginPath(); ctx.moveTo(-13, -36 + sw); ctx.lineTo(3, -50 + sw); ctx.lineTo(19, -35 + sw); ctx.closePath(); ctx.fill();
       ell(ctx, 6, -30 + sw, 2.8, 3.2, '#ffe9a8'); ell(ctx, 6.7, -30 + sw, 1.1, 1.6, '#1c2242');
       ctx.strokeStyle = '#33435a'; ctx.lineWidth = 4; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(9, -24 + sw); ctx.lineTo(16, -9 + sw * 2); ctx.stroke(); ell(ctx, 16, -8 + sw * 2, 2.6, 2.6, '#9fb0c4');
+      break;
+    }
+    case 'snuffer': case 'sain': {   // 熄燈派（暫代圖）：灰藍斗篷，臉看得一清二楚。腰上掛著一盞蓋著銅蓋、沒有點的燈
+      const sn = kind === 'sain', P = o.pose, hit = Math.abs(o.kb || 0) > 2;
+      const pose = o.lie === 'down' ? 'down' : P === 'attack' || P === 'attack2' || P === 'dash' ? 'attack' : P === 'windup' || hit ? 'crouch' : Math.abs(o.mv || 0) > 0.1 ? 'walk' : 'stand';
+      drawChibi(ctx, 0, 0, sn ? NPC_LOOK.sain : NPC_LOOK.snuffer, { pose, frame: sn ? t * 0.6 : t, weapon: o.lie === 'down' ? null : 'snuff', scale: sn ? 1.16 : 1, dir: 1 });
+      if (!o.lie) { const k = sn ? 1.16 : 1; ell(ctx, -7 * k, -11 * k, 3.4, 4.2, 'rgba(44,52,66,0.95)'); ctx.fillStyle = '#b89a4a'; ctx.fillRect(-10.5 * k, -16.5 * k, 7, 2.4); }
       break;
     }
     case 'hunter': case 'gale': {   // 鐵柵鎮的人（暫代圖：直接用小人畫）。lie：被打倒以後躺著（down）或跪著（kneel）
@@ -558,7 +578,7 @@ function drawPage(ctx, x, y, t) {
   ctx.save(); ctx.translate(x, y - 8 + Math.sin(t * 0.08)); ctx.rotate(-0.18); ctx.fillStyle = '#e8e4d8'; ctx.fillRect(-9, -6, 18, 12);
   ctx.strokeStyle = '#8a8478'; ctx.lineWidth = 0.8; for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.moveTo(-6, -3 + i * 3); ctx.lineTo(i === 2 ? 0 : 6, -3 + i * 3); ctx.stroke(); } ctx.restore();
 }
-const ENEMY_H = { hunter: 52, gale: 60, scarecrow: 62, ashrat: 24, millguard: 196, minebug: 34, cultist: 54, deacon: 82, priest: 100, blob: 30, crane: 34, moth: 36, anchor: 40, mist: 38, crab: 26, lucky: 30, netman: 48, cough: 48, geardog: 44, fluecrow: 40, bell: 116, lampgran: 104, boiler: 134, vela: 84 };
+const ENEMY_H = { snuffer: 52, sain: 60, ribbonmoth: 40, hunter: 52, gale: 60, scarecrow: 62, ashrat: 24, millguard: 196, minebug: 34, cultist: 54, deacon: 82, priest: 100, blob: 30, crane: 34, moth: 36, anchor: 40, mist: 38, crab: 26, lucky: 30, netman: 48, cough: 48, geardog: 44, fluecrow: 40, bell: 116, lampgran: 104, boiler: 134, vela: 84 };
 // 區域燈（街燈）。lit = 已經點亮
 // 鐵柵獵場的藤蔓後面：燒完的火堆，和倒在旁邊的歸暗派傳教者。背上是鐵柵鎮的弩箭，胸口是灰穗原的草叉
 function drawPreacher(ctx, x, y) {
@@ -894,6 +914,36 @@ function drawBackdrop(ctx, theme, camX, seed) {
       ell(ctx, lx, ly, 76, 80, 'rgba(255,236,170,0.55)'); ell(ctx, lx, ly, 60, 72, '#ffe9b0'); ell(ctx, lx, ly + 6, 30, 46 * pul, '#fffbe8');
       ctx.strokeStyle = '#3a2618'; ctx.lineWidth = 5; [-44, 0, 44].forEach(dx => { ctx.beginPath(); ctx.moveTo(lx + dx, 72); ctx.quadraticCurveTo(lx + dx * 1.5, ly, lx + dx, 224); ctx.stroke(); }); ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(lx, ly, 62, 12, 0, 0, 7); ctx.stroke(); }
     floorBand(ctx, camX, '#b08c62', '#8e6e4c', '#4a3424', 40);
+  } else if (theme === 'granary' || theme === 'gtop') {
+    // 灰穗原・穀倉燈台：巨大穀倉的裡面。豐穰之燈被熄掉了，所以是暗的、很安靜；重新點亮以後（star_ash）整間變暖。
+    // gtop 是頂樓：房間最右邊站著豐穰之燈
+    const lit = typeof G !== 'undefined' && G && G.sys.flags.star_ash, top = theme === 'gtop', f = Game.frame;
+    const g = ctx.createLinearGradient(0, 0, 0, 284); if (lit) { g.addColorStop(0, '#4a3a26'); g.addColorStop(1, '#8a6c40'); } else { g.addColorStop(0, '#1a1c24'); g.addColorStop(1, '#3a3630'); } ctx.fillStyle = g; ctx.fillRect(0, 0, W, 284);
+    // 木板牆：板縫裡透進來的夜色
+    ctx.strokeStyle = lit ? 'rgba(40,26,14,0.35)' : 'rgba(10,10,14,0.4)'; ctx.lineWidth = 1; for (let i = -1; i < 30; i++) { const x0 = i * 26 - (camX * 0.6) % 26; ctx.beginPath(); ctx.moveTo(x0, 0); ctx.lineTo(x0, 284); ctx.stroke(); }
+    for (let i = 0; i < 9; i++) { const x0 = ((i * 113 + R() * 60 - camX * 0.6) % 760 + 760) % 760 - 60, y0 = 30 + R() * 150, h0 = 30 + R() * 50; ctx.fillStyle = 'rgba(96,116,150,0.5)'; ctx.fillRect(x0, y0, 2, h0); }
+    // 後面的穀箱：幾乎是空的，只剩箱底一點麥子
+    for (let i = -1; i < 5; i++) { const bx = i * 230 + 40 - (camX * 0.7) % 230; ctx.fillStyle = lit ? '#6a5030' : '#2c2a28'; ctx.fillRect(bx, 176, 150, 108); ctx.fillStyle = lit ? '#3c2c18' : '#17171a'; ctx.fillRect(bx + 8, 184, 134, 100); ctx.fillStyle = lit ? '#d9bc6a' : '#6e684e'; ctx.beginPath(); ctx.moveTo(bx + 8, 284); ctx.quadraticCurveTo(bx + 60, 262, bx + 142, 278); ctx.lineTo(bx + 142, 284); ctx.fill();
+      ctx.strokeStyle = lit ? '#4a3620' : '#1e1e22'; ctx.lineWidth = 2; ctx.strokeRect(bx, 176, 150, 108); ctx.beginPath(); ctx.moveTo(bx, 212); ctx.lineTo(bx + 150, 212); ctx.moveTo(bx, 248); ctx.lineTo(bx + 150, 248); ctx.stroke(); }
+    // 大柱子和橫樑，樑上倒吊著一排麥捆
+    ctx.fillStyle = lit ? '#5a4226' : '#24221f'; ctx.fillRect(0, 46, W, 12); ctx.fillRect(0, 118, W, 7);
+    for (let i = -1; i < 4; i++) { const px0 = i * 300 + 130 - (camX * 0.85) % 300; ctx.fillStyle = lit ? '#4e3a22' : '#1e1c1a'; ctx.fillRect(px0 - 11, 0, 22, 284); ctx.fillStyle = lit ? '#6a5030' : '#2a2824'; ctx.fillRect(px0 - 11, 0, 5, 284);
+      ctx.strokeStyle = lit ? '#4e3a22' : '#1e1c1a'; ctx.lineWidth = 7; ctx.beginPath(); ctx.moveTo(px0, 100); ctx.lineTo(px0 + 44, 56); ctx.moveTo(px0, 100); ctx.lineTo(px0 - 44, 56); ctx.stroke(); }
+    for (let i = -1; i < 14; i++) { const sx = i * 62 + 20 - (camX * 0.85) % 62, sw = Math.sin(f * 0.012 + i) * 1.2, sh = 22 + (i * 37 % 11); ctx.strokeStyle = lit ? '#3a2a18' : '#151517'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(sx, 58); ctx.lineTo(sx + sw, 68); ctx.stroke();
+      ctx.fillStyle = lit ? '#e0c070' : '#6a6450'; ctx.beginPath(); ctx.moveTo(sx + sw - 3, 68); ctx.lineTo(sx + sw + 3, 68); ctx.lineTo(sx + sw * 2 + 9, 68 + sh); ctx.lineTo(sx + sw * 2 - 9, 68 + sh); ctx.fill(); ctx.fillStyle = lit ? '#8a6c3a' : '#3a382e'; ctx.fillRect(sx + sw - 4, 74, 8, 2.5); }
+    // 靠牆的梯子
+    for (let i = 0; i < 3; i++) { const lx0 = i * 420 + 290 - camX * 0.85; ctx.strokeStyle = lit ? '#7a5c34' : '#2e2c28'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(lx0, 284); ctx.lineTo(lx0 + 22, 124); ctx.moveTo(lx0 + 20, 284); ctx.lineTo(lx0 + 42, 124); ctx.stroke(); ctx.lineWidth = 2; for (let r2 = 0; r2 < 8; r2++) { const yy = 270 - r2 * 19, dx = (284 - yy) * 22 / 160; ctx.beginPath(); ctx.moveTo(lx0 + dx, yy); ctx.lineTo(lx0 + 20 + dx, yy); ctx.stroke(); } }
+    if (top) {
+      // 豐穰之燈：木桶一樣的底座，麥粒形的玻璃罩，黃銅箍。熄掉的時候玻璃是清的、暗的，沒有煙，也沒有壞
+      const lx = LAMP_TILE * TILE + 46 - camX, ly = 150, pul = 0.92 + 0.08 * Math.sin(f * 0.05);
+      if (lit) { const hg = ctx.createRadialGradient(lx, ly, 20, lx, ly, 460); hg.addColorStop(0, `rgba(255,236,170,${0.7 * pul})`); hg.addColorStop(0.35, 'rgba(255,206,110,0.26)'); hg.addColorStop(1, 'rgba(255,200,110,0)'); ctx.fillStyle = hg; ctx.fillRect(0, 0, W, 300); }
+      ctx.fillStyle = lit ? '#7a5a30' : '#2e2a26'; ctx.beginPath(); ctx.moveTo(lx - 62, 284); ctx.lineTo(lx - 52, 226); ctx.lineTo(lx + 52, 226); ctx.lineTo(lx + 62, 284); ctx.fill(); ctx.fillStyle = lit ? '#4a4a50' : '#1c1c20'; ctx.fillRect(lx - 60, 240, 120, 5); ctx.fillRect(lx - 62, 266, 124, 5);
+      ell(ctx, lx, ly, 56, 82, lit ? '#ffe9b0' : 'rgba(54,62,76,0.92)'); if (lit) { ell(ctx, lx, ly, 70, 92, 'rgba(255,236,170,0.4)'); ell(ctx, lx, ly + 8, 22, 46 * pul, '#fffbe8'); } else { ell(ctx, lx - 16, ly - 26, 10, 26, 'rgba(150,166,190,0.16)'); ctx.fillStyle = '#17171a'; ctx.fillRect(lx - 2, ly + 30, 4, 44); }
+      ctx.strokeStyle = lit ? '#9a7a30' : '#5c5034'; ctx.lineWidth = 4; [-38, 0, 38].forEach(dx => { ctx.beginPath(); ctx.moveTo(lx + dx * 0.4, 66); ctx.quadraticCurveTo(lx + dx * 1.6, ly, lx + dx * 0.5, 230); ctx.stroke(); }); ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(lx, ly, 57, 10, 0, 0, 7); ctx.stroke();
+      ctx.fillStyle = lit ? '#9a7a30' : '#5c5034'; ctx.beginPath(); ctx.moveTo(lx - 30, 70); ctx.lineTo(lx, 40); ctx.lineTo(lx + 30, 70); ctx.fill(); ctx.fillRect(lx - 46, 222, 92, 8);
+    } else if (lit) { const hg = ctx.createLinearGradient(0, 0, 0, 200); hg.addColorStop(0, 'rgba(255,220,140,0.22)'); hg.addColorStop(1, 'rgba(255,220,140,0)'); ctx.fillStyle = hg; ctx.fillRect(0, 0, W, 200); }
+    if (!lit) { ctx.fillStyle = 'rgba(16,20,34,0.22)'; ctx.fillRect(0, 0, W, 284); }
+    if (lit) floorBand(ctx, camX, '#b89868', '#8e7248', '#553f26', 72); else floorBand(ctx, camX, '#6e6658', '#4c463c', '#2c2824', 72);
   } else if (theme === 'tower') {
     const g = ctx.createLinearGradient(0, 0, 0, 284); g.addColorStop(0, '#2c2442'); g.addColorStop(1, '#5a4672'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, 284);
     ctx.strokeStyle = 'rgba(20,14,36,0.35)'; ctx.lineWidth = 1; for (let r = 0; r < 12; r++) { const yy = r * 24; ctx.beginPath(); ctx.moveTo(0, yy); ctx.lineTo(W, yy); ctx.stroke(); for (let c = -1; c < 12; c++) { const xx = c * 64 + (r % 2) * 32 - (camX * 0.8) % 64; ctx.beginPath(); ctx.moveTo(xx, yy); ctx.lineTo(xx, yy + 24); ctx.stroke(); } }
@@ -921,7 +971,7 @@ function floorBand(ctx, camX, c1, c2, c3, plank) {
 }
 // 高起的地面（木箱/石台）。g = 30 格高度陣列
 function drawBlocks(ctx, g, camX, theme) {
-  const pal = { tower: ['#a69cc0', '#6f6788', '#4c4660'], alley: ['#b8684e', '#5d5378', '#3a3254'], coal: ['#8a7f70', '#5a5048', '#36302c'], ash: ['#c9a860', '#9a7e44', '#6a5630'], hunt: ['#8e8478', '#655c52', '#423a34'], mine: ['#6a6268', '#46414a', '#2a2630'], coalst: ['#a08468', '#6a5646', '#3a302a'], ctower: ['#b08a60', '#7a5a40', '#4a3424'], ctop: ['#b08a60', '#7a5a40', '#4a3424'] }[theme] || ['#d0a878', '#a07850', '#6e5038'], top = pal[0], side = pal[1], line = pal[2];
+  const pal = { tower: ['#a69cc0', '#6f6788', '#4c4660'], alley: ['#b8684e', '#5d5378', '#3a3254'], coal: ['#8a7f70', '#5a5048', '#36302c'], ash: ['#c9a860', '#9a7e44', '#6a5630'], hunt: ['#8e8478', '#655c52', '#423a34'], granary: ['#a08a62', '#6e5a3c', '#443624'], gtop: ['#a08a62', '#6e5a3c', '#443624'], mine: ['#6a6268', '#46414a', '#2a2630'], coalst: ['#a08468', '#6a5646', '#3a302a'], ctower: ['#b08a60', '#7a5a40', '#4a3424'], ctop: ['#b08a60', '#7a5a40', '#4a3424'] }[theme] || ['#d0a878', '#a07850', '#6e5038'], top = pal[0], side = pal[1], line = pal[2];
   for (let i = 0; i < g.length; i++) {
     const h = g[i]; if (!h) continue; const x = i * TILE - camX; if (x < -TILE || x > W) continue;
     ctx.fillStyle = side; ctx.fillRect(x, GROUND_Y - h, TILE, h + 10);
@@ -949,6 +999,10 @@ function drawManaOrb(ctx, x, y, mana, plus, o) {
     const sw = Math.sin(f * 0.07) * 2; ctx.strokeStyle = '#6fc4f0'; ctx.lineWidth = 3.4; ctx.lineCap = 'round';
     ctx.beginPath(); ctx.moveTo(x + 8, y - 33); ctx.quadraticCurveTo(x + 20 + sw, y - 30, x + 23 + sw, y - 16); ctx.moveTo(x + 8, y - 33); ctx.quadraticCurveTo(x + 24 + sw, y - 38, x + 31 + sw * 1.4, y - 28); ctx.stroke();
     ell(ctx, x + 8, y - 33, 3.2, 3.2, '#9adcf8');
+    if (G.sys.flags.ribbon2) {      // 第二條緞帶：並在一起
+      const s2 = Math.sin(f * 0.07 + 0.9) * 2; ctx.beginPath(); ctx.moveTo(x + 6, y - 31); ctx.quadraticCurveTo(x + 15 + s2, y - 25, x + 17 + s2, y - 11); ctx.moveTo(x + 6, y - 31); ctx.quadraticCurveTo(x + 22 + s2, y - 31, x + 28 + s2 * 1.4, y - 20); ctx.stroke();
+      ell(ctx, x + 6, y - 31, 3, 3, '#9adcf8');
+    }
   }
   text(ctx, String(mana), x, y + 13, { size: 16, align: 'center', bold: true, outline: COL.navy, ow: 4 });
   if (plus) { rr(ctx, x - 16, y + 22, 32, 13, 6); ctx.fillStyle = COL.gold; ctx.fill(); text(ctx, (plus > 0 ? '+' : '−') + Math.abs(plus), x, y + 28.5, { size: 10, align: 'center', bold: true, color: COL.navy }); }

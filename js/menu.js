@@ -91,7 +91,7 @@ class MapSelectScene {
     if (Input.press('ok')) { SE.ok(); const id = this.list[this.i], m = MAPS[id]; recoverAll(); if (!m.hub) { G.sys.mana = Math.min(MAX_MANA, m.manaBase + rnd(9)); G.sys.world = m.world; } Scenes.stack = [Field]; Field.mapId = null; Field.loadRoom(id, m.entrance, m.hub ? 20 : 26, -1); }
   }
   draw(ctx) {
-    const many = this.worlds.length > 1, wid = this.world, w = WORLDS[wid], kb = w.boss;
+    const many = this.worlds.length > 1, wid = this.world, w = WORLDS[wid], kb = w.boss && (!w.bossSeen || G.sys.flags[w.bossSeen]) ? w.boss : null, kl = w.bossLabel || '掌燈人';      // bossSeen：見到那個人以前，不顯示他的強弱
     dim(ctx); helpBar(ctx, (many ? '←→ 切換燈境。' : '選擇目的地。') + '出發時全員回復，燈油也會重新添到該地圖的起始量。');
     panel(ctx, 14, 48, 612, 92);
     text(ctx, (many ? '◀ ' : '') + w.name + (many ? ' ▶' : ''), 36, 76, { size: 24, bold: true, color: w.color || COL.coral }); text(ctx, `掌燈人：${w.keeper}　星燈：${w.lantern}`, 36, 108, { size: 12, color: COL.dim });
@@ -99,8 +99,8 @@ class MapSelectScene {
     text(ctx, '燈輝（世界的價值）', 300, 70, { size: 11, color: COL.gold }); gauge(ctx, 300, 82, 200, 10, G.sys.worth[wid] / 999, COL.gold); text(ctx, worthPct(wid) + '%', 610, 86, { size: 18, bold: true, align: 'right' });
     ctx.fillStyle = COL.navy; [25, 50, 75].forEach(p => ctx.fillRect(300 + p * 2 - 1, 80, 2, 14));          // 四段的分界
     if (kb) {
-      const lv = keeperLevel(wid), done = G.sys.flags['boss_' + kb]; text(ctx, done ? '掌燈人已擊敗' : '掌燈人：', 300, 114, { size: 13, color: '#ffb0a0' }); if (!done) { text(ctx, KEEPER.names[lv], 358, 114, { size: 14, bold: true, color: KEEPER.col[lv] }); text(ctx, lv ? `再擊退 ${Math.ceil((G.sys.worth[wid] - KEEPER.min[lv] * 10 + 1) / 20)} 隻會變弱` : '已經是最弱', 400, 114, { size: 11, color: COL.dim }); }
-      text(ctx, done ? `點亮時的燈輝 ${G.sys.glow && G.sys.glow[wid] != null ? G.sys.glow[wid] : '—'}%` : '燈輝越低，掌燈人越弱；但點亮時港口也越暗、星屑越少', 610, 130, { size: 10, align: 'right', color: COL.dim });
+      const lv = keeperLevel(wid), done = G.sys.flags['boss_' + kb]; text(ctx, done ? (w.bossLabel ? (G.sys.flags.star_ash ? '燈已經重新點亮' : '燈還沒有點亮') : '掌燈人已擊敗') : kl + '：', 300, 114, { size: 13, color: '#ffb0a0' }); if (!done) { const kx = 300 + (kl.length + 1) * 13 + 6; text(ctx, KEEPER.names[lv], kx, 114, { size: 14, bold: true, color: KEEPER.col[lv] }); text(ctx, lv ? `再擊退 ${Math.ceil((G.sys.worth[wid] - KEEPER.min[lv] * 10 + 1) / 20)} 隻會變弱` : '已經是最弱', kx + 42, 114, { size: 11, color: COL.dim }); }
+      text(ctx, done ? `點亮時的燈輝 ${G.sys.glow && G.sys.glow[wid] != null ? G.sys.glow[wid] : '—'}%` : w.bossLabel ? `燈輝越低，${ENEMIES[kb].name}越弱；但點亮時這裡也越暗、星屑越少` : '燈輝越低，掌燈人越弱；但點亮時港口也越暗、星屑越少', 610, 130, { size: 10, align: 'right', color: COL.dim });
     } else { text(ctx, w.note || '', 300, 114, { size: 13, color: '#ffb0a0' }); text(ctx, '打倒的怪物越多，這一帶的燈輝越低', 610, 130, { size: 10, align: 'right', color: COL.dim }); }
     panel(ctx, 14, 150, 300, 200);
     drawList(ctx, 36, 164, 264, this.list.map(id => { const m = MAPS[id]; return { label: (G.sys.cleared[id] ? '✓ ' : '　') + m.name, right: m.hub ? '據點' : `敵Rank ${mapRank(id) + 1}` }; }), this.i, { rh: 28, size: 16 });
@@ -178,7 +178,7 @@ class GemScene {
     const cur = this.mode === 'stock' ? st[this.ki] : a.gems[this.si]; helpBar(ctx, cur ? GEMS[cur].desc : (this.mode === 'stock' ? '把這一格清空' : '空格。按 Z 從庫存選擇晶石'));
   }
 }
-function wrapText(ctx, s, x, y, w, lh, size) { ctx.font = (size || 13) + 'px ' + FONT; let line = '', yy = y; for (const ch of s) { if (ctx.measureText(line + ch).width > w) { text(ctx, line, x, yy, { size }); line = ch; yy += lh; } else line += ch; } if (line) text(ctx, line, x, yy, { size }); return yy; }
+function wrapText(ctx, s, x, y, w, lh, size, color) { ctx.font = (size || 13) + 'px ' + FONT; const o = color ? { size, color } : { size }; let line = '', yy = y; for (const ch of s) { if (ctx.measureText(line + ch).width > w) { text(ctx, line, x, yy, o); line = ch; yy += lh; } else line += ch; } if (line) text(ctx, line, x, yy, o); return yy; }
 
 class ItemScene {
   constructor() { this.overlay = true; this.tab = 0; this.i = 0; this.pick = -1; this.msg = ''; }
@@ -375,6 +375,8 @@ class JournalScene {
     text(ctx, ok ? (e.name || ENEMIES[e.id].name) : '？？？', 258, 96, { size: 20, bold: true, color: '#fff3c4' });
     if (!ok) { text(ctx, '還沒有遇過。', 258, 136, { size: 14, color: COL.dim }); return; }
     let y = 132; for (const para of (typeof e.text === 'function' ? e.text() : e.text).split('\n')) y = wrapText(ctx, para, 258, y, 348, 22, 14) + 30;
+    // 生前的痕跡：拿到「豐穰之燈」以後，每一種怪物的那一頁最底下多一行。金色的字，不是諾雅的筆跡
+    if (e.cat === 'foe' && G.sys.priv.harvest && ENEMIES[e.id].past) { const py = Math.min(y + 2, 366); ctx.fillStyle = 'rgba(244,197,66,0.35)'; ctx.fillRect(258, py - 16, 348, 1); text(ctx, '生前', 258, py, { size: 11, bold: true, color: COL.gold }); wrapText(ctx, ENEMIES[e.id].past, 296, py, 310, 20, 14, '#ffe6a0'); }
     if (e.cat === 'foe') {
       const d = ENEMIES[e.id], el = d.el || {}, seen = (G.sys.elSeen || {})[e.id] || {}, ks = Object.keys(el).filter(k => EL_NAMES[k] && el[k] !== 100 && (G.sys.priv.tide || seen[k]));
       const w = ks.filter(k => el[k] > 100).map(k => EL_NAMES[k]), r = ks.filter(k => el[k] < 100).map(k => EL_NAMES[k]);

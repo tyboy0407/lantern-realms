@@ -50,6 +50,9 @@ function joinParty(id) {
   G.party.push(id); if (typeof Voice !== 'undefined') Voice.preload([id]); return true;
 }
 
+// 夥伴暫時離開隊伍（第三章結尾的阿栗）。她身上的裝備跟著她走；晶石留在庫存裡，隊上的人可以拿去用
+function leaveParty(id) { if (id === G.party[0] || !G.party.includes(id)) return false; G.party = G.party.filter(x => x !== id); return true; }
+
 // 中途加入的夥伴跟上隊伍的成長（緹可在第二章加入時用）。這個遊戲沒有等級，所以照「隊上的人平均長了多少」補：
 // 生命、精神照比例；六能力補一樣多的點數，照她自己的適性分配；熟練度、學會的武技數、裝備的階級也跟上
 function catchUp(id) {

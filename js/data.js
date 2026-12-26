@@ -358,12 +358,53 @@ Object.assign(ENEMIES, {
     drops: [], map: { spd: 0, hit: [96, 200], route: 'wait' }, draw: 'gale' }
 });
 
+// 第三章・穀倉燈台
+Object.assign(SKILLS, {
+  e_cap: { name: '蓋燈', type: 'enemy', magic: true, pow: 60, scope: 'one', combo: 0, ap: 100, damp: 4 },                    // 熄燈派：把你的燈蓋住一下
+  e_pole: { name: '長桿', type: 'enemy', ev: 40, pow: 135, scope: 'one', combo: 1, ap: 100, cn: ['桿', '長桿'] },
+  e_bell: { name: '熄燭罩', type: 'enemy', ev: 40, pow: 150, scope: 'one', combo: 1, ap: 100, cn: ['罩', '熄燭罩'] },
+  e_embers: { name: '餘燼', type: 'enemy', magic: true, pow: 76, scope: 'all', combo: 0, ap: 150 },
+  e_rest: { name: '安息', type: 'enemy', magic: true, pow: 50, scope: 'one', combo: 0, ap: 100, state: { id: 'sleep', bonus: -15 } },
+  e_circle: { name: '繞著燈飛', type: 'enemy', magic: true, pow: 0, scope: 'one', combo: 0, ap: 100, harmless: true, damp: 3 }       // 緞帶燈蛾：牠不攻擊
+});
+ARMORS.a_a10 = { name: '銅燈蓋', slot: 'acc', def: [5, 9], rank: 3, resist: { sleep: 70 }, note: '睡眠耐性+70' };
+RECIPES.a_a10 = { kind: 'armor', mats: ['ore', 'oil'] };
+Object.assign(ENEMIES, {
+  // 熄燈派的成員：人，被打倒就是死了。不蒙面，表情平靜
+  snuffer: { name: '熄燈派成員', hp: 210, weapon: 37, armor: [22, 28], stats: E_STATS({ str: 19, dex: 21, agi: 20, mag: 22, vit: 18 }), el: {}, skills: [['e_pole', 40], ['e_cap', 30]], rates: { attack: 30 }, ap: 100, coef: 0, power: 116,
+    light: 'still', human: 1, mortal: 1, until: 'star_ash',      // 燈重新點亮以後，他們就不在了
+    drops: [], map: { spd: 0, hit: [32, 48], route: 'wait' }, draw: 'snuffer' },
+  // 熄燈派在灰穗原帶頭的人。boss 3：強弱跟著灰穗原的燈輝走（和薇菈一樣）。
+  // （自動戰鬥、燈輝全滿時：會挑燈把亮度撐在微光 90% 勝、約 7 回合；完全不挑燈 35%）
+  // hush：每回合結束，安靜地把你的燈壓低 drop。沒有煙、沒有聲音，要靠挑燈和燈油瓶把亮度撐住。
+  //   dark：你的燈在各個亮度時，他多出來的行動力；veil：你的燈在各個亮度時，打在他身上的傷害剩幾成（暗了就看不清他）
+  // talk：生命掉到那個比例以下時說的話
+  sain: { name: '賽恩', hp: 1000, weapon: 54, armor: [32, 34], stats: E_STATS({ str: 23, dex: 23, agi: 20, vit: 22, mag: 25, luk: 22 }), el: {}, resist: { stun: 85, sleep: 95, poison: 70 },
+    skills: [['e_bell', 38], ['e_embers', 26], ['e_rest', 18]], rates: { attack: 18 }, ap: 200, coef: 0, power: 999, boss: 3, light: 'still', human: 1, mortal: 1, manSize: true,
+    hush: { drop: 4, dark: [0, 0, 150, 300], veil: [100, 100, 55, 25] }, talk: [[0.75, '賽恩「妳點過幾盞燈了。有沒有數過？」'], [0.5, '賽恩「田裡的稻草人，妳看過它們的手嗎。」'], [0.25, '賽恩「……沒關係。妳只是還不知道。」']],
+    drops: [], map: { spd: 0, hit: [96, 200], route: 'wait' }, draw: 'sain' },
+  // 觸角上綁著緞帶的燈蛾。牠不攻擊，只是繞著燈飛。quietWin：打倒牠沒有勝利音樂。loot：結果畫面多列出來的東西
+  ribbonmoth: { name: '燈蛾', hp: 240, weapon: 10, armor: [12, 20], stats: E_STATS({ mag: 18, vit: 10 }), el: { water: 150, fire: 50 }, skills: [['e_circle', 100]], rates: { attack: 0 }, ap: 100, coef: 12, power: 60, light: 'drawn',
+    quietWin: true, loot: '天藍色的緞帶',
+    drops: [], map: { spd: 0, hit: [32, 48], route: 'wait', fly: true }, draw: 'ribbonmoth' }
+});
+
+// 生前的痕跡：拿到「豐穰之燈」以後，手記裡每一種怪物的那一頁多出來的一行。人類敵人沒有這一行
+{ const PAST = {
+  blob: '什麼都不剩的人，只剩一團影子。', crane: '一直摺紙鶴、等船回來的人。', moth: '最後一刻還想回到燈下的人。', anchor: '不肯離開港口的船員。',
+  mist: '在霧裡迷路的旅人。', crab: '背著全部家當逃難的人。', netman: '被自己的漁網纏住的漁夫。', lucky: '（這一行是空白的）',
+  bell: '守棧道的守衛。到最後都沒有離開崗位。', lampgran: '提著燈出門找孫子的老婦人。再也沒有回來。',
+  cough: '外環的工人。', geardog: '工廠的看門人。', fluecrow: '掃煙囪的工人。', minebug: '頭上還戴著礦燈的礦工。', boiler: '到死都在添煤的鍋爐工。',
+  scarecrow: '守著麥田的農夫。', ashrat: '饑荒的時候偷糧的人。', millguard: '被吊在風車上示眾的人。', ribbonmoth: '麥麥。在枯麥田裡撿麥穗的小女孩。'
+}; for (const k in PAST) if (ENEMIES[k]) ENEMIES[k].past = PAST[k]; }
+
 // ───────── 世界與地圖 ─────────
 // boss：這座燈境的掌燈人是哪個敵人（打得到的才寫）。煤鐘城的巴頓在第二章不是敵人
 const WORLDS = {
   harbor: { name: '紙月港', keeper: '薇菈', lantern: '潮汐之燈', maps: ['pier', 'alley', 'tower'], color: '#f0806f', boss: 'vela' },
   coal: { name: '煤鐘城', keeper: '巴頓', lantern: '熔爐之燈', maps: ['coal_outer', 'coal_mine', 'coal_tower'], color: '#e6a04e', note: '公會總部。這裡不是你的燈境。' },
-  ash: { name: '灰穗原', keeper: '還沒見到', where: '', lantern: '豐穰之燈', maps: ['ash_field', 'ash_hunt'], color: '#d9c070', note: '種麥子的小燈境。公會派你來調停獵場的糾紛。' }
+  ash: { name: '灰穗原', keeper: '守燈人', where: '', lantern: '豐穰之燈', maps: ['ash_field', 'ash_hunt', 'ash_granary'], color: '#d9c070', note: '種麥子的小燈境。公會派你來調停獵場的糾紛。',
+    boss: 'sain', bossSeen: 'ev_snuffer_talk', bossLabel: '熄燈的人' }      // bossSeen：見到他以前，畫面上不顯示他的名字和強弱
 };
 function worldOpen(w) { return WORLDS[w].maps.some(mapOpen); }
 // 燈會燒油：戰鬥中每回合結束消耗的燈油。走路不會回復；要補油就找燈油店、回小屋，或用火魔法
@@ -392,7 +433,8 @@ function mapOpen(id) { const m = MAPS[id]; return !m.needFlag || !!G.sys.flags[m
 const LIGHT_TRAIT = {
   drawn: { name: '趨光', color: '#ffd678', spd: [120, 100, 100, 100], dmg: [110, 100, 100, 100], lost: [0, 0, 0, 30] },
   shy: { name: '畏光', color: '#a8b4ff', spd: [100, 100, 100, 100], dmg: [80, 100, 100, 120], snuffW: [2, 1, 1, 1] },
-  immune: { name: '不受光影響', color: '#c8c8e8', noMiss: true }
+  immune: { name: '不受光影響', color: '#c8c8e8', noMiss: true },
+  still: { name: '慣於黑暗', color: '#9fb4c8', noMiss: true, dmg: [88, 100, 120, 140] }      // 熄燈派：暗處不會打空，越暗打得越重
 };
 function lightTrait(d) { return (d && LIGHT_TRAIT[d.light]) || null; }
 // 劇情用的路人外觀
@@ -401,6 +443,8 @@ const NPC_LOOK = {
   maimai: { hair: '#c9a05a', hair2: '#a8823e', style: 'tail', cloth: '#d8c8a0', cloth2: '#6fc4f0', boots: '#6a5236', skin: '#f6dcc0', acc: 'ribbon', eye: '#6a5236' },        // 麥麥：頭上的緞帶是天藍色，整片田裡只有那裡是藍的
   elder: { hair: '#b8b2a6', hair2: '#98928a', style: 'short', cloth: '#6e6444', cloth2: '#c9b46a', boots: '#4a3a2c', skin: '#e2c4a2', acc: 'scarf', eye: '#4a4030' },        // 灰穗原的村長
   farmer: { hair: '#6a5236', hair2: '#4e3c28', style: 'short', cloth: '#857a4e', cloth2: '#d8c8a0', boots: '#4a3a2c', skin: '#e6c8a4', eye: '#3a3028' },                      // 回到田裡的農民
+  snuffer: { hair: '#8a7a68', hair2: '#6a5c4e', style: 'short', cloth: '#7f93a8', cloth2: '#e8dcc0', boots: '#5a5048', skin: '#ecd0b4', eye: '#5a4a3a' },      // 熄燈派：褪色的灰藍斗篷，臉看得一清二楚
+  sain: { hair: '#c9b27a', hair2: '#a8946a', style: 'short', cloth: '#6a7f96', cloth2: '#e8dcc0', boots: '#5a5048', skin: '#d8b48c', eye: '#8ab0c8' },         // 賽恩：以前是種麥子的
   hunter: { hair: '#4a3a30', hair2: '#33281f', style: 'short', cloth: '#5a5e66', cloth2: '#a8442e', boots: '#2e2622', skin: '#e8c8a8', acc: 'scarf', eye: '#4a4a4a' },       // 鐵柵鎮的獵人：鐵灰色的皮衣，鏽紅色的臂章
   gale: { hair: '#6a3a2a', hair2: '#4e2a1e', style: 'short', cloth: '#4a4e58', cloth2: '#a8442e', boots: '#2a2220', skin: '#d8b494', acc: 'scarf', eye: '#5a6a58' },         // 蓋爾：鐵柵鎮獵隊的隊長
   militia: { hair: '#5a4630', hair2: '#42331f', style: 'short', cloth: '#857a4e', cloth2: '#c9b46a', boots: '#4a3a2c', skin: '#e0c09c', acc: 'cap', eye: '#3a3028' },        // 灰穗原守獵場的人
@@ -417,6 +461,7 @@ const NPC_LOOK = {
 const OIL_SHOP = { first: 50, add: 15, cost: 30, cap: 60, bottle: 40 };      // bottle：燈油瓶的售價
 const OIL_STREET = { soup: 20 };       // 煤鐘城的燈油街：添油和燈油瓶照燈油店的價錢，另外可以喝湯（全員回復）
 const WICK_HP = 4;       // 燒芯施法：燈油每缺 1 點，施法者損失最大生命的 4%
+const LAMP_TILE = 26;    // 穀倉燈台頂樓：豐穰之燈在房間的第幾格（最右邊）
 const TRIM_OIL = 6;      // 挑燈：這回合不行動，回合結束時補回的燈油
 const COAL_DEAL = 1.2;   // 第二章章末：公會提高收購價，之後戰鬥拿到的星屑 ×1.2
 const PRESS_OIL = 12;    // 壓燈：這回合不行動，回合結束時壓掉的燈油（只有對手會灌火的戰鬥才有這個指令）
@@ -550,10 +595,31 @@ MAPS.ash_hunt = {
     '0,2': { type: 'boss', boss: 'gale', bossX: 9, lamp: 'boss_gale', lampX: 4, g: [] }                       // 獵場的燈柱。從右邊進來，所以蓋爾和燈柱都在左邊
   }
 };
+// 穀倉燈台：巨大穀倉改成的燈台。進來的時候，豐穰之燈已經被熄燈派安靜地熄掉了，所以很暗。
+// 熄燈派的人也是人，被打倒就是死了。頂樓的賽恩倒下以後，要自己走到燈前面把它點起來（star_ash）
+MAPS.ash_granary = {
+  name: '穀倉燈台', world: 'ash', bgm: 'ash', baseRank: 3, manaBase: 22, burn: 1, cols: 4, rows: 3, bg: 'granary', entrance: '2,2', needFlag: 'boss_gale',
+  enemies: [['snuffer', 40], ['scarecrow', 30], ['ashrat', 30]], matBias: ['thread', 'branch', 'powder', 'oil', 'hide', 'ore'],
+  rooms: {
+    '2,2': { type: 'entrance', event: ['gran_in', 'gran_lit'], g: [[7, 9, 16]] },                             // 村民都躲在一樓
+    '1,2': { g: [[6, 8, 48], [9, 12, 96], [18, 20, 48]] },                                                    // 穀箱
+    '0,2': { stairs: { up: 'L' }, rich: true, g: [[12, 14, 48], [15, 18, 112]] },
+    '0,1': { stairs: { down: 'L' }, g: [[10, 12, 64], [17, 20, 32]] },
+    '1,1': { type: 'event', event: 'snuffer_talk', g: [] },                                                   // 坐在走道上的熄燈派：他不動手
+    '2,1': { stairs: { up: 'R' }, vine: { id: 'ash_granary', tile: 28 }, g: [[9, 11, 48], [12, 14, 16]] },    // 右邊被黑霧藤蔓堵住
+    '3,1': { type: 'treasure', event: 'ledger', chest: 'gran_b', g: [] },                                     // 藤蔓後面：記帳的小房間
+    '2,0': { stairs: { down: 'R' }, g: [[8, 10, 48], [11, 13, 96]] },
+    '1,0': { chest: 'gran_a', g: [[8, 10, 64], [11, 17, 160], [18, 20, 64]] },                                // 吊著麥捆的橫樑：寶箱在上面，要二段跳
+    '3,0': { type: 'boss', boss: 'sain', bossX: 22, bg: 'gtop', g: [] }                                       // 頂樓：豐穰之燈（在房間的最右邊）
+  }
+};
+MAPS.ash_field.rooms['2,0'].event = ['maimai', 'maimai2', 'ribbonmoth', 'maimai3'];      // 重新點亮豐穰之燈以後，那條小路上有一隻燈蛾
 // 經文：共 7 頁（目前有第 1、2、3、4 頁）。撿到後夾進手記，讀完那一頁就會消失
 const SCRIPTURE_PAGES = 7;
 const CHESTS = {
   ash_a: { gold: 520, recipes: ['w_st3', 'a_a3', 'i_sp2'], text: '棚架上的草堆裡，埋著一個上了蠟的木盒！' },
+  gran_a: { gold: 700, recipes: ['w_sw3', 'w_st3', 'i_sp2'], text: '麥捆後面藏著一個鐵皮箱。是掌燈人的備用品。' },
+  gran_b: { gold: 420, recipes: ['a_a10'], text: '抽屜的最底下，有一小包用油紙包好的東西。' },
   hunt_a: { gold: 640, recipes: ['w_bw3', 'a_b3', 'a_a9', 'i_hp2'], text: '瞭望台的木箱裡，是守夜的人留下的東西。' },
   ash_b: { gold: 600, recipes: ['a_a8', 'i_hp2'], text: '空麻袋底下，壓著一捆沒有被咬過的麥稈。' },
   pier_a: { gold: 120, recipes: ['w_sw2', 'w_bw2', 'w_st2', 'a_b2'], text: '找到了一卷防潮的配方紙！' },
@@ -572,6 +638,7 @@ const PRIVS = {
   // 看得見敵人意圖的特權：打倒潮巷的頭目「提燈婆」後得到
   // 探索用的特權：守住熔爐之燈後，巴頓分給諾雅的一點火
   fire: { name: '分火', owner: '巴頓', desc: '熔爐之燈分出來的一點火。可以燒掉擋路的黑霧藤蔓（靠近後按 Z）。' },
+  harvest: { name: '豐穰之燈', owner: '灰穗原', desc: '手記裡每一種怪物，都多了一行「生前」。' },
   sight: { name: '見心之燈', owner: '提燈婆', desc: '看得見敵人接下來的意圖。燈火明亮時看得到招式名，微光時只看得出類型，昏暗以下什麼都看不出來。' }
 };
 const COMBO_WORDS = ['月光下', '乘著海風', '燈火搖曳', '潮聲之中', '星屑飛散', '紙鳶般', '默契十足', '一氣呵成', '目不暇給', '漂亮'];
