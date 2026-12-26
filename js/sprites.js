@@ -12,6 +12,7 @@ const POSE_FALLBACK = { ready: 'stand', dash: 'walk', windup: 'attack', cast: 'a
   wh1: 'crouch', wh2: 'atk3', wh3: 'attack2', wh4: 'atk3', wh5: 'windup', wh6: 'atk3', wh7: 'atk4', wh8: 'ready',
   st1: 'crouch', st2: 'jump', st3: 'cast', st4: 'attack', st5: 'attack', st6: 'crouch', st7: 'atk4', st8: 'ready' };
 // 走路／跑步循環播完一輪要多久（單位和 o.frame 相同；地圖上步行模式的 frame 走得比較慢）
+const LOW_HP_POSE = 0.25;      // 生命剩這個比例以下，待機時改成跪著撐劍（有那張圖的角色才會）
 const CYCLE_LEN = { walk: 17, run: 18 }, IDLE_TICK = 10;      // IDLE_TICK：待機呼吸每一格停幾幀（8 格一輪約 1.3 秒）
 const WALK_OLD = ['walk1', 'stand', 'walk2', 'stand'], WALK_SEQ = ['walkA', 'walkB', 'walkC', 'walkD'];
 const Art = {

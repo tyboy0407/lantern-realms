@@ -49,7 +49,9 @@ CHARS = {
         'walk8': cycle('行走動畫圖.png', WK8), 'run8': cycle('奔跑動畫表.png', RUN8),
         'acts': [act('呼吸連續動作.png', 'id', steady=['id%d' % i for i in range(1, 9)]),
                  act('疾風突.png', 'th', match='th8', air=['th3', 'th4']), act('碎星.png', 'st', match='st8', fly=['st2', 'st3', 'st4']),
-                 act('回身斬.png', 'tn', match='tn8'), act('旋輪斬.png', 'wh', match='wh8')],
+                 act('回身斬.png', 'tn', match='tn8'), act('旋輪斬.png', 'wh', match='wh8'),
+                 # hd 受傷與倒地、gc 防禦／挑燈／施法、vo 勝利／燃魂：沒有一格是標準的備戰姿勢可以拿來對齊，倍率是比著頭的大小定的
+                 act('受傷與倒地.png', 'hd', scale=1.12, fly=['hd6', 'hd7']), act('防禦、挑燈、施法.png', 'gc', scale=1.07), act('勝利與燃魂.png', 'vo', scale=1.07, air=['vo4'])],
         # 連段：第一下用連續格的揮砍，第二下接戰鬥表的上挑
         'swing': ['seq', 'attack2'],
     },

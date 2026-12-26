@@ -153,6 +153,12 @@ class BattleScene {
       if (b.pose !== b.lastPose) { b.lastPose = b.pose; b.pt = 0; } else b.pt = (b.pt || 0) + 1;      // pt：這個姿勢擺了幾格（拆開的部位用它來做甩出去、彈回來的過程）
       if (b.trailOn > 0) { b.trailOn--; b.trail.push({ x: b.x, y: b.y - b.z, pose: b.pose }); if (b.trail.length > 4) b.trail.shift(); } else if (b.trail.length) b.trail.shift();
       b.kb *= 0.72; if (Math.abs(b.kb) < 0.3) b.kb = 0; b.sq *= 0.72; if (b.flash > 0) b.flash--; if (b.pShake > 0) b.pShake--;
+      if (b.side === 'p') {
+        // 分鏡用的計時：挨打的過程、倒下多久了、剛被救起來、防禦／挑燈擺了多久、勝利後過了多久、燃魂發動的過程
+        const hurting = Math.abs(b.kb) > 2 || b.pShake > 4; if (hurting && !b.wasHurt) b.hurtSeq = 22; b.wasHurt = hurting; if (b.hurtSeq > 0) b.hurtSeq--;
+        if (!b.alive) b.downT = (b.downT || 0) + 1; else { if (b.downT > 0) b.riseT = 16; b.downT = 0; if (b.riseT > 0) b.riseT--; }
+        b.guardT = b.guard ? (b.guardT || 0) + 1 : 0; b.trimT = b.trim ? (b.trimT || 0) + 1 : 0; b.vicT = b.vic ? (b.vicT || 0) + 1 : 0; if (b.osT > 0) b.osT--;
+      }
       if (b.homeT > 0 && --b.homeT === 0) this.goHome(b, 10, 0);
       if (b.poseT > 0 && --b.poseT === 0 && b.alive && !b.mv && b.pose === 'cast') b.pose = 'stand';
       if (b.appear) { b.fade = Math.min(1, b.fade + 0.09); if (b.fade >= 1) b.appear = false; }
@@ -361,7 +367,7 @@ class BattleScene {
   // 燃魂：生命全滿，發動後的第一次行動傷害 ×1.5，效果持續到回合結束
   doOS(b, quiet) {
     b.a.pale = Math.min(5, (b.a.pale || 0) + 1);      // 燃魂的代價：燒自己的魂，立繪的顏色褪掉一點（回小屋休息才恢復）
-    b.os = 0; b.osActive = true; b.osUsed = false; b.hp = b.mhp; SE.os(); if (!quiet) Voice.play(b.a.id, 'os'); this.pop(b, '燃魂！', COL.os, true); b.flash = 10; b.sq = -0.5; b.pose = 'cast'; b.poseT = 40;
+    b.os = 0; b.osActive = true; b.osUsed = false; b.hp = b.mhp; SE.os(); if (!quiet) Voice.play(b.a.id, 'os'); this.pop(b, '燃魂！', COL.os, true); b.flash = 10; b.sq = -0.5; b.pose = 'cast'; b.poseT = 40; b.osT = 40;
     this.fx.lines(b.x, b.y - 26, '#f4c542', 16); this.fx.shock(b.x, b.y, '#f4c542', 70); this.fx.shake(4, 12);
     for (let i = 0; i < 14; i++) this.fx.aura(b.x, b.y, 'gold', 1);
     if (!quiet && !Game.fast && Art.hasBust(b.a.id)) this.cutin = { key: b.a.id, t: 0 };
@@ -831,7 +837,7 @@ class BattleScene {
     u.pose = 'cast'; fx.circle(u.x, u.y + 2, el, ch + 14); fx.gather(u.x, u.y - u.h * 0.6, el, big ? 18 : 10); SE.charge();
     if (big) { fx.dimT = 0.35; fx.camPunch(0.03); }
     yield wt(ch);
-    const rel = u.a && Art.poseCfg(u.a.id, 'release'); if (rel) { u.pose = rel; u.poseT = 0; }
+    const rel = u.a && (Art.poseCfg(u.a.id, 'release') || (Art.hasPose(u.a.id, 'gc8') ? 'gc8' : null)); if (rel) { u.pose = rel; u.poseT = 0; }      /* gc8：手往前推出去的那一格 */
     if (targets.length === 1) { fx.bolt(u.x + dir * 14, u.y - u.h * 0.6, one.x, one.y - one.h * 0.5, 6, { el, size: big ? 10 : 6 }); yield wt(6); strike(one, 0, 1); }
     else { const ord = targets.slice().sort((a, b) => dir * (a.hx - b.hx)); for (let j = 0; j < ord.length; j++) { strike(ord[j], 0, 1); if (j < ord.length - 1) yield wt(3); } }
     if (f.quake) { fx.shock(mx, my + 2, EL_FX.earth[1], 110); fx.shake(8, 16); }
@@ -999,6 +1005,26 @@ class BattleScene {
     this.drawHud(ctx);
     fx.draw(ctx, 1, true);
   }
+  // 有分鏡圖的角色：把「倒地、勝利、防禦、施法、挨打、待機」換成分鏡裡對應的那一格。沒有圖的角色原樣回傳
+  //   hd 受傷與倒地（1〜4 挨打到站穩、5 跪著撐劍、6 倒下中、7 趴著、8 撐起來）
+  //   gc 防禦／挑燈／施法（1 舉劍、2 架住、3 擋下、4 舉起提燈、5 調燈芯、6 起手、7 詠唱、8 推出去）
+  //   vo 勝利／燃魂（1 甩劍、2 轉劍、3 拄劍、4 跳、5 舉劍、6 低頭握劍、7 爆發、8 燃魂架勢）
+  framePose(b, pose, hurting, hover) {
+    const art = b.look.art, has = k => !!art && Art.hasPose(art, k);
+    if (pose === 'down') return has('hd7') ? (b.downT < 7 ? 'hd5' : b.downT < 14 ? 'hd6' : 'hd7') : pose;
+    if (pose === 'victory') { const t = b.vicT || 0; return has('vo5') ? (t < 9 ? 'vo1' : t < 18 ? 'vo2' : t < 34 ? 'vo3' : t < 46 ? 'vo4' : 'vo5') : pose; }
+    if (pose === 'guard') return has('gc2') ? (hurting ? 'gc3' : !hover && b.guardT < 5 ? 'gc1' : 'gc2') : pose;
+    if (b.osT > 0 && (pose === 'cast' || pose === 'ready') && has('vo7')) return b.osT > 30 ? 'vo6' : b.osT > 10 ? 'vo7' : 'vo8';
+    if (pose === 'cast') return has('gc7') ? (b.pt < 5 ? 'gc6' : 'gc7') : pose;
+    if (pose !== 'hurt' && pose !== 'ready') return pose;
+    if (b.hurtSeq > 0 && has('hd4')) return b.hurtSeq > 16 ? 'hd1' : b.hurtSeq > 10 ? 'hd2' : b.hurtSeq > 4 ? 'hd3' : 'hd4';
+    if (pose === 'hurt') return pose;
+    if (b.riseT > 0 && has('hd8')) return b.riseT > 6 ? 'hd8' : 'hd4';
+    if (b.trim && has('gc5')) return b.trimT < 8 ? 'gc4' : 'gc5';
+    if (b.osActive && has('vo8')) return 'vo8';
+    if (b.hp <= b.mhp * LOW_HP_POSE && has('hd5')) return 'hd5';
+    return pose;
+  }
   drawBattler(ctx, b, targeted) {
     const u = this.ui, sqx = 1 + b.sq * 0.22, sqy = 1 - b.sq * 0.22, x = b.x + b.kb, y = b.y - b.z, fl = b.flash > 0;
     if (b.side === 'e') {
@@ -1015,8 +1041,10 @@ class BattleScene {
     if (b.osActive && b.alive) ell(ctx, b.x, b.y - 24, 28 + Math.sin(this.t * 0.3) * 3, 34, 'rgba(244,197,66,0.2)');
     const hoverGuard = u.actor === b && u.cmd && u.cmd.items[u.cmd.idx].id === 'guard';      // 挑燈不擺防禦姿勢：它沒有減傷
     let pose = !b.alive ? 'down' : (b.guard && !b.mv && b.pose === 'stand') || hoverGuard ? 'guard' : b.pose; const dir = -(b.flip || 1);      // flip：招式途中轉身背對敵人
-    if (pose === 'stand') pose = Math.abs(b.kb) > 2 || b.pShake > 4 ? 'hurt' : 'ready';
+    const hurting = Math.abs(b.kb) > 2 || b.pShake > 4;
+    if (pose === 'stand') pose = hurting ? 'hurt' : 'ready';
     if (b.vic && b.alive && Art.hasPose(b.look.art, 'victory')) pose = 'victory';
+    pose = this.framePose(b, pose, hurting, hoverGuard);
     b.trail.forEach((g, i) => drawChibi(ctx, g.x, g.y, b.look, { dir, frame: this.t, pose: g.pose, weapon: b.wtype(), alpha: 0.12 + i * 0.08 }));
     ctx.save(); ctx.translate(x, y); ctx.scale(sqx, sqy); drawChibi(ctx, 0, 0, b.look, { dir, frame: this.t, pose, weapon: b.wtype(), flash: fl }); ctx.restore();
     if (b.alive) this.drawStates(ctx, b, b.x, b.y - b.h - 12);
